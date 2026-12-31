@@ -259,7 +259,17 @@ async function parkAndAnswer(stores: Setup, trail: unknown[]) {
   ).rejects.toMatchObject({ code: 'lifecycle_step_stale' })
   expect(await stores.flow.read(stores.id)).toEqual(replaced.after)
   await apply(stores, 'stage-update', { state: 'running', question: null, updatedAt: stamp(4) })
-  trail.push(rebound('two', 'three', 5))
+  trail.push(rebound('two', 'served', 4.5))
+  await apply(stores, 'stage-update', {
+    activeOrdinal: 0,
+    activeSlug: 'first',
+    state: 'running',
+    question: null,
+    arguments: { branch: 'served' },
+    closedStepNotes: trail,
+    updatedAt: stamp(4.5),
+  })
+  trail.push(rebound('served', 'three', 5))
   const { after } = await apply(stores, 'stage-update', {
     arguments: { branch: 'three' },
     closedStepNotes: trail,
@@ -287,6 +297,7 @@ async function refuseUnsupportedWrites(stores: Setup) {
     expect(() => stores.flow.write(row, { intent })).toThrow(intent)
   for (const [name, values] of [
     ['workflow key', { workflowKey: 'DEV-OTHER' }],
+    ['step', { state: 'running' as const, question: null, activeSlug: 'last' }],
     ['project', { project: 'other' }],
   ] as const)
     expect(() =>
@@ -450,6 +461,100 @@ async function childrenFollowTheStep(client: RecordLifecycleClient, { flow, id }
   expect(await paged.read(id)).toEqual(ended)
 }
 
+/** Moves the flow on to its last step between the reads that the first `times` tries make. */
+function movedWhileRead(
+  client: RecordLifecycleClient,
+  times: number,
+  move: () => Promise<unknown>,
+) {
+  let reads = 0
+  return flowCursorStore(
+    {
+      ...client,
+      async listLifecycleAttempts(input, target) {
+        const page = await client.listLifecycleAttempts(input, target)
+        if (reads++ < times) await move()
+        return page
+      },
+    },
+    destination,
+    { project, taskRecordId: null },
+    () => definition,
+  )
+}
+
+async function readsOneMoment(client: RecordLifecycleClient, { flow, id }: Setup) {
+  let branch = 0
+  const rebind = async () => {
+    const row = (await flow.read(id))!
+    await flow.write(row, {
+      intent: 'stage-update',
+      payload: payload('stage-update', row, {
+        arguments: { branch: `moved-${++branch}` },
+        updatedAt: stamp(1),
+      }),
+    })
+  }
+  const settled = await movedWhileRead(client, 1, rebind).read(id)
+  expect(settled).toEqual(await flow.read(id))
+  expect(JSON.parse(settled!.args)).toEqual({ branch: 'moved-1' })
+  await expect(movedWhileRead(client, 3, rebind).read(id)).rejects.toThrow('run the command again')
+  await splitPagesAreReadAgain(client, { flow, id })
+}
+
+/** A step that closes between two pages shows as open beside its successor. */
+async function splitPagesAreReadAgain(
+  client: RecordLifecycleClient,
+  { flow, id }: Pick<Setup, 'flow' | 'id'>,
+) {
+  const before = (await flow.read(id))!
+  let split = true
+  const reader = flowCursorStore(
+    {
+      ...client,
+      async listLifecycleAttempts(input, target) {
+        const old = await client.listLifecycleAttempts(input, target)
+        if (!split) return old
+        split = false
+        await flow.write(before, {
+          intent: 'advance',
+          payload: payload('advance', before, {
+            state: 'running',
+            activeSlug: 'optional',
+            activeOrdinal: 1,
+            closedStepNotes: [note(1, 'first', 2)],
+            updatedAt: stamp(2),
+          }),
+        })
+        const { items } = await client.listLifecycleAttempts(input, target)
+        const known = new Set(old.items.map((row) => row.id))
+        return { ...old, items: [...old.items, ...items.filter((row) => !known.has(row.id))] }
+      },
+    },
+    destination,
+    { project, taskRecordId: null },
+    () => definition,
+  )
+  expect((await reader.read(id))?.step_slug).toBe('optional')
+}
+
+async function onlyQuestionsProject(client: RecordLifecycleClient, { flow, id }: Setup) {
+  const { attempt_id, position } = (await flow.read(id))!
+  const attemptId = attempt_id!
+  const holder = { session, epoch: position.change.epoch }
+  for (const [name, waiting] of [
+    ['approval', { question: 'Approve?' }],
+    ['ruling', null],
+    ['ruling', { question: 7 }],
+  ] as const) {
+    const wait = { attemptId, name, payload: waiting }
+    await client.moveLifecycleFlow(id, { ...holder, wait }, destination)
+    await expect(flow.read(id)).rejects.toThrow('is not a workflow question')
+    const resume = { attemptId, outputs: [] }
+    await client.moveLifecycleFlow(id, { ...holder, resume }, destination)
+  }
+}
+
 export function flowCursorContract(
   client: () => RecordLifecycleClient,
   projectId: () => string,
@@ -483,6 +588,16 @@ export function flowCursorContract(
     const stores = await setup(client(), projectId(), seed())
     try {
       await childrenFollowTheStep(client(), stores)
+    } finally {
+      stores.database.close()
+    }
+  })
+
+  test('a flow is read at one moment and only with a workflow question', async () => {
+    const stores = await setup(client(), projectId(), seed())
+    try {
+      await readsOneMoment(client(), stores)
+      await onlyQuestionsProject(client(), stores)
     } finally {
       stores.database.close()
     }

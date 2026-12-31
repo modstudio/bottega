@@ -1,4 +1,5 @@
 // concern: flow-backed workflow cursor persistence
+import { isDeepStrictEqual } from 'node:util'
 import type {
   LifecycleAttemptRecord,
   LifecycleFlowPin,
@@ -8,6 +9,8 @@ import type { RecordLifecycleClient } from '../record/record-api-client-lifecycl
 import type { RecordWriteDestination } from '../record/record-api-client-paths.ts'
 import { type FlowCursorWrite, flowCursorMove, workflowStepOpen } from './flow-cursor-move.ts'
 import { type FlowCursorRow, flowCursorRow, type PinnedFlowDefinition } from './flow-cursor-row.ts'
+
+const READ_TRIES = 3
 
 type Change = LifecycleFlowPosition['change']
 type LifecycleClient = Pick<
@@ -30,6 +33,25 @@ async function readAttempts(
   return attempts
 }
 
+/** The change and its attempts are separate reads, so a move between them is read again. */
+async function readFlow(
+  client: LifecycleClient,
+  destination: RecordWriteDestination,
+  changeId: string,
+) {
+  let before = await client.getLifecycleChange(changeId, destination)
+  for (let tries = 0; tries < READ_TRIES; tries += 1) {
+    const attempts = await readAttempts(client, destination, changeId)
+    const change = await client.getLifecycleChange(changeId, destination)
+    const open = attempts.filter(
+      ({ step, status }) => step != null && (status === 'running' || status === 'waiting'),
+    )
+    if (isDeepStrictEqual(before, change) && open.length < 2) return { change, attempts }
+    before = change
+  }
+  throw new Error(`flow ${before.number} kept changing while it was read; run the command again`)
+}
+
 export function flowCursorStore(
   client: LifecycleClient,
   destination: RecordWriteDestination,
@@ -38,17 +60,8 @@ export function flowCursorStore(
 ) {
   return {
     async read(changeId: string) {
-      const attempts = await readAttempts(client, destination, changeId)
-      const saved = await client.getLifecycleChange(changeId, destination)
-      const { workflowVersionId, catalogueVersionId } = saved
-      if (!workflowVersionId || !catalogueVersionId) return null
-      const change = {
-        ...saved,
-        workflowVersionId,
-        catalogueVersionId,
-        arguments: saved.arguments,
-        stepPlan: saved.stepPlan,
-      }
+      const { change, attempts } = await readFlow(client, destination, changeId)
+      if (change.workflowVersionId === null) return null
       const definition = await readDefinition(change)
       return flowCursorRow(change, attempts, identity, definition)
     },

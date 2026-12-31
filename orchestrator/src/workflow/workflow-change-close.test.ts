@@ -11,6 +11,7 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { unpinnedFlow } from '../../test/fixtures/record-api-lifecycle.ts'
 import { installTaskListReaders } from '../../test/fixtures/task-reader.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import * as gitEnvironment from '../git/git-environment.ts'
@@ -181,7 +182,7 @@ async function withCloseFixture(scenario: Scenario, check: (fixture: Fixture) =>
       items: scenario.claims?.map((claim) => ({ ...claim, resourceId: resource.id })) ?? [],
       nextCursor: null,
     }),
-    getLifecycleChange: async () => ({ ...state }),
+    getLifecycleChange: async () => ({ ...state, ...unpinnedFlow }),
     takeLifecycleLease: async (_id, { session, machine }) => {
       state.epoch++
       state.ownerSession = session

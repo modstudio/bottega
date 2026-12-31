@@ -6,6 +6,7 @@ import type {
   LifecycleClaimWriteResult,
   LifecycleResourceWriteResult,
 } from '../../../shared/lifecycle-contract.ts'
+import { unpinnedFlow } from '../../test/fixtures/record-api-lifecycle.ts'
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
 
 const contractRoutes = [
@@ -96,17 +97,14 @@ function app(
         return input.spaceId === 'space-a' ? [change] : []
       },
       listLifecycleStageFailures: async () => [{ stage: 'release', failed: 2 }],
-      getLifecycleChange: async () => change,
+      getLifecycleChange: async () => ({ ...change, ...unpinnedFlow }),
       listLifecycleAttempts: async () => [],
       listLifecycleObligations: async () => [],
       listLifecycleStepTexts: async () => [],
       moveLifecycleFlow: async () => ({
         change: {
           ...change,
-          workflowVersionId: null,
-          catalogueVersionId: null,
-          arguments: null,
-          stepPlan: null,
+          ...unpinnedFlow,
         },
         attempt: null,
       }),

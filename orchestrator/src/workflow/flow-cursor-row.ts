@@ -19,6 +19,16 @@ export type FlowCursorRow = TaskFlowStageCursorRow & {
   definition: PinnedFlowDefinition
 }
 
+/** A workflow step waits only for a ruling; the move contract allows other waits. */
+function waitingQuestion(number: number, attempt: LifecycleAttemptRecord): string | null {
+  if (attempt.status !== 'waiting') return null
+  const question = (attempt.waitPayload as { question?: unknown } | null)?.question
+  if (attempt.waitName === 'ruling' && typeof question === 'string') return question
+  throw new Error(
+    `flow ${number} step ${attempt.step} waits for ${attempt.waitName}, which is not a workflow question`,
+  )
+}
+
 function cursorState(attempt: LifecycleAttemptRecord): TaskFlowStageCursorRow['state'] {
   switch (attempt.status) {
     case 'running':
@@ -77,8 +87,7 @@ export function flowCursorRow(
     args: JSON.stringify(change.arguments),
     step_plan: change.stepPlan === null ? null : JSON.stringify(change.stepPlan),
     closed: JSON.stringify(steps.flatMap(({ outputs }) => (Array.isArray(outputs) ? outputs : []))),
-    question:
-      attempt.status === 'waiting' ? (attempt.waitPayload as { question: string }).question : null,
+    question: waitingQuestion(change.number, attempt),
     autonomy: null,
     instance_id: '',
     handed_off_from_record_id: null,

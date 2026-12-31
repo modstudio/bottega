@@ -80,7 +80,9 @@ export type RecordLifecycleRouteDeps = {
   closeLifecycleChange(
     input: Tenant & LifecycleCloseWrite & { id: string },
   ): Promise<LifecycleCloseResult>
-  getLifecycleChange(input: Tenant & { id: string }): Promise<LifecycleChangeRecord | null>
+  getLifecycleChange(
+    input: Tenant & { id: string },
+  ): Promise<LifecycleFlowPosition['change'] | null>
   listLifecycleAttempts(
     input: Tenant & { changeId: string; after?: string | null; limit: number },
   ): Promise<LifecycleAttemptRecord[]>

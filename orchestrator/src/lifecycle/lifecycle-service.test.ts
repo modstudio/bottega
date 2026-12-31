@@ -6,6 +6,7 @@ import type {
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
+import { unpinnedFlow } from '../../test/fixtures/record-api-lifecycle.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import { lifecycleService } from './lifecycle-service.ts'
@@ -59,7 +60,7 @@ function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
     openLifecycleChange: async () => change(1),
     listLifecycleChanges: async () => ({ items: changes, nextCursor: null }),
     listLifecycleStageFailures: async () => [],
-    getLifecycleChange: async () => change(1),
+    getLifecycleChange: async () => ({ ...change(1), ...unpinnedFlow }),
     listLifecycleAttempts: async () => ({
       items: [stageAttempt('open', 1), stageAttempt('open', 2), stageAttempt('plan', 1)],
       nextCursor: null,
@@ -316,7 +317,7 @@ test('an owned lease renewal recovers once at the current epoch', async () => {
   const fixture = client([held])
   fixture.takeLifecycleLease = async () => ({ epoch: 5, leaseUntil: held.leaseUntil })
   const epochs: number[] = []
-  fixture.getLifecycleChange = async () => ({ ...held, epoch: 5 })
+  fixture.getLifecycleChange = async () => ({ ...held, ...unpinnedFlow, epoch: 5 })
   fixture.renewLifecycleLease = async (_id, input) => {
     epochs.push(input.epoch)
     if (input.epoch === 4) throw new RecordApiRequestError('lease fenced', 'refused', 409)

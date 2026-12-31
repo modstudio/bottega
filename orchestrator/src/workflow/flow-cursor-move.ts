@@ -4,7 +4,7 @@ import type { LifecycleFlowMove, LifecycleFlowPin } from '../../../shared/lifecy
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { LifecycleMoveRefusal, lifecycleMoveRefusal } from '../record/record-lifecycle-refusal.ts'
 import type { TaskFlowLiveIntent } from '../record/record-task-flow-write-contract.ts'
-import type { FlowCursorRow } from './flow-cursor-row.ts'
+import type { FlowCursorRow, PinnedFlowDefinition } from './flow-cursor-row.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 
 type Intent = 'advance' | 'abandon' | 'await-ruling' | 'stage-update'
@@ -13,8 +13,14 @@ type SupportedWrite = {
 }[Intent]
 
 type TextAdds = NonNullable<NonNullable<LifecycleFlowMove['texts']>['add']>
+type CloseWrite =
+  | (Extract<SupportedWrite, { intent: 'advance' }> & {
+      texts?: Omit<TextAdds[number], 'target'>[]
+    })
+  | Extract<SupportedWrite, { intent: 'abandon' }>
 export type FlowCursorWrite =
-  | (SupportedWrite & { texts?: Omit<TextAdds[number], 'target'>[] })
+  | CloseWrite
+  | Exclude<SupportedWrite, { intent: 'advance' | 'abandon' }>
   | { intent: Exclude<TaskFlowLiveIntent, Intent> }
 
 type StageValues = TaskFlowIntentInput<'advance'>['stage']['values']
@@ -50,7 +56,7 @@ function changedPin(
 
 export function workflowStepOpen(
   previous: string,
-  step: { slug: string; lifecycle?: LifecycleStage },
+  step: PinnedFlowDefinition['steps'][number],
   stage: LifecycleStage | null,
 ): NonNullable<LifecycleFlowMove['open']> {
   return {
@@ -62,9 +68,7 @@ export function workflowStepOpen(
 
 function closeParts(
   row: FlowCursorRow,
-  write: Extract<SupportedWrite, { intent: 'advance' | 'abandon' }> & {
-    texts?: Omit<TextAdds[number], 'target'>[]
-  },
+  write: CloseWrite,
   attemptId: string,
   outputs: unknown[],
 ): Partial<LifecycleFlowMove> {
@@ -88,7 +92,10 @@ function closeParts(
     open: next ? workflowStepOpen(attemptId, next, row.position.change.currentStage) : undefined,
     resume: !abandoned && row.state === 'awaiting-ruling' ? { attemptId, outputs } : undefined,
     texts: {
-      add: write.texts?.map((text) => ({ ...text, target: next ? 'open' : attemptId })),
+      add: (write.intent === 'advance' ? write.texts : undefined)?.map((text) => ({
+        ...text,
+        target: next ? 'open' : attemptId,
+      })),
       remove: payload.deleteTextIds,
     },
     obligations:
@@ -172,8 +179,11 @@ export function flowCursorMove(row: FlowCursorRow, write: FlowCursorWrite): Life
       },
       record,
     }
-  if (state === 'running' && question === null)
-    return { ...base, resume: { attemptId, outputs }, record }
-  if (state !== undefined || question !== undefined || (!pin && !record)) refuse(write.intent)
-  return { ...base, record }
+  const served = state === 'running' && question === null
+  if (!served && (state !== undefined || question !== undefined)) refuse(write.intent)
+  if (values.activeSlug !== undefined && values.activeSlug !== row.step_slug)
+    refuse(write.intent, 'step')
+  if (!served && !pin && !record) refuse(write.intent)
+  const resume = served && row.state === 'awaiting-ruling' ? { attemptId, outputs } : undefined
+  return { ...base, resume, record }
 }

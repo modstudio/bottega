@@ -1,7 +1,7 @@
 import type {
   LifecycleAttemptRecord,
-  LifecycleChangeRecord,
   LifecycleClaimRecord,
+  LifecycleFlowPosition,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
@@ -9,8 +9,16 @@ import { nowIso } from '../../src/database/db.ts'
 import type { RecordApiClient } from '../../src/record/record-api-client.ts'
 import { createMemoryRecordApiClient } from './record-api.ts'
 
+/** The four pin columns of a change that no workflow has pinned. */
+export const unpinnedFlow = {
+  workflowVersionId: null,
+  catalogueVersionId: null,
+  arguments: null,
+  stepPlan: null,
+}
+
 export function memoryLifecycleRecord() {
-  const changes: LifecycleChangeRecord[] = []
+  const changes: LifecycleFlowPosition['change'][] = []
   const trees = new Map<string, LifecycleResourceRecord>()
   const children = new Map<string, LifecycleResourceRecord>()
   const attempts: LifecycleAttemptRecord[] = []
@@ -34,6 +42,7 @@ export function memoryLifecycleRecord() {
     openLifecycleChange: async ({ projectId, taskKey, mode }) => {
       const change = {
         ...stamp,
+        ...unpinnedFlow,
         id: newRecordId(),
         projectId,
         taskKey,
