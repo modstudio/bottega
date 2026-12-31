@@ -28,6 +28,9 @@ const invalid = <Status extends 400 | 422>(status: Status, error: string) =>
 export const lifecycleInvalid = {
   changes: invalid(400, 'invalid lifecycle change list query'),
   id: invalid(400, 'invalid lifecycle change id'),
+  move: invalid(422, 'invalid lifecycle flow move body'),
+  obligations: invalid(400, 'invalid lifecycle obligation list query'),
+  stepTexts: invalid(400, 'invalid lifecycle step text list query'),
   attempts: invalid(400, 'invalid lifecycle attempt list query'),
   resources: invalid(400, 'invalid lifecycle resource list query'),
   claims: invalid(400, 'invalid lifecycle claim list query'),
@@ -147,4 +150,40 @@ export const lifecycleRefusal = {
       remedy: `${PLATFORM_SLUG} change ${command} ${result.taskKey}`,
     })
   },
+}
+
+export class LifecycleMoveRefusal extends Error {
+  readonly response: LifecycleRefusal
+
+  constructor(response: LifecycleRefusal) {
+    super(response[0].error)
+    this.response = response
+  }
+}
+
+export const lifecycleMoveRefusal = {
+  stale: (id: string) =>
+    reply(409, {
+      code: 'lifecycle_step_stale',
+      error: 'the lifecycle step or child does not match the recorded flow',
+      remedy: `read the attempts again with ${show(id)} and use the current attempt or next free number`,
+    }),
+  open: (id: string) =>
+    reply(409, {
+      code: 'lifecycle_step_open',
+      error: 'the flow already has an open step',
+      remedy: show(id),
+    }),
+  notOpen: (id: string, missing: string) =>
+    reply(409, {
+      code: 'lifecycle_flow_not_open',
+      error: `the lifecycle flow needs ${missing}`,
+      remedy: show(id),
+    }),
+  childKey: (id: string, key: string) =>
+    reply(409, {
+      code: 'lifecycle_idempotency_key_used',
+      error: `lifecycle idempotency key ${key} already holds different content`,
+      remedy: show(id),
+    }),
 }

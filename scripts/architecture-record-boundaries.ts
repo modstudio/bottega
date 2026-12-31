@@ -268,6 +268,7 @@ export const recordApiBoundaries: ImportBoundary[] = [
       './record-machine-credentials.ts',
       './record-context-items.ts',
       './record-lifecycle.ts',
+      './record-lifecycle-move.ts',
       './record-space-agents.ts',
       './record-machine-trust-log.ts',
       './record-machine-join.ts',

@@ -203,6 +203,15 @@ export function attemptTransitionAllowed(
   return ATTEMPT_TRANSITIONS[from].includes(to)
 }
 
+/** A pinned change's workflow steps are written only by a flow move. */
+export function lifecycleStepNeedsMove(
+  pinned: boolean,
+  step: string | null | undefined,
+  storedStep: unknown,
+): boolean {
+  return pinned && (step != null || storedStep != null)
+}
+
 export function lifecycleAttemptHasRequiredTask(taskKey: string | null, stage: LifecycleStage) {
   return taskKey !== null || stage === 'explore'
 }
@@ -222,3 +231,96 @@ export type LifecycleClaimWriteResult =
   | { kind: 'ok'; claim: LifecycleClaimRecord }
   | { kind: 'not-found'; changeId: null; machine: null }
   | { kind: 'wrong-machine'; changeId: string; machine: string }
+
+export type LifecycleFlowPin = {
+  workflowVersionId: string
+  catalogueVersionId: string
+  arguments: Record<string, unknown>
+  stepPlan: unknown
+}
+
+type LifecycleObligationData = {
+  id: string
+  stepOrdinal: number
+  stepSlug: string
+  floor: string
+  requirePullRequest: boolean
+  expectedExitCode: number
+  expectedStatus: string
+  floorDeferrable: boolean
+  reason: string
+  sessionId: string | null
+  createdAt: string
+  operatorRuling: boolean
+}
+
+type LifecycleSatisfaction = {
+  satisfiedAt: string
+  satisfiedStepOrdinal: number
+  satisfiedStepSlug: string
+  satisfiedEvidence: unknown[] | null
+}
+
+type LifecycleAbandonment = { abandonedAt: string; abandonedReason: string }
+
+export type LifecycleObligation = LifecycleObligationData & {
+  stageAttemptId: string
+} & {
+  [Key in keyof (LifecycleSatisfaction & LifecycleAbandonment)]:
+    | (LifecycleSatisfaction & LifecycleAbandonment)[Key]
+    | null
+}
+
+type LifecycleText = {
+  id: string
+  stepOrdinal: number
+  stepSlug: string
+  body: string
+  createdAt: string
+}
+
+export type LifecycleStepText = {
+  id: string
+  stageAttemptId: string
+  stepOrdinal: number | null
+  stepSlug: string | null
+  body: string
+  createdAt: string | null
+  copy: {
+    id: string
+    stageAttemptId: string
+    taskDocumentReference: string
+    copiedAt: string
+  } | null
+}
+
+export type LifecycleFlowMove = Pick<LifecycleFlowFence, 'session' | 'epoch'> & {
+  pin?: LifecycleFlowPin
+  open?: { stage: LifecycleStage; step: string; idempotencyKey: string }
+  close?: { attemptId: string; status: 'done' | 'failed'; outputs: unknown; endedAt: string }
+  wait?: { attemptId: string; name: string; payload: unknown }
+  resume?: { attemptId: string; outputs: unknown }
+  obligations?: {
+    add?: (LifecycleObligationData & { target: string })[]
+    satisfy?: ({ id: string } & LifecycleSatisfaction)[]
+    abandon?: ({ id: string } & LifecycleAbandonment)[]
+  }
+  texts?: { add?: (LifecycleText & { target: string })[]; remove?: string[] }
+  copies?: {
+    id: string
+    target: string
+    workflowTextRecordId: string
+    taskDocumentReference: string
+    copiedAt: string
+  }[]
+}
+
+export type LifecycleFlowPosition = {
+  change: LifecycleChangeRecord & {
+    workflowVersionId: string | null
+    catalogueVersionId: string | null
+    arguments: unknown
+    stepPlan: unknown
+  }
+  attempt: LifecycleAttemptRecord | null
+}

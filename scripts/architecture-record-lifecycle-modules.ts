@@ -17,6 +17,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle.ts',
     allowed: [
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
       'bun',
       'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
@@ -32,6 +33,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-api-lifecycle-routes.ts',
     allowed: [
+      'orchestrator/src/record/record-lifecycle-move-read.ts',
       'hono',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/record/record-auth.ts',
@@ -59,6 +61,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle-local.ts',
     allowed: [
+      'orchestrator/src/record/record-lifecycle-local-move.ts',
       'bun:sqlite',
       'shared/lifecycle-stages.ts',
       'shared/record-id.ts',
@@ -124,6 +127,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/lifecycle-client-contract.fixture.ts',
     allowed: [
+      'orchestrator/src/record/lifecycle-move-contract.fixture.ts',
       'bun:test',
       'shared/record-paging-contract.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',
@@ -164,5 +168,89 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/database/lifecycle-rekey-preflight.ts',
     allowed: ['bun:sqlite', 'orchestrator/src/database/db.ts'],
+  },
+  {
+    file: 'orchestrator/src/record/record-lifecycle-move.ts',
+    allowed: [
+      'bun',
+      'shared/lifecycle-contract.ts',
+      'shared/record/tenant.ts',
+      'orchestrator/src/record/record-lifecycle-move-read.ts',
+      'orchestrator/src/record/record-lifecycle-move-sql.ts',
+      'orchestrator/src/record/record-lifecycle-move-write.ts',
+      'orchestrator/src/record/record-pool.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/record-lifecycle-move-children.ts',
+    allowed: [
+      'node:util',
+      'shared/hosted-secret-mask.ts',
+      'shared/lifecycle-contract.ts',
+      'shared/record-timestamp.ts',
+      'orchestrator/src/record/record-lifecycle-move-sql.ts',
+      'orchestrator/src/record/record-lifecycle-rows.ts',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/record-lifecycle-move-decision.ts',
+    allowed: [
+      'node:util',
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/record-lifecycle-move-read.ts',
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'shared/record-timestamp.ts',
+      'orchestrator/src/record/record-lifecycle-move-sql.ts',
+      'orchestrator/src/record/record-lifecycle-rows.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/record-lifecycle-move-sql.ts',
+    allowed: [],
+  },
+  {
+    file: 'orchestrator/src/record/record-lifecycle-move-write.ts',
+    allowed: [
+      'node:util',
+      'shared/lifecycle-contract.ts',
+      'shared/lifecycle-stages.ts',
+      'shared/record-id.ts',
+      'shared/record-timestamp.ts',
+      'orchestrator/src/record/record-lifecycle-move-children.ts',
+      'orchestrator/src/record/record-lifecycle-move-decision.ts',
+      'orchestrator/src/record/record-lifecycle-move-sql.ts',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
+      'orchestrator/src/record/record-lifecycle-rows.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/record-lifecycle-local-move.ts',
+    allowed: [
+      'bun:sqlite',
+      'shared/record-paging-contract.ts',
+      'orchestrator/src/record/record-api-client-lifecycle.ts',
+      'orchestrator/src/record/record-cursor.ts',
+      'orchestrator/src/record/record-lifecycle-input.ts',
+      'orchestrator/src/record/record-lifecycle-local-support.ts',
+      'orchestrator/src/record/record-lifecycle-move-read.ts',
+      'orchestrator/src/record/record-lifecycle-move-sql.ts',
+      'orchestrator/src/record/record-lifecycle-move-write.ts',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/lifecycle-move-contract.fixture.ts',
+    allowed: [
+      'bun:test',
+      'shared/lifecycle-contract.ts',
+      'shared/record-id.ts',
+      'orchestrator/src/record/record-api-client-lifecycle.ts',
+    ],
   },
 ]

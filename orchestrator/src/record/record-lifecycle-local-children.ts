@@ -4,8 +4,9 @@ import type { Database, SQLQueryBindings } from 'bun:sqlite'
 import {
   attemptTransitionAllowed,
   lifecycleAttemptHasRequiredTask,
+  lifecycleStepNeedsMove,
 } from '../../../shared/lifecycle-contract.ts'
-import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import { furthestLifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { nullableRecordIso } from '../../../shared/record-timestamp.ts'
 import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
@@ -19,6 +20,7 @@ import {
 } from './record-lifecycle-local-support.ts'
 import {
   lifecycleInvalid as invalid,
+  lifecycleMoveRefusal,
   lifecycleRefusal as refusal,
 } from './record-lifecycle-refusal.ts'
 import { attemptRow, claimRow, resourceRow } from './record-lifecycle-rows.ts'
@@ -83,6 +85,19 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
           return localLifecycleRefusal(refusal.fenced(parent))
         if (!lifecycleAttemptHasRequiredTask(parent.taskKey, input.stage))
           return localLifecycleRefusal(refusal.taskRequired(rawId))
+        const existing = database
+          .query<Record<string, unknown>, SQLQueryBindings[]>(
+            `SELECT * FROM lifecycle_stage_attempt WHERE change_id=? AND stage=? AND attempt=?`,
+          )
+          .get(id, input.stage, input.attempt)
+        const current = existing ? attemptRow(existing, true) : null
+        const pinned = database
+          .query<{ workflow_version_id: string | null }, [string]>(
+            'SELECT workflow_version_id FROM lifecycle_change WHERE id=?',
+          )
+          .get(id)?.workflow_version_id
+        if (lifecycleStepNeedsMove(pinned != null, input.step, current?.step))
+          return localLifecycleRefusal(lifecycleMoveRefusal.stale(id))
         if (input.idempotencyKey != null) {
           const holder = database
             .query<{ stage: string; attempt: number }, [string, string, string, number]>(
@@ -92,12 +107,6 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
             .get(id, input.idempotencyKey, input.stage, input.attempt)
           if (holder) return localLifecycleRefusal(refusal.idempotencyKeyUsed(rawId, holder))
         }
-        const existing = database
-          .query<Record<string, unknown>, SQLQueryBindings[]>(
-            `SELECT * FROM lifecycle_stage_attempt WHERE change_id=? AND stage=? AND attempt=?`,
-          )
-          .get(id, input.stage, input.attempt)
-        const current = existing ? attemptRow(existing, true) : null
         if (current && !attemptTransitionAllowed(current.status, input.status))
           return localLifecycleRefusal(refusal.fenced(parent))
         const saved = database
@@ -132,13 +141,11 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
             current?.createdAt ?? now,
             now,
           )
-        if (
-          parent.currentStage === null ||
-          LIFECYCLE_STAGES.indexOf(parent.currentStage) < LIFECYCLE_STAGES.indexOf(input.stage)
-        )
+        const stage = furthestLifecycleStage(parent.currentStage, input.stage)
+        if (stage !== parent.currentStage)
           database
             .query('UPDATE lifecycle_change SET current_stage=?,updated_at=? WHERE id=?')
-            .run(input.stage, now, id)
+            .run(stage, now, id)
         return attemptRow(saved!, true)
       })
     },

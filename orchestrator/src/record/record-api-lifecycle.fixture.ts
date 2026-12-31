@@ -13,6 +13,9 @@ export const idleLifecycle = () => ({
   listLifecycleStageFailures: async () => [],
   getLifecycleChange: unused,
   listLifecycleAttempts: unused,
+  listLifecycleObligations: unused,
+  listLifecycleStepTexts: unused,
+  moveLifecycleFlow: unused,
   listLifecycleResources: unused,
   listLifecycleClaims: unused,
   takeLifecycleLease: unused,
@@ -36,6 +39,9 @@ export const unusedLifecycle = (): Pick<
   | 'listLifecycleStageFailures'
   | 'getLifecycleChange'
   | 'listLifecycleAttempts'
+  | 'listLifecycleObligations'
+  | 'listLifecycleStepTexts'
+  | 'moveLifecycleFlow'
   | 'listLifecycleResources'
   | 'listLifecycleClaims'
   | 'takeLifecycleLease'

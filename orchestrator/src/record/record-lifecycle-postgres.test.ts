@@ -3,6 +3,7 @@ import type { SQL } from 'bun'
 import { Hono } from 'hono'
 import { RECORD_ACTOR_ROLE } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
 import type * as PostgresRls from '../../test/fixtures/postgres-rls.ts'
 import { pageRecordItems } from '../record/record-cursor.ts'
 import {
@@ -30,6 +31,7 @@ import { recordLifecycleClient } from './record-api-client-lifecycle.ts'
 import type { RecordClientRequest } from './record-api-client-paths.ts'
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
 import * as lifecycle from './record-lifecycle.ts'
+import * as moves from './record-lifecycle-move.ts'
 import { recordPool } from './record-pool.ts'
 
 const actorUrl = process.env.BOTTEGA_TEST_LIFECYCLE_URL
@@ -111,6 +113,10 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
        DELETE FROM lifecycle_resource WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
        DELETE FROM lifecycle_stage_attempt WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
        DELETE FROM lifecycle_change WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM workflow_version WHERE space_id='${SPACE_A}';
+       DELETE FROM workflow WHERE space_id='${SPACE_A}';
+       DELETE FROM step_catalogue_version WHERE space_id='${SPACE_A}';
+       DELETE FROM step_catalogue WHERE space_id='${SPACE_A}';
        DELETE FROM seq WHERE project_id IN ('${PROJECT_A}','${PROJECT_B}');
        DELETE FROM project WHERE id IN ('${PROJECT_A}','${PROJECT_B}');
        DELETE FROM membership WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
@@ -819,13 +825,15 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
   })
 
   const app = new Hono()
-  registerRecordLifecycleRoutes(app as never, lifecycle, {
-    scope: () => tenant,
-    noSpace: () => new Response(null, { status: 403 }),
-    writeError: (_context, error) => {
-      throw error
+  registerRecordLifecycleRoutes(
+    app as never,
+    { ...lifecycle, ...moves },
+    {
+      scope: () => tenant,
+      noSpace: () => new Response(null, { status: 403 }),
+      writeError: (context, error) => context.json({ error: String(error) }, 500),
     },
-  })
+  )
   const request: RecordClientRequest = async (path, options) => {
     const response = await app.request(path, { method: options?.method, body: options?.body })
     const body = await response.json()
@@ -850,6 +858,49 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
         'postgres',
         `UPDATE lifecycle_stage_attempt SET updated_at='${updatedAt}' WHERE id='${id}'`,
       )
+    },
+    () => {
+      const [workflow, catalogue, workflowVersionId, catalogueVersionId] = Array.from(
+        { length: 4 },
+        newRecordId,
+      )
+      succeeds(
+        'postgres',
+        'postgres',
+        `
+        INSERT INTO workflow(id,space_id,slug,created_at,updated_at)
+          VALUES ('${workflow}','${SPACE_A}','move-${workflow}',now(),now());
+        INSERT INTO workflow_version(id,space_id,workflow_id,n,status,definition,author,reason,created_at,updated_at)
+          VALUES ('${workflowVersionId}','${SPACE_A}','${workflow}',1,'production','{}','test','fixture',now(),now());
+        INSERT INTO step_catalogue(id,space_id,slug,created_at,updated_at)
+          VALUES ('${catalogue}','${SPACE_A}','move-${catalogue}',now(),now());
+        INSERT INTO step_catalogue_version(id,space_id,catalogue_id,n,status,definition,author,reason,created_at,updated_at)
+          VALUES ('${catalogueVersionId}','${SPACE_A}','${catalogue}',1,'production','{}','test','fixture',now(),now());
+      `,
+      )
+      return {
+        workflowVersionId: workflowVersionId!,
+        catalogueVersionId: catalogueVersionId!,
+        arguments: {},
+        stepPlan: [],
+      }
+    },
+    (table, verb) => {
+      succeeds(
+        'postgres',
+        'postgres',
+        `
+        CREATE FUNCTION fail_move() RETURNS trigger LANGUAGE plpgsql AS
+          $$ BEGIN RAISE EXCEPTION 'forced lifecycle move failure'; END; $$;
+        CREATE TRIGGER fail_move BEFORE ${verb} ON ${table} FOR EACH ROW EXECUTE FUNCTION fail_move();
+      `,
+      )
+      return () =>
+        succeeds(
+          'postgres',
+          'postgres',
+          `DROP TRIGGER fail_move ON ${table}; DROP FUNCTION fail_move();`,
+        )
     },
   )
 

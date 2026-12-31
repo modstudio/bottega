@@ -145,6 +145,11 @@ import {
   writeLifecycleResourceObservation,
 } from './record-lifecycle.ts'
 import {
+  listLifecycleObligations,
+  listLifecycleStepTexts,
+  moveLifecycleFlow,
+} from './record-lifecycle-move.ts'
+import {
   deleteMachineCredential,
   listMachineCredentials,
   mintMachineCredential,
@@ -643,6 +648,9 @@ async function serveRecordApiWithAuth(
     listLifecycleStageFailures,
     getLifecycleChange,
     listLifecycleAttempts,
+    listLifecycleObligations,
+    listLifecycleStepTexts,
+    moveLifecycleFlow,
     listLifecycleResources,
     listLifecycleClaims,
     takeLifecycleLease,

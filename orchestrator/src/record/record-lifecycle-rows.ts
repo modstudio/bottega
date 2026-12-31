@@ -4,12 +4,13 @@ import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
   LifecycleClaimRecord,
+  LifecycleFlowPosition,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage, LifecycleStageStatus } from '../../../shared/lifecycle-stages.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 
-const json = (value: unknown, sqlite: boolean) =>
+export const jsonColumn = (value: unknown, sqlite: boolean) =>
   sqlite && typeof value === 'string' ? JSON.parse(value) : value
 const nullableIso = (value: unknown) => (value == null ? null : recordIso(value))
 export const changeRow = (value: Record<string, unknown>): LifecycleChangeRecord => ({
@@ -33,6 +34,17 @@ export const changeRow = (value: Record<string, unknown>): LifecycleChangeRecord
   updatedAt: recordIso(value.updated_at),
 })
 
+export const flowChangeRow = (
+  value: Record<string, unknown>,
+  sqlite: boolean,
+): LifecycleFlowPosition['change'] => ({
+  ...changeRow(value),
+  workflowVersionId: value.workflow_version_id as string | null,
+  catalogueVersionId: value.catalogue_version_id as string | null,
+  arguments: jsonColumn(value.arguments ?? null, sqlite),
+  stepPlan: jsonColumn(value.step_plan ?? null, sqlite),
+})
+
 export const attemptRow = (
   value: Record<string, unknown>,
   sqlite = false,
@@ -44,12 +56,12 @@ export const attemptRow = (
   attempt: Number(value.attempt),
   status: String(value.status) as LifecycleStageStatus,
   epoch: Number(value.epoch),
-  outputs: json(value.outputs, sqlite),
+  outputs: jsonColumn(value.outputs, sqlite),
   error: value.error == null ? null : String(value.error),
   remedy: value.remedy == null ? null : String(value.remedy),
   idempotencyKey: value.idempotency_key == null ? null : String(value.idempotency_key),
   waitName: value.wait_name == null ? null : String(value.wait_name),
-  waitPayload: json(value.wait_payload ?? null, sqlite),
+  waitPayload: jsonColumn(value.wait_payload ?? null, sqlite),
   startedAt: nullableIso(value.started_at),
   endedAt: nullableIso(value.ended_at),
   createdAt: recordIso(value.created_at),
@@ -72,7 +84,7 @@ export const resourceRow = (
   observed: String(value.observed) as LifecycleResourceRecord['observed'],
   observedAt: nullableIso(value.observed_at),
   epoch: Number(value.epoch),
-  undo: json(value.undo ?? null, sqlite),
+  undo: jsonColumn(value.undo ?? null, sqlite),
   createdAt: recordIso(value.created_at),
   updatedAt: recordIso(value.updated_at),
 })

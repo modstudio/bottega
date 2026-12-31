@@ -21,6 +21,7 @@ import {
 import { pageRecordItems } from './record-cursor.ts'
 import { lifecycleInput as schema } from './record-lifecycle-input.ts'
 import { localLifecycleChildWrites } from './record-lifecycle-local-children.ts'
+import { localLifecycleMoves } from './record-lifecycle-local-move.ts'
 import {
   localLifecycleChange,
   localLifecycleId,
@@ -40,6 +41,7 @@ export function localLifecycleClient(database = db()): RecordLifecycleClient {
     ...localLifecycleReads(database),
     ...localLifecycleLeaseWrites(database),
     ...localLifecycleChildWrites(database),
+    ...localLifecycleMoves(database),
   }
 }
 

@@ -21,7 +21,9 @@ import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
   LIFECYCLE_CHANGES_PAGE_LIMIT,
   LIFECYCLE_CLAIMS_PAGE_LIMIT,
+  LIFECYCLE_OBLIGATIONS_PAGE_LIMIT,
   LIFECYCLE_RESOURCES_PAGE_LIMIT,
+  LIFECYCLE_STEP_TEXTS_PAGE_LIMIT,
 } from '../../../shared/record-paging-contract.ts'
 
 const page = (cap: number) =>
@@ -102,6 +104,105 @@ const claimClear = z.object({ machine: z.string().min(1) })
 const session = z.string().min(1)
 const fence = z.object({ session, epoch: z.number().int().nonnegative() })
 
+const moveId = id.transform((value) => value.toLowerCase())
+const target = z.union([z.literal('open'), moveId])
+const stamp = z.iso.datetime()
+const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+const named = z.object({ attemptId: moveId })
+const move = fence
+  .extend({
+    pin: z
+      .object({
+        workflowVersionId: moveId,
+        catalogueVersionId: moveId,
+        arguments: z.record(z.string(), z.json()),
+        stepPlan: z.json(),
+      })
+      .optional(),
+    open: z
+      .object({
+        stage: z.enum(LIFECYCLE_STAGES),
+        step: slug,
+        idempotencyKey: z.string().min(1),
+      })
+      .optional(),
+    close: named
+      .extend({
+        status: z.enum(['done', 'failed']),
+        outputs: z.json(),
+        endedAt: stamp,
+      })
+      .optional(),
+    wait: named.extend({ name: z.string().min(1), payload: z.json() }).optional(),
+    resume: named.extend({ outputs: z.json() }).optional(),
+    obligations: z
+      .object({
+        add: z
+          .array(
+            z.object({
+              target,
+              id: moveId,
+              stepOrdinal: z.number().int(),
+              stepSlug: slug,
+              floor: z.string(),
+              requirePullRequest: z.boolean(),
+              expectedExitCode: z.number().int(),
+              expectedStatus: z.string(),
+              floorDeferrable: z.boolean(),
+              reason: z.string(),
+              sessionId: z.string().nullable(),
+              createdAt: stamp,
+              operatorRuling: z.boolean(),
+            }),
+          )
+          .optional(),
+        satisfy: z
+          .array(
+            z.object({
+              id: moveId,
+              satisfiedAt: stamp,
+              satisfiedStepOrdinal: z.number().int(),
+              satisfiedStepSlug: slug,
+              satisfiedEvidence: z.array(z.json()).nullable(),
+            }),
+          )
+          .optional(),
+        abandon: z
+          .array(z.object({ id: moveId, abandonedAt: stamp, abandonedReason: z.string() }))
+          .optional(),
+      })
+      .optional(),
+    texts: z
+      .object({
+        add: z
+          .array(
+            z.object({
+              id: moveId,
+              target,
+              stepOrdinal: z.number().int(),
+              stepSlug: slug,
+              body: z.string(),
+              createdAt: stamp,
+            }),
+          )
+          .optional(),
+        remove: z.array(moveId).optional(),
+      })
+      .optional(),
+    copies: z
+      .array(
+        z.object({
+          id: moveId,
+          target,
+          workflowTextRecordId: moveId,
+          taskDocumentReference: z.string(),
+          copiedAt: stamp,
+        }),
+      )
+      .optional(),
+  })
+  .refine((value) => !value.wait || !(value.close || value.open || value.resume))
+
 export const lifecycleInput = {
   id,
   changes: page(LIFECYCLE_CHANGES_PAGE_LIMIT).extend({
@@ -110,6 +211,9 @@ export const lifecycleInput = {
     failedAfterLand: z.stringbool().optional(),
     open: z.stringbool().optional(),
   }),
+  move,
+  obligations: page(LIFECYCLE_OBLIGATIONS_PAGE_LIMIT),
+  stepTexts: page(LIFECYCLE_STEP_TEXTS_PAGE_LIMIT),
   attempts: page(LIFECYCLE_ATTEMPTS_PAGE_LIMIT),
   resources: page(LIFECYCLE_RESOURCES_PAGE_LIMIT),
   claims: page(LIFECYCLE_CLAIMS_PAGE_LIMIT),
