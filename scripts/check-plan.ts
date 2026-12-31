@@ -3,6 +3,8 @@ import {
   ORCHESTRATOR_GATE_TEST_SELECTION,
 } from '../orchestrator/test/gate-test-selection.ts'
 
+import { typecheckLegCheckName } from './static-check-plan.ts'
+
 export const DEPENDENCY_AUDIT_SCRIPT = 'scripts/check-dependency-audit.ts'
 
 const HOOKS_FOCUSED_FORM = {
@@ -39,7 +41,9 @@ export const CHECK_LEGS = [
     typecheck: ['bun', 'run', 'typecheck'],
     typecheckConfigs: ['orchestrator/tsconfig.json'],
     worker: { run: true },
-    suite: [{ argv: ['bun', 'run', 'test:gate'], unitTests: true }],
+    suite: [
+      { argv: ['bun', 'run', 'test:gate'], unitTests: true, shards: true, shardsWithoutOnly: true },
+    ],
   },
   {
     name: 'orchestrator/future-clock',
@@ -106,7 +110,7 @@ export const CHECK_LEGS = [
     typecheckConfigs: ['hub/tsconfig.json'],
     worker: { run: true },
     suite: [
-      { argv: ['bun', 'run', 'test'], unitTests: true },
+      { argv: ['bun', 'run', 'test'], unitTests: true, shards: true },
       { argv: ['bun', 'run', '--cwd', 'site', 'test'], unitTests: true },
       { argv: ['bun', 'run', '--cwd', 'util', 'test'], unitTests: true },
     ],
@@ -222,6 +226,18 @@ export const CHECK_LEGS = [
   },
 ] as const
 
+export const STATIC_PARTS = {
+  types: CHECK_LEGS.filter((leg) => leg.typecheck !== null).map(typecheckLegCheckName),
+  structure: [
+    'scripts/check-architecture.ts',
+    'Biome',
+    'function length and naming ratchet',
+    'scripts/check-dead-code.ts',
+    'scripts/check-cognitive-ceiling.ts',
+  ],
+  rest: null,
+} as const
+
 export type CheckLeg = (typeof CHECK_LEGS)[number]
 export type IsolatedTestLeg = CheckLeg & { isolateTests: true }
 
@@ -272,6 +288,8 @@ export const ROOT_TEST_FILES = [
   'scripts/check-dependency-audit.test.ts',
   'scripts/check-execution-completeness.test.ts',
   'scripts/check-runtime.test.ts',
+  'scripts/check-install-timeout.test.ts',
+  'scripts/static-check-parts.test.ts',
   'scripts/static-check-plan.test.ts',
   'scripts/check-unchecked-exits.test.ts',
   'scripts/check-outcome-lines.test.ts',
@@ -352,6 +370,7 @@ export const ROOT_TEST_FILES = [
   'scripts/hosted-local-read-report.test.ts',
   'scripts/check-doc-local-sql-authority.test.ts',
   'orchestrator/scripts/time-wait-guard.test.ts',
+  'orchestrator/scripts/test-postgres-plan.test.ts',
   'scripts/check-self-spawn.test.ts',
   'scripts/check-source-root.test.ts',
   'scripts/build-binary.test.ts',

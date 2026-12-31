@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { CHECK_LEGS } from './check-plan.ts'
 import {
   attributeCommandCpu,
   cpuBudgetMs,
@@ -11,6 +12,7 @@ import {
   SUITE_CPU_BUDGET_MS,
   SUITE_RUNTIME_BUDGET_MS,
   selectedCheckLegs,
+  suiteCommandsForShard,
 } from './check-runtime'
 
 describe('dependency installation', () => {
@@ -160,8 +162,8 @@ describe('check mode arguments', () => {
     expect(() => parseCheckArguments(['--suite', '--only=unknown'])).toThrow('expected one of')
     expect(() => parseCheckArguments(['--suite', '--shard=0/4'])).toThrow('1 <= M <= N')
     expect(() => parseCheckArguments(['--suite', '--shard=3/2'])).toThrow('1 <= M <= N')
-    expect(() => parseCheckArguments(['--suite', '--only=hub', '--shard=1/4'])).toThrow(
-      'only to the orchestrator',
+    expect(() => parseCheckArguments(['--suite', '--only=shared', '--shard=1/4'])).toThrow(
+      'orchestrator, hub',
     )
     expect(() => parseCheckArguments(['--suite', '--unexpected'])).toThrow('unknown')
   })
@@ -233,4 +235,33 @@ describe('suite runtime budget', () => {
   test('hung-suite timeout remains separate from the regression budget', () => {
     expect(HUNG_SUITE_TIMEOUT_MS).toBeGreaterThan(SUITE_RUNTIME_BUDGET_MS)
   })
+})
+
+test('only the first hub shard runs the unsharded commands', () => {
+  const commands = CHECK_LEGS.find((leg) => leg.name === 'hub')!.suite
+  const args = (shard: string) => parseCheckArguments(['--suite', '--only=hub', `--shard=${shard}`])
+  expect(suiteCommandsForShard(commands, args('1/2')).map(({ argv }) => argv)).toEqual([
+    ['bun', 'run', 'test', '--shard=1/2'],
+    ['bun', 'run', '--cwd', 'site', 'test'],
+    ['bun', 'run', '--cwd', 'util', 'test'],
+  ])
+  expect(suiteCommandsForShard(commands, args('2/2')).map(({ argv }) => argv)).toEqual([
+    ['bun', 'run', 'test', '--shard=2/2'],
+  ])
+  expect(suiteCommandsForShard(commands, parseCheckArguments(['--suite', '--shard=2/2']))).toEqual([
+    ...commands,
+  ])
+})
+
+test('accepts a static part with omit and refuses parts in other modes', () => {
+  expect(parseCheckArguments(['--part=rest', '--omit=secrets'])).toEqual({
+    mode: 'static',
+    part: 'rest',
+    omit: ['secrets'],
+  })
+  for (const mode of ['--suite', '--worker']) {
+    expect(() => parseCheckArguments([mode, '--part=types'])).toThrow(
+      '--part applies only to the static check',
+    )
+  }
 })

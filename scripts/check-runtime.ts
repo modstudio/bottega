@@ -1,5 +1,5 @@
 import { type Shard as CheckShard, parseShard } from '../shared/shard.ts'
-import { CHECK_LEGS, STATIC_OMIT_GROUPS } from './check-plan.ts'
+import { CHECK_LEGS, STATIC_OMIT_GROUPS, STATIC_PARTS } from './check-plan.ts'
 
 // The suite budgets detect runtime regressions. The CI suite CPU budget sits above
 // the shard-to-shard variance of shared CI runners, so only a large regression
@@ -71,11 +71,17 @@ export function dependencyInstallDecision(
 const CHECK_LEG_NAMES = CHECK_LEGS.map((leg) => leg.name)
 type CheckLegName = (typeof CHECK_LEGS)[number]['name']
 type StaticOmitGroup = keyof typeof STATIC_OMIT_GROUPS
+type StaticPart = keyof typeof STATIC_PARTS
+const SHARDED_LEGS = CHECK_LEGS.filter((leg) =>
+  leg.suite.some((command) => 'shards' in command),
+).map((leg) => leg.name)
+const STATIC_PART_NAMES = Object.keys(STATIC_PARTS)
 type CheckOnly = CheckLegName | 'root'
 export type CheckArguments = {
   mode: 'static' | 'suite' | 'worker'
   only?: CheckOnly
   shard?: CheckShard
+  part?: StaticPart
   omit: StaticOmitGroup[]
 }
 type ParsedArgument =
@@ -83,7 +89,17 @@ type ParsedArgument =
   | { kind: 'worker' }
   | { kind: 'only'; value: CheckOnly }
   | { kind: 'shard'; value: CheckShard }
+  | { kind: 'part'; value: StaticPart }
   | { kind: 'omit'; value: StaticOmitGroup }
+
+function parseShardArgument(argument: string): ParsedArgument {
+  const value = argument.slice('--shard='.length)
+  try {
+    return { kind: 'shard', value: parseShard(value) }
+  } catch (error) {
+    throw new Error(`invalid --shard=${value}; ${error instanceof Error ? error.message : error}`)
+  }
+}
 
 function parseArgument(argument: string): ParsedArgument {
   if (argument === '--suite') return { kind: 'suite' }
@@ -97,13 +113,12 @@ function parseArgument(argument: string): ParsedArgument {
     }
     return { kind: 'only', value: value as CheckOnly }
   }
-  if (argument.startsWith('--shard=')) {
-    const value = argument.slice('--shard='.length)
-    try {
-      return { kind: 'shard', value: parseShard(value) }
-    } catch (error) {
-      throw new Error(`invalid --shard=${value}; ${error instanceof Error ? error.message : error}`)
-    }
+  if (argument.startsWith('--shard=')) return parseShardArgument(argument)
+  if (argument.startsWith('--part=')) {
+    const value = argument.slice('--part='.length)
+    if (!STATIC_PART_NAMES.includes(value))
+      throw new Error(`invalid --part=${value}; expected one of ${STATIC_PART_NAMES.join(', ')}`)
+    return { kind: 'part', value: value as StaticPart }
   }
   if (argument.startsWith('--omit=')) {
     const value = argument.slice('--omit='.length)
@@ -120,6 +135,24 @@ function parseArgument(argument: string): ParsedArgument {
 function singleValue<T>(values: readonly T[], option: string): T | undefined {
   if (values.length > 1) throw new Error(`${option} may be provided only once`)
   return values[0]
+}
+
+function validateCheckMode({
+  suite,
+  worker,
+  only,
+  shard,
+  omit,
+  part,
+}: Omit<CheckArguments, 'mode'> & { suite: boolean; worker: boolean }): void {
+  if (suite && worker) throw new Error('--suite and --worker are mutually exclusive')
+  if (!suite && (only || shard)) throw new Error('--only and --shard require --suite')
+  if ((suite || worker) && omit.length > 0)
+    throw new Error('--omit applies only to the static check')
+  if ((suite || worker) && part) throw new Error('--part applies only to the static check')
+  if (shard && only && !SHARDED_LEGS.some((name) => name === only)) {
+    throw new Error(`--shard with --only applies to these suites: ${SHARDED_LEGS.join(', ')}`)
+  }
 }
 
 export function parseCheckArguments(argv: readonly string[]): CheckArguments {
@@ -143,17 +176,16 @@ export function parseCheckArguments(argv: readonly string[]): CheckArguments {
   const omit = parsed
     .filter((argument) => argument.kind === 'omit')
     .map((argument) => argument.value)
-  if (suite && worker) throw new Error('--suite and --worker are mutually exclusive')
-  if (!suite && (only || shard)) throw new Error('--only and --shard require --suite')
-  if ((suite || worker) && omit.length > 0)
-    throw new Error('--omit applies only to the static check')
-  if (shard && only && only !== 'orchestrator') {
-    throw new Error('--shard applies only to the orchestrator suite')
-  }
+  const part = singleValue(
+    parsed.filter((argument) => argument.kind === 'part').map(({ value }) => value),
+    '--part',
+  )
+  validateCheckMode({ suite: Boolean(suite), worker: Boolean(worker), only, shard, omit, part })
   return {
     mode: suite ? 'suite' : worker ? 'worker' : 'static',
     ...(only ? { only } : {}),
     ...(shard ? { shard } : {}),
+    ...(part ? { part } : {}),
     omit,
   }
 }
@@ -198,4 +230,24 @@ export function decideRuntimeBudget({
 }): RuntimeBudgetVerdict {
   if (elapsedMs <= budgetMs) return 'within'
   return ci && measure === 'cpu' ? 'over-fatal' : 'over-informational'
+}
+
+type SuiteCommand = {
+  argv: readonly string[]
+  unitTests: boolean
+  shards?: true
+  shardsWithoutOnly?: true
+}
+
+export function suiteCommandsForShard(
+  commands: readonly SuiteCommand[],
+  options: Pick<CheckArguments, 'only' | 'shard'>,
+): SuiteCommand[] {
+  const { shard, only } = options
+  if (!shard) return [...commands]
+  return commands.flatMap((command) => {
+    if (command.shards && (only || command.shardsWithoutOnly))
+      return [{ ...command, argv: [...command.argv, `--shard=${shard.value}`] }]
+    return !only || shard.index === 1 ? [command] : []
+  })
 }
