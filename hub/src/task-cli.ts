@@ -65,13 +65,9 @@ import {
   printTaskDocumentVersions,
   printTaskRow,
 } from './task-print.ts'
-import {
-  readsClosedDescriptions,
-  readTaskShapeDescriptions,
-  TASK_SHAPE_READ_CALLS,
-  TASK_SHAPE_READ_SECONDS,
-} from './task-shape-read.ts'
-import { formatTaskShapeReport, measureTaskShape } from './task-shape-report.ts'
+import { TASK_SHAPE_READ_CALLS, TASK_SHAPE_READ_SECONDS } from './task-shape-read.ts'
+import { formatTaskShapeReport } from './task-shape-report.ts'
+import { countTaskShape } from './task-shape-run.ts'
 import { readTaskState } from './task-state.ts'
 import { createAdvertisedTrackerTaskKey } from './tracker-new.ts'
 import { createTrackerOwnedTask, refreshTrackerTask } from './tracker-task-cli.ts'
@@ -390,9 +386,17 @@ function registerTaskShapeCommand(task: Command): void {
   registerTaskShapeExportCommand(shape)
   shape
     .description(
-      'count the tasks whose title or description breaks the task shape, and the unfinished tasks holding requirements in both the description and a document; closed tracker descriptions are read only with --list, and are otherwise reported as unread',
+      'count the tasks whose title or description breaks the task shape, and the unfinished tasks holding requirements in both the description and a document; closed tracker descriptions are read only with --list, and are otherwise reported as unread; counts only tasks changed or closed in the last 30 days, reaching back to the last complete read when that is older, unless --since says otherwise',
     )
     .option('--project <X>', 'limit the count to this project')
+    .option(
+      '--since <date>',
+      "count tasks changed or closed from this day (YYYY-MM-DD, UTC), or 'all'; default 30 days ago or the last complete read if older",
+    )
+    .option(
+      '--until <date>',
+      'count tasks changed or closed up to the end of this day (YYYY-MM-DD, UTC)',
+    )
     .option(
       '--list',
       'also list the breaking task keys; reads closed tracker descriptions (many tracker calls) unless --closed 0',
@@ -409,34 +413,27 @@ function registerTaskShapeCommand(task: Command): void {
         if (Number.isInteger(value) && value >= 0) return value
         throw new Error(`${flag} must be a whole number, not '${text}'`)
       }
-      const closed = bound('--closed', command.opts().closed)
-      const read = await readTaskShapeDescriptions(
-        await listCommandTasks({ project: options.project }),
-        {
-          calls: bound('--read-calls', command.opts().readCalls),
-          seconds: bound('--read-seconds', command.opts().readSeconds),
-          readClosed: readsClosedDescriptions(command.opts().list, closed),
-        },
-      )
-      const report = measureTaskShape(
-        read.tasks,
-        closed,
-        await listCommandTaskDocuments(options.project),
-      )
+      const { range, projects, rangeLine, report, unreadReasons } = await countTaskShape({
+        project: options.project,
+        since: command.opts().since,
+        until: command.opts().until,
+        list: command.opts().list,
+        closed: bound('--closed', command.opts().closed),
+        calls: bound('--read-calls', command.opts().readCalls),
+        seconds: bound('--read-seconds', command.opts().readSeconds),
+      })
       if (!options.json) {
-        console.log(
-          formatTaskShapeReport(report, {
-            list: command.opts().list,
-            unreadReasons: read.unreadReasons,
-          }),
-        )
+        console.log(rangeLine)
+        console.log(formatTaskShapeReport(report, { list: command.opts().list, unreadReasons }))
         return
       }
       const { unfinishedBreaking, closedLongest, unfinishedBoth, ...counts } = report
       console.log(
         JSON.stringify({
+          range,
+          ...(Object.keys(projects).length ? { projects } : {}),
           ...counts,
-          unreadReasons: read.unreadReasons,
+          unreadReasons,
           both: unfinishedBoth.length,
           ...(command.opts().list ? { unfinishedBreaking, closedLongest, unfinishedBoth } : {}),
         }),

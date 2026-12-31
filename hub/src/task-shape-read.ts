@@ -80,11 +80,13 @@ async function readTask(
   read: Read,
 ): Promise<void> {
   try {
-    const text = await source.readText!(client, task.key)
-    if (!text) throw new Error(`tracker has no task ${task.key}`)
-    if (isProseMirrorDocument(text.body))
+    const body = source.readBody
+      ? await source.readBody(client, task.key)
+      : (await source.readText!(client, task.key))?.body
+    if (body === undefined || body === null) throw new Error(`tracker has no task ${task.key}`)
+    if (isProseMirrorDocument(body))
       throw new Error(`${task.key} has a ProseMirror description, which is not judged`)
-    read.descriptions.set(task, text.body)
+    read.descriptions.set(task, body)
   } catch (cause) {
     read.reasons[task.project] ??= reasonOf(cause)
   }

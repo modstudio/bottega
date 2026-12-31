@@ -107,12 +107,11 @@ export async function readWorkspaceTaskText(
   }
 }
 
-export async function readCursorTaskText(
+async function readCursorTask(
   m: ToolCaller,
   key: string,
   getAction: string,
-  listCommentsAction: string,
-): Promise<TrackerTaskText | null> {
+): Promise<{ id: string; title: string; body: string } | null> {
   let reply: unknown
   try {
     reply = await m.callTool(getAction, { taskKey: key })
@@ -139,6 +138,30 @@ export async function readCursorTaskText(
   ) {
     throw new TrackerLookupUnverifiable('cursor-mcp', key)
   }
+  return {
+    id: task.id,
+    title: task.title,
+    body: typeof task.description === 'string' ? task.description : '',
+  }
+}
+
+/** The description alone: one call, no comments. */
+export async function readCursorTaskBody(
+  m: ToolCaller,
+  key: string,
+  getAction: string,
+): Promise<string | null> {
+  return (await readCursorTask(m, key, getAction))?.body ?? null
+}
+
+export async function readCursorTaskText(
+  m: ToolCaller,
+  key: string,
+  getAction: string,
+  listCommentsAction: string,
+): Promise<TrackerTaskText | null> {
+  const task = await readCursorTask(m, key, getAction)
+  if (!task) return null
   const commentReply = await m.callTool(listCommentsAction, {
     entityType: 'task',
     entityId: task.id,
@@ -154,7 +177,7 @@ export async function readCursorTaskText(
     externalId: task.id,
     key,
     title: task.title,
-    body: typeof task.description === 'string' ? task.description : '',
+    body: task.body,
     comments: comments(commentEnvelope.data, 'body', 'cursor-mcp', key),
   }
 }
