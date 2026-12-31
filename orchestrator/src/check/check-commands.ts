@@ -1,5 +1,6 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { COMMIT_LOG_ARGS, commitFindings } from '../../../shared/attribution-markers.ts'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitToplevel } from '../../../shared/git.ts'
@@ -17,6 +18,7 @@ import {
   formatAttributionFinding,
   type SourcedAttributionFinding,
   sourcedAttributionFindings,
+  stampedIdentityFindings,
 } from './check-attribution.ts'
 import {
   commentTaskKeyRefusal,
@@ -130,18 +132,9 @@ function spawnText(
 }
 
 function rangeFindings(range: string, root: string): SourcedAttributionFinding[] {
-  const output = spawnText(
-    ['git', 'log', '-z', '--format=%H%x00%B', range],
-    root,
-    `git log ${range}`,
+  return commitFindings(
+    spawnText(['git', 'log', ...COMMIT_LOG_ARGS, range], root, `git log ${range}`),
   )
-  const fields = output.split('\0')
-  const findings: SourcedAttributionFinding[] = []
-  for (let index = 0; index + 1 < fields.length; index += 2) {
-    const sha = fields[index]!.trim()
-    if (sha) findings.push(...sourcedAttributionFindings(sha, fields[index + 1]!))
-  }
-  return findings
 }
 
 function projectRangeFindings(project: Project, root: string, explicit?: string) {
@@ -186,7 +179,10 @@ async function attributionCommand(argv: string[], presentation: Presentation): P
 
   let findings: SourcedAttributionFinding[]
   if (mode.kind === 'message') {
-    findings = sourcedAttributionFindings('message', readFileSync(resolve(cwd, mode.file), 'utf8'))
+    findings = [
+      ...sourcedAttributionFindings('message', readFileSync(resolve(cwd, mode.file), 'utf8')),
+      ...stampedIdentityFindings(root),
+    ]
   } else if (mode.kind === 'pr') {
     const githubEnvironment = await githubTokenEnvironmentForRepository(root, project)
     const output = spawnText(

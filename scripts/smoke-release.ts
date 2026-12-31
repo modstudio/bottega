@@ -199,7 +199,7 @@ fi
 
 timeout 180 apt-get install -y --no-install-recommends git lsof sqlite3 ripgrep bubblewrap socat >/dev/null
 git init --initial-branch=main /tmp/probe-repository >/dev/null
-git -C /tmp/probe-repository config user.email smoke@example.invalid
+git -C /tmp/probe-repository config user.email smoke@throwaway.local
 git -C /tmp/probe-repository config user.name 'Release Smoke'
 printf '%s\\n' 'release sandbox smoke' > /tmp/probe-repository/README.md
 cp -R /workflow-tree /tmp/probe-repository/.agents
@@ -210,7 +210,7 @@ git -C /tmp/probe-repository remote add origin /tmp/probe-origin.git
 git -C /tmp/probe-repository fetch origin
 git -C /tmp/probe-repository remote set-head origin --auto
 git clone /tmp/probe-origin.git ${writingRepository} >/dev/null
-git -C ${writingRepository} config user.email smoke@example.invalid
+git -C ${writingRepository} config user.email smoke@throwaway.local
 git -C ${writingRepository} config user.name 'Release Smoke'
 printf '%s\\n' '{"keyPrefixes":["DEV"],"trunk":"main","docs":{"protocol":"orch-docs"}}' > /tmp/release-smoke-settings.json
 useradd --create-home --shell /bin/sh smoke

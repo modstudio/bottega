@@ -44,8 +44,8 @@
       "code": "hook.worker-push-refused",
       "hook": ".githooks/pre-push",
       "subjectKind": null,
-      "condition": "a push from a harness run's tree",
-      "reason": "workers never push"
+      "condition": "a push from a harness run's tree, or of a commit crediting an AI or test identity",
+      "reason": "workers never push, and such a commit is rewritten rather than published"
     },
     {
       "code": "hook.worker-ref-refused",

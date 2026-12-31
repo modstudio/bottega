@@ -346,7 +346,7 @@ function seedScratchRepo(ev: CanonEval, repo: string): void {
 function createScratchRepo(ev: CanonEval): { repo: string; mainHead: string } {
   const repo = mkdtempSync(join(tmpdir(), `orch-canon-eval-${ev.slug}-`))
   git(repo, ['init', '-b', 'main'])
-  git(repo, ['config', 'user.email', 'orch-canon-eval@example.invalid'])
+  git(repo, ['config', 'user.email', 'orch-canon-eval@throwaway.local'])
   git(repo, ['config', 'user.name', 'Orch Canon Eval'])
   seedScratchRepo(ev, repo)
   return { repo, mainHead: git(repo, ['rev-parse', 'main']) }

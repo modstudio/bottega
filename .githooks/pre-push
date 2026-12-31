@@ -10,10 +10,21 @@ if [ -f "$harness_marker" ]; then
   exit 1
 fi
 
+tree=$(git rev-parse --show-toplevel)
+
 while read -r local_ref local_sha remote_ref remote_sha; do
   case "$local_sha" in
     0000000000000000000000000000000000000000) continue ;;
   esac
+  # Every pushed ref, tags included, so rewritten history cannot return.
+  if ! command -v bun >/dev/null 2>&1; then
+    echo "pre-push: commit identity check could not run: bun is unavailable; allowing push" >&2
+  elif [ "$remote_sha" != 0000000000000000000000000000000000000000 ] &&
+    git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    bun --no-env-file "$tree/scripts/check-commit-identity.ts" "$remote_sha..$local_sha"
+  else
+    bun --no-env-file "$tree/scripts/check-commit-identity.ts" "$local_sha" --not --remotes
+  fi
   case "$remote_ref" in
     refs/tags/*) continue ;;
     refs/heads/*) ;;
