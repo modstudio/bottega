@@ -33,6 +33,37 @@ function verifyMatrixCommand(job: Job | undefined, name: string, command: string
     throw new Error(`${name} matrix must run exactly one unconditional step: ${command}`)
 }
 
+function verifySecretsJob(job: Job | undefined): void {
+  const matrix = job?.strategy?.matrix
+  const entries = matrix?.include
+  if (
+    !matrix ||
+    Object.keys(matrix).length !== 1 ||
+    !Array.isArray(entries) ||
+    entries.length !== 2
+  )
+    throw new Error('secrets matrix must include exactly two entries: snapshots and rest')
+  const [snapshots, rest] = entries
+  if (
+    snapshots?.part !== 'snapshots' ||
+    snapshots.paths !== 'shared/record/migrations' ||
+    Object.keys(snapshots).length !== 2 ||
+    rest?.part !== 'rest' ||
+    rest.paths !== `. :(exclude)${snapshots.paths}` ||
+    Object.keys(rest).length !== 2
+  )
+    throw new Error('secrets matrix must scan shared/record/migrations and its exact complement')
+  if (job?.strategy?.['fail-fast'] !== false)
+    throw new Error('secrets matrix must set fail-fast: false')
+  verifyMatrixCommand(
+    job,
+    'secrets',
+    'docker run --rm -v "$GITHUB_WORKSPACE:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 ' +
+      'git /repo --config /repo/.gitleaks.toml --redact --exit-code 1 --verbose ' +
+      `"--log-opts=--full-history --all --diff-filter=tuxdb -- \${{ matrix.paths }}"`,
+  )
+}
+
 function verifyShardJob(workflow: Workflow, name: 'orchestrator' | 'hub'): void {
   const job = workflow.jobs[name]
   const countVariable = name === 'hub' ? 'BOTTEGA_HUB_SHARD_COUNT' : 'ORCHESTRATOR_SHARD_COUNT'
@@ -78,6 +109,7 @@ function verifyInstallTimeouts(jobs: Workflow['jobs']): void {
 
 export function checkCiPartitions(source: string): void {
   const workflow = Bun.YAML.parse(source) as Workflow
+  verifySecretsJob(workflow.jobs.secrets)
   verifyShardJob(workflow, 'orchestrator')
   verifyShardJob(workflow, 'hub')
   verifyMatrix(workflow.jobs.static, 'static', 'part', Object.keys(STATIC_PARTS))

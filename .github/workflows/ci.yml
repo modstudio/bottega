@@ -20,12 +20,23 @@ jobs:
   secrets:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: snapshots
+            paths: "shared/record/migrations"
+          - part: rest
+            paths: ". :(exclude)shared/record/migrations"
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Scan secrets
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --config /repo/.gitleaks.toml --redact --exit-code 1 --verbose
+        run: >-
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --config /repo/.gitleaks.toml --redact --exit-code 1 --verbose
+          "--log-opts=--full-history --all --diff-filter=tuxdb -- ${{ matrix.paths }}"
 
   static:
     runs-on: ubuntu-24.04
@@ -133,7 +144,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [rls, rest]
+        part: [rls, migrations, record]
     services:
       postgres:
         image: postgres:18-alpine

@@ -4,7 +4,7 @@ import {
   RECORD_OWNER_ROLE,
 } from '../../shared/record/schema.ts'
 
-export const POSTGRES_PARTS = ['rls', 'rest'] as const
+export const POSTGRES_PARTS = ['rls', 'migrations', 'record'] as const
 type PostgresPart = (typeof POSTGRES_PARTS)[number]
 
 export function postgresPart(argv: readonly string[]): PostgresPart | undefined {
@@ -12,7 +12,10 @@ export function postgresPart(argv: readonly string[]): PostgresPart | undefined 
   if (parts.length === 0) return undefined
   const name = parts[0]?.slice('--part='.length)
   const part = POSTGRES_PARTS.find((candidate) => candidate === name)
-  if (parts.length !== 1 || !part) throw new Error('use exactly one --part=rls or --part=rest')
+  if (parts.length !== 1 || !part)
+    throw new Error(
+      `use exactly one of: ${POSTGRES_PARTS.map((part) => `--part=${part}`).join(', ')}`,
+    )
   return part
 }
 
@@ -427,10 +430,13 @@ export function postgresLegs(
   fixture: Fixture,
   options: { part?: PostgresPart; withoutLiveImport?: boolean } = {},
 ): Leg[] {
-  const legs = [
+  const migrations = [
     ...migrationLegs(fixture),
     ...accessMigrationLegs(fixture),
     ...upgradeLegs(fixture),
+  ]
+  const legs = [
+    ...migrations,
     ...catalogueLegs(fixture),
     ...fixtureLegs(fixture),
     ...recordLegs(fixture),
@@ -439,7 +445,8 @@ export function postgresLegs(
   const rlsIndex = legs.findIndex(({ name }) => name === 'rls')
   return legs.filter(({ name }, index) => {
     if (options.part === 'rls') return name === 'rls'
-    if (options.part === 'rest' && name === 'rls') return false
+    if (options.part === 'migrations' && index >= migrations.length) return false
+    if (options.part === 'record' && (index < migrations.length || name === 'rls')) return false
     if (fixture.falsifyMode && (index > rlsIndex || name === 'databaseTemplate')) return false
     if (options.withoutLiveImport && name === 'liveImport') return false
     return true
