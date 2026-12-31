@@ -28,7 +28,7 @@ function gitText(args: string[], cwd: string): string {
   const result = gitAt(cwd, args, { budget: 'git-plumbing', env: { ...process.env } })
   if (result.code !== 0) {
     throw new Error(
-      `git ${args.join(' ')} failed with exit ${result.code}: ${result.stderr.trim()}; set an identity with git config user.name "<name>" and git config user.email "<address>"`,
+      `git ${args.join(' ')} failed with exit ${result.code}: ${result.stderr.trim()}; cleared by: git config user.name "<name>" and git config user.email "<address>"`,
     )
   }
   return result.stdout.trim()
