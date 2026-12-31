@@ -310,7 +310,7 @@ function taskRefusals(project: string, withFixture: WithFixture) {
         fixture,
         opened,
         { ...input, key },
-        `flow ${unpinned.number}, which has no open step`,
+        `already has flow ${unpinned.number} (session`,
       )
       const cursor = seedCursor(fixture, project, taskId, input.key)
       await checkRefusal(
@@ -366,7 +366,7 @@ export function flowTaskContract(project: string, withFixture: WithFixture) {
   leaseCase(project, withFixture)
   selectionRefusals(project, withFixture)
   taskRefusals(project, withFixture)
-  test('two sessions racing to assign the same task get one winner and one store refusal', () =>
+  test('two sessions racing to assign the same task get one winner, and the other is told its flow', () =>
     withFixture(async ({ database, open, record }) => {
       const first = command(project, database)
       const second = { ...first, session: newRecordId() }
@@ -375,10 +375,10 @@ export function flowTaskContract(project: string, withFixture: WithFixture) {
       const results = await Promise.allSettled(commands.map(assignFlowTask))
       const winner = results.findIndex(({ status }) => status === 'fulfilled')
       expect(winner).toBeGreaterThanOrEqual(0)
-      expect(results[1 - winner]).toMatchObject({
-        status: 'rejected',
-        reason: { code: 'lifecycle_task_has_flow' },
-      })
+      // The loser is refused by the command's read or by the store, whichever comes first.
+      await expect(
+        Promise.reject((results[1 - winner] as PromiseRejectedResult).reason),
+      ).rejects.toThrow(new RegExp(`has (open )?flow ${opened[winner]!.number}\\b`))
       expect((await changeReader(record, opened[winner]!.id)()).taskKey).toBe(first.key)
       expect((await changeReader(record, opened[1 - winner]!.id)()).taskKey).toBeNull()
     }))

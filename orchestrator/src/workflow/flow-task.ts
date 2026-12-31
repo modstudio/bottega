@@ -104,7 +104,7 @@ async function requireActiveTask(input: Assignment) {
   return task
 }
 
-/** A flow with no open step is not listed, but still holds its task until it is closed. */
+/** The list misses a flow with no open step, and one assigned since it was read. */
 async function refuseUnlistedFlow(
   { client, destination, project }: Awaited<ReturnType<typeof flowProjectClient>>,
   key: string,
@@ -119,7 +119,7 @@ async function refuseUnlistedFlow(
     const other = page.items.find(({ id, number }) => id !== selected.record_id && number !== null)
     if (other)
       throw new Error(
-        `task ${key} already has flow ${other.number}, which has no open step (session ${other.ownerSession ?? '(none)'}); run ${PLATFORM_SLUG} change show ${other.id}`,
+        `task ${key} already has flow ${other.number} (session ${other.ownerSession ?? '(none)'}); run ${PLATFORM_SLUG} change show ${other.id}`,
       )
     after = page.nextCursor ?? undefined
   } while (after !== undefined)
