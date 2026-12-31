@@ -205,6 +205,13 @@ test('a document is judged on its shape', async () => {
   expect(await reason(document(task, { body: '## Status\n\nx' }))).toContain("no '## Status'")
 })
 
+test('a document whose title disagrees with its type is refused', async () => {
+  const task = taskRow()
+  await apply([insertTask(task)])
+  const refused = await reason(document(task, { role: 'plan', title: 'Findings', body: 'Steps.' }))
+  expect(refused).toContain(`task doc put ${task.key}`)
+})
+
 test('a second home for requirements is refused from either side', async () => {
   const withSection = `## Objective\n\nWhat.\n\n## Requirements\n\n- R.\n\n## Acceptance criteria\n\n- [ ] Done.`
   const sectioned = taskRow({ body: withSection })
