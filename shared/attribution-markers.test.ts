@@ -68,4 +68,3 @@ test('an AI vendor identity is refused as author or committer', () => {
     expect(forbiddenIdentity(identity)).toBe(true)
   expect(forbiddenIdentity({ name: 'Sam', email: 'sam@openai.com' })).toBe(false)
 })
-
