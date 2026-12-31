@@ -52,7 +52,12 @@ export async function countTaskShape(
     now,
   })
   const read = await readTaskShapeDescriptions(
-    listed.filter((task) => inShapeRange(plan, task)),
+    // A task its tracker no longer has cannot be read, and there is nothing left to judge.
+    listed.filter(
+      (task) =>
+        inShapeRange(plan, task) &&
+        !(task.status === 'deleted' && task.status_category === 'dropped'),
+    ),
     { calls: options.calls, seconds: options.seconds, readClosed },
     dependencies.read,
   )
