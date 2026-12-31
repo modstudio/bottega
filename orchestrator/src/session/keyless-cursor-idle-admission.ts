@@ -4,7 +4,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { classifyCaller, resolveCallerIdentity } from '../caller-classification.ts'
 import { db } from '../database/db.ts'
-import { openSessionCursorsOnly } from '../workflow/current-flow.ts'
+import { openSessionTrialWorkflows } from '../workflow/current-flow.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import { idleKeylessCursor } from './keyless-cursor-idle.ts'
 
@@ -15,6 +15,7 @@ export type IdleAdmissionCursor = {
   key: string
   updatedAt: string
   questionNumber: number | null
+  flow?: true
 }
 
 export type KeylessCursorIdleAdmission =
@@ -37,14 +38,18 @@ export function decideKeylessCursorIdleAdmission(input: {
     )[0]
   if (!idle) return { kind: 'allow' }
   const reference = workflowCursorReference(idle.cursor.number, idle.cursor.project).cli
+  const { flow } = idle.cursor
+  const next = `continue it with ${PLATFORM_SLUG} workflow next${reference}`
+  const abandon = `release it with ${PLATFORM_SLUG} workflow abandon${reference}`
+  const options = flow
+    ? `${next} or ${abandon}`
+    : `${next}, park it with ${PLATFORM_SLUG} workflow await${reference}, or ${abandon}`
   return {
     kind: 'refuse',
     cursor: idle.cursor.number,
     message:
-      `refusing ${PLATFORM_SLUG} ${input.action}: keyless ${idle.cursor.workflow} cursor ` +
-      `${idle.cursor.number} is ${idle.idle.label}; continue it with ${PLATFORM_SLUG} workflow next${reference}, ` +
-      `park it with ${PLATFORM_SLUG} workflow await${reference}, or release it with ` +
-      `${PLATFORM_SLUG} workflow abandon${reference}`,
+      `refusing ${PLATFORM_SLUG} ${input.action}: keyless ${idle.cursor.workflow} ${flow ? 'flow' : 'cursor'} ` +
+      `${idle.cursor.number} is ${idle.idle.label}; ${options}`,
   }
 }
 
@@ -56,12 +61,13 @@ export async function checkKeylessCursorIdleAdmission(
   if (caller.kind !== 'harness') return { kind: 'allow' }
   const identity = resolveCallerIdentity(caller, null)
   if (identity.kind !== 'identity') return { kind: 'allow' }
-  const rows = await openSessionCursorsOnly(db(), identity.session)
+  const rows = await openSessionTrialWorkflows(db(), identity.session)
   return decideKeylessCursorIdleAdmission({
     action,
     now: input.now ?? Date.now(),
     cursors: rows.map((row) => ({
       number: row.number,
+      flow: row.flow,
       project: row.project,
       workflow: row.workflow_slug,
       key: row.workflow_key,

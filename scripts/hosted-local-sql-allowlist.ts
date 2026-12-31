@@ -466,10 +466,18 @@ export const HOSTED_LOCAL_SQL_ALLOWED_FILES: readonly HostedLocalSqlAllowedFile[
     expectedSites: 15,
   },
   {
-    pattern: /^orchestrator\/src\/record\/(?:record-board-claims|record-projects|record-sync)\.ts$/,
+    pattern:
+      /^orchestrator\/src\/record\/(?:record-board-claims|record-projects|record-sync|record-task-flow-reservation)\.ts$/,
     reason: 'hosted-record',
     detail:
       'Postgres record modules operate on the hosted record rather than a guarded SQLite handle',
+  },
+  {
+    pattern: /^orchestrator\/src\/record\/record-task-flow-reservation-local\.ts$/,
+    reason: 'local-only',
+    detail:
+      'Local lifecycle assignment and cursor writes check one task reservation in their SQLite write transaction',
+    expectedSites: 2,
   },
   {
     pattern: /^orchestrator\/src\/record\/outbox-prune\.ts$/,

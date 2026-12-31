@@ -54,16 +54,18 @@ function transition(input: LifecycleFlowMove, attempt: Attempt): Patch {
   }
 }
 
-export function pinChanges(change: Change, pin: LifecycleFlowMove['pin']) {
-  return (
-    pin !== undefined &&
-    !isDeepStrictEqual(pin, {
-      workflowVersionId: change.workflowVersionId,
-      catalogueVersionId: change.catalogueVersionId,
-      arguments: change.arguments,
-      stepPlan: change.stepPlan,
-    })
-  )
+/** The pin a move stores, or null when it changes nothing. Only the first pin sets the mode. */
+export function changedPin(change: Change, pin: LifecycleFlowMove['pin']) {
+  if (!pin) return null
+  const mode = change.workflowVersionId ? change.mode : (pin.mode ?? change.mode)
+  const stored = {
+    mode: change.mode,
+    workflowVersionId: change.workflowVersionId,
+    catalogueVersionId: change.catalogueVersionId,
+    arguments: change.arguments,
+    stepPlan: change.stepPlan,
+  }
+  return isDeepStrictEqual({ ...pin, mode }, stored) ? null : { ...pin, mode }
 }
 
 function stale(change: Change): never {
@@ -127,11 +129,11 @@ export function decideLifecycleMove(
   const repeatedOpen = isRepeatedOpen(change, input, attempts.keyed)
   const patch = namedPatch(change, input, named)
   if (repeatedOpen) {
-    if ((input.close && (!named || !patch || !same(named, patch))) || pinChanges(change, input.pin))
+    if ((input.close && (!named || !patch || !same(named, patch))) || changedPin(change, input.pin))
       stale(change)
     return { repeat: true as const, open }
   }
-  if (!input.open && named && patch && same(named, patch) && !pinChanges(change, input.pin)) {
+  if (!input.open && named && patch && same(named, patch) && !changedPin(change, input.pin)) {
     if (!input.record || open?.id === named.id) return { repeat: true as const, open }
   }
   if (isRepeatedPin(input, change, patch)) return { repeat: true as const, open }
@@ -149,7 +151,7 @@ function isRepeatedPin(input: LifecycleFlowMove, change: Change, patch?: Patch) 
     !input.obligations &&
     !input.texts &&
     !input.copies &&
-    !pinChanges(change, input.pin)
+    !changedPin(change, input.pin)
   )
 }
 

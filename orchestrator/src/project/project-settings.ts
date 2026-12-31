@@ -153,6 +153,7 @@ export type ProjectSettings = {
     /** Task key of the epic whose open children are this project's note classes. */
     classEpic?: string
   }
+  flowTrial?: boolean
   autonomy?: AutonomySettings
   /** Whether Bottega manages and validates this project's hydrated canon context. */
   managedContext?: boolean
@@ -288,3 +289,6 @@ export function stableSettingsJson(value: unknown): string {
   }
   return JSON.stringify(value)
 }
+
+/** Whether starting a workflow in this project opens a flow. */
+export const trialsFlows = (settings: ProjectSettings) => settings.flowTrial === true

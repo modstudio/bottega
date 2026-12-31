@@ -49,6 +49,8 @@ export type WorkflowCursorContext = {
   session?: string | null
   instance?: string
   workflowKey?: string
+  /** The key as the tracker spells it; the typed key may differ in case. */
+  taskKey?: string
   taskRecordId?: string | null
   adoptionTaskRecordId?: string | null
   taskStatusCategory?: string | null
@@ -107,11 +109,12 @@ export async function resolveWorkflowCursorContext(
   selectedRow?: Pick<SelectableCursorRow, 'workflow_key'>,
 ): Promise<WorkflowCursorContext> {
   const key = workflowCursorContextKey(workflowKeyOf(args) || undefined, selectedRow?.workflow_key)
-  if (!key) return { ...context, workflowKey: undefined, taskRecordId: null }
+  if (!key) return { ...context, workflowKey: undefined, taskKey: undefined, taskRecordId: null }
   const task = await resolveHubTaskReference(project, key, lookup)
   return {
     ...context,
     workflowKey: key,
+    taskKey: task?.key,
     taskRecordId: task?.record_id ?? null,
     taskStatusCategory: task?.status_category ?? null,
   }

@@ -1,0 +1,159 @@
+// concern: select and resume numbered flows for trial compose
+import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { LIFECYCLE_FLOW_KINDS } from '../../../shared/lifecycle-contract.ts'
+import { projectByName } from '../project/project-read.ts'
+import { trialsFlows } from '../project/project-settings.ts'
+import { machineId } from '../record/machine-identity.ts'
+import { flowCursorStore, flowProjectClient } from './flow-cursor-store.ts'
+import { listedPinnedDefinition } from './flow-read-store.ts'
+import { requireFlowOwner, saveComposedFlow } from './task-flow-save.ts'
+import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-arguments.ts'
+import { workflowCursorReference } from './workflow-cursor-format.ts'
+import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
+import { recordedStepPlan } from './workflow-step-plan.ts'
+import type { composeWorkflow } from './workflows.ts'
+
+type Composition = ReturnType<typeof composeWorkflow>
+type Selection = Awaited<ReturnType<typeof flowProjectClient>>
+
+export function projectTrialsFlows(project: string, database: Database): boolean {
+  const registered = projectByName(project, database)
+  return registered !== null && trialsFlows(registered.settings)
+}
+
+function flowKind(workflow: string, mode: string) {
+  return (
+    LIFECYCLE_FLOW_KINDS.find((kind) => kind === mode) ??
+    (workflow === 'fix-defect' ? 'fix' : 'feature')
+  )
+}
+
+async function taskFlow(selection: Selection, key: string) {
+  const { client, destination, project } = selection
+  let after: string | undefined
+  do {
+    const page = await client.listLifecycleChanges(
+      { projectId: project.recordId, taskKey: key, open: true, after },
+      destination,
+    )
+    const numbered = page.items.find((change) => change.number !== null)
+    if (numbered) return numbered
+    after = page.nextCursor ?? undefined
+  } while (after !== undefined)
+  return null
+}
+
+export async function composeTaskHasNumberedFlow(
+  project: string,
+  key: string,
+  context: WorkflowCursorContext,
+  database: Database,
+) {
+  const selected = await flowProjectClient(project, database, context.taskFlowClient, true)
+  return Boolean(
+    await taskFlow(
+      {
+        ...selected,
+        client: context.lifecycleClient ?? selected.client,
+        destination: context.lifecycleDestination ?? selected.destination,
+      },
+      key,
+    ),
+  )
+}
+
+async function sessionFlow(selection: Selection, session: string) {
+  const { client, destination, project } = selection
+  const page = await client.listLifecycleFlows(
+    { projectId: project.recordId, session, keyless: true, open: true, limit: 1 },
+    destination,
+  )
+  return page.items[0]?.change ?? null
+}
+
+/** Starting an open flow again serves its step; only `workflow next` can change its arguments. */
+function refuseChangedArguments(
+  row: SelectableCursorRow,
+  supplied: Record<string, string>,
+  database: Database,
+) {
+  const { args } = resolveCursorArguments(row, supplied, database, true)
+  const stored = JSON.parse(row.args) as Record<string, string>
+  const changed = Object.keys(args).filter((name) => args[name] !== stored[name])
+  if (changed.length)
+    throw new Error(
+      `flow ${row.id} is already open with other values for ${changed.join(', ')}; ` +
+        `give the new values to ${PLATFORM_SLUG} workflow next ${row.workflow_slug}${workflowCursorReference(row.id, row.project).cli}`,
+    )
+}
+
+export async function composeNumberedFlow(
+  composition: Composition,
+  supplied: Record<string, string>,
+  context: WorkflowCursorContext,
+  database: Database,
+  beforeStart: () => Promise<void>,
+) {
+  const session = context.session
+  if (!session) throw new Error('flow compose requires an active session identity')
+  const key = workflowKeyOf(composition.arguments)
+  if (key && !context.taskRecordId)
+    throw new Error(
+      `task ${key} was not found; check it with ${PLATFORM_SLUG} task show ${key} --project ${composition.project}`,
+    )
+  const selection = await flowProjectClient(composition.project, database, context.taskFlowClient)
+  const client = context.lifecycleClient ?? selection.client
+  const destination = context.lifecycleDestination ?? selection.destination
+  const scoped = { ...selection, client, destination }
+  const explore = await sessionFlow(scoped, session)
+  let change = key ? await taskFlow(scoped, key) : explore
+  if (change) requireFlowOwner(change, session)
+  const store = flowCursorStore(
+    client,
+    destination,
+    { project: composition.project, taskRecordId: context.taskRecordId ?? null },
+    (pinned) => {
+      const definition = listedPinnedDefinition(pinned, composition.project, database)
+      if (!definition) throw new Error(`flow ${pinned.number} is missing its pinned definition`)
+      return definition
+    },
+  )
+  const current = change && (await store.read(change.id))
+  if (current) {
+    if (!current.attempt_id)
+      throw new Error(`flow ${current.id} has finished; run ${PLATFORM_SLUG} change close ${key}`)
+    refuseChangedArguments(current, supplied, database)
+    return { row: current, opened: false, explore: key ? explore?.number : null }
+  }
+  await beforeStart()
+  const mode = composition.mode!.slug
+  change = await saveComposedFlow({
+    client,
+    destination,
+    change,
+    session,
+    machine: machineId(),
+    projectId: selection.project.recordId,
+    key,
+    kind: flowKind(composition.workflow.slug, mode),
+    start: async (flow) => {
+      return store.start(
+        flow,
+        {
+          mode,
+          workflowVersionId: composition.workflow.record_id,
+          catalogueVersionId: composition.catalogue.record_id,
+          arguments: composition.arguments,
+          stepPlan: recordedStepPlan(composition) ?? null,
+        },
+        composition.steps[0]!,
+      )
+    },
+    readAssigned: () => taskFlow(scoped, key),
+  })
+  const row = await store.read(change.id)
+  if (!row)
+    throw new Error(`flow ${change.number} has no readable step; run workflow compose again`)
+  return { row, opened: true, explore: key ? explore?.number : null }
+}

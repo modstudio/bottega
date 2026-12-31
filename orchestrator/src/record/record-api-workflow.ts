@@ -1,5 +1,6 @@
 // concern: record-api-workflow
 /** Exposes validated tenant-bound workflow catalogue routes. */
+
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { DocRevisionConflictError } from '../doc/doc-revision-conflict.ts'

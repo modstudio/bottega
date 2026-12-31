@@ -9,6 +9,7 @@ import {
   type LiveCursorAutonomy,
 } from './autonomy.ts'
 import { resolveProjectAutonomy } from './autonomy-scopes.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
 import { selectWorkflowCursor, type WorkflowCursorContext } from './workflow-cursor-selection.ts'
@@ -96,7 +97,7 @@ export async function resolveCursorLiveAutonomy(
       ),
     }
   } catch (error) {
-    if (!row) throw error
+    if (!row || isFlowCursor(row)) throw error
     return { unavailableReason: errorReason(error) }
   }
 }

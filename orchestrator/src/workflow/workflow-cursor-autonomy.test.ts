@@ -10,7 +10,11 @@ import {
 } from './step-catalogue.ts'
 import { autonomyNoticeOutput } from './workflow-autonomy-output.ts'
 import { composeWorkflowWithCursor } from './workflow-cursor.ts'
-import { combineCursorAutonomy, mapStoredAutonomyResolution } from './workflow-cursor-autonomy.ts'
+import {
+  combineCursorAutonomy,
+  cursorAutonomy,
+  mapStoredAutonomyResolution,
+} from './workflow-cursor-autonomy.ts'
 import { resolveCursorLiveAutonomy } from './workflow-cursor-live-autonomy.ts'
 import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { abandonCursor, closeStep } from './workflow-cursor-test.fixture.ts'
@@ -214,6 +218,30 @@ describe('workflow cursor stored autonomy', () => {
     expect(recomposed.cursor.id).toBe(opened.cursor.id)
     expect(recomposed.cursor.opened).toBeFalse()
     expect(renderWorkflowComposition(recomposed)).not.toContain('diagnose')
+  })
+
+  test('a flow, which stores no settings, follows the live project settings', () => {
+    const row = {
+      id: 7,
+      record_id: 'flow',
+      workflow_slug: 'flow',
+      project: 'fixture',
+      mode_slug: 'default',
+      args: '{}',
+      autonomy: null,
+    }
+    const live = {
+      resolution: {
+        layers: [],
+        steps: { plan: { value: 'confirm', scope: 'project' } },
+      } as unknown as AutonomyResolution,
+    }
+    const flow = { ...row, position: {}, definition: {} }
+    expect(cursorAutonomy(flow, live)).toMatchObject({
+      steps: { plan: { value: 'confirm', scope: 'project' } },
+      cursor: { id: 7 },
+    })
+    expect(cursorAutonomy(row, live)).toBeUndefined()
   })
 
   test('combines a stricter live resolution across autonomy subjects', async () => {

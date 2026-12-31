@@ -68,7 +68,7 @@ const steps = ['first', 'optional', 'last'].map((slug) => ({
 type Seed = () => { workflowVersionId: string; catalogueVersionId: string }
 type Pin = ReturnType<Seed>
 
-function seedDefinitions(d: Database, pin: Pin) {
+export function seedDefinitions(d: Database, pin: Pin) {
   d.run('INSERT INTO workflow(record_id,slug,created_at) VALUES (?,?,?)', [
     pin.workflowVersionId,
     slug,
@@ -97,7 +97,7 @@ function seedDefinitions(d: Database, pin: Pin) {
   )
 }
 
-function setupHosted(
+export function setupHosted(
   d: Database,
   projectId: string,
   client: RecordLifecycleClient,

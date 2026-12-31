@@ -48,6 +48,7 @@ import {
   listedFlow,
   resourceRow,
 } from './record-lifecycle-rows.ts'
+import { refuseLocalCursor, refuseLocalFlow } from './record-task-flow-reservation-local.ts'
 
 export function localLifecycleClient(database = db()): RecordLifecycleClient {
   return {
@@ -58,6 +59,64 @@ export function localLifecycleClient(database = db()): RecordLifecycleClient {
     ...localLifecycleChildWrites(database),
     ...localLifecycleMoves(database),
   }
+}
+
+/** Takes over a start that stopped halfway; the new epoch fences any start still in progress. */
+function recoverLocalUnstartedFlow(
+  database: Database,
+  flow: { projectId: string; session: string; machine: string },
+  now: string,
+  leaseUntil: string,
+) {
+  return database
+    .query<{ id: string }, SQLQueryBindings[]>(`
+    UPDATE lifecycle_change SET owner_machine=?,epoch=epoch+1,updated_at=?,lease_until=?
+    WHERE id=(SELECT id FROM lifecycle_change
+      WHERE project_id=? AND owner_session=? AND number IS NOT NULL
+        AND task_key IS NULL AND outcome IS NULL AND workflow_version_id IS NULL
+      ORDER BY number LIMIT 1)
+    RETURNING id
+  `)
+    .get(flow.machine, now, leaseUntil, flow.projectId, flow.session)?.id
+}
+
+async function openLocalLifecycleFlow(
+  database: Database,
+  input: Parameters<RecordLifecycleClient['openLifecycleFlow']>[0],
+) {
+  const {
+    projectId: rawProjectId,
+    session,
+    machine,
+    compose,
+  } = parse(schema.openFlow, input, invalid.openFlow)
+  const projectId = rawProjectId.toLowerCase()
+  return writeLocalLifecycle(database, (now) => {
+    const leaseUntil = new Date(Date.parse(now) + LIFECYCLE_LEASE_MAX_SECONDS * 1000).toISOString()
+    const existing = compose
+      ? recoverLocalUnstartedFlow(database, { projectId, session, machine }, now, leaseUntil)
+      : null
+    if (existing) return localLifecycleChange(database, existing)!
+    const id = newRecordId()
+    database
+      .query(`
+          INSERT INTO lifecycle_change
+          (id,project_id,number,attempt,mode,current_stage,owner_session,owner_machine,lease_until,epoch,current_at,created_at,updated_at)
+          VALUES (?,?,?,1,'default','explore',?,?,?,1,?,?,?)
+        `)
+      .run(
+        id,
+        projectId,
+        nextLocalLifecycleNumber(database, projectId),
+        session,
+        machine,
+        leaseUntil,
+        now,
+        now,
+        now,
+      )
+    return localLifecycleChange(database, id)!
+  })
 }
 
 function localLifecycleFlowWrites(
@@ -75,45 +134,9 @@ function localLifecycleFlowWrites(
       SELECT COALESCE(MAX(attempt),0)+1 AS attempt FROM lifecycle_change WHERE project_id=? AND task_key=?
     `)
       .get(projectId, taskKey)!.attempt
-  const assertTaskAvailable = (projectId: string, taskKey: string) => {
-    const existing = database
-      .query<{ number: number }, [string, string]>(`
-      SELECT number FROM lifecycle_change WHERE project_id=? AND task_key=? AND number IS NOT NULL AND outcome IS NULL
-    `)
-      .get(projectId, taskKey)
-    if (existing) localLifecycleRefusal(refusal.taskHasFlow(taskKey, existing.number))
-  }
   const flowConflict = (id: string): never => localLifecycleRefusal(refusal.flowConflict(id))
   return {
-    async openLifecycleFlow(input) {
-      const {
-        projectId: rawProjectId,
-        session,
-        machine,
-      } = parse(schema.openFlow, input, invalid.openFlow)
-      const projectId = rawProjectId.toLowerCase()
-      return write((now) => {
-        const id = newRecordId()
-        database
-          .query(`
-          INSERT INTO lifecycle_change
-          (id,project_id,number,attempt,mode,current_stage,owner_session,owner_machine,lease_until,epoch,current_at,created_at,updated_at)
-          VALUES (?,?,?,1,'default','explore',?,?,?,1,?,?,?)
-        `)
-          .run(
-            id,
-            projectId,
-            nextLocalLifecycleNumber(database, projectId),
-            session,
-            machine,
-            new Date(Date.parse(now) + LIFECYCLE_LEASE_MAX_SECONDS * 1000).toISOString(),
-            now,
-            now,
-            now,
-          )
-        return change(id)!
-      })
-    },
+    openLifecycleFlow: (input) => openLocalLifecycleFlow(database, input),
     async assignLifecycleFlow(input) {
       const id = localLifecycleId(input.id, invalid.assignment)
       const { session, epoch, taskKey, kind } = parse(schema.assignment, input, invalid.assignment)
@@ -131,7 +154,8 @@ function localLifecycleFlowWrites(
           row.leaseUntil < now
         )
           return flowConflict(input.id)
-        assertTaskAvailable(row.projectId, taskKey)
+        refuseLocalCursor(database, row.projectId, taskKey)
+        refuseLocalFlow(database, row.projectId, taskKey)
         database
           .query(`
           UPDATE lifecycle_change SET task_key=?,kind=?,current_stage='open',attempt=?,updated_at=? WHERE id=?
@@ -162,7 +186,7 @@ function localLifecycleFlowWrites(
       } = parse(schema.openChange, input, invalid.openChange)
       const projectId = rawProjectId.toLowerCase()
       return write((now) => {
-        assertTaskAvailable(projectId, taskKey)
+        refuseLocalFlow(database, projectId, taskKey)
         const id = newRecordId()
         database
           .query(`

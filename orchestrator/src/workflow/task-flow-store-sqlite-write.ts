@@ -7,6 +7,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { writeTransaction } from '../database/db.ts'
 import { nextLocalLifecycleNumber } from '../database/lifecycle-number.ts'
 import { isClosedStageState, isOpenStageState } from '../record/record-task-flow-contract.ts'
+import { refuseLocalFlow } from '../record/record-task-flow-reservation-local.ts'
 import {
   TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL,
   type TaskFlowIntentInput,
@@ -502,10 +503,15 @@ function applyAdopt(
       revisions: applied!.revisions,
       flowRecordId: applied!.flowRecordId,
     }
-  const { state } = database
-    .query<{ state: string }, [string]>('SELECT state FROM workflow_cursor WHERE record_id=?')
+  const { state, project_record_id, workflow_key } = database
+    .query<{ state: string; project_record_id: string; workflow_key: string }, [string]>(
+      'SELECT state, project_record_id, workflow_key FROM workflow_cursor WHERE record_id=?',
+    )
     .get(stage.id)!
   const openStageRecordId = isClosedStageState(state) ? null : stage.id
+  const key = (body.stageValues as SqlRow | undefined)?.workflowKey ?? workflow_key
+  if (!applied && openStageRecordId && key)
+    refuseLocalFlow(database, project_record_id, String(key))
   const source = flowOfStage(database, stage.id)
   const target = database
     .query<
@@ -584,6 +590,8 @@ function writeCompose(
     | null
     | undefined
   const payloadStage = body.stageInsert as SqlRow | undefined
+  if (!applied && payloadStage?.workflowKey)
+    refuseLocalFlow(database, String(payloadStage.projectId), String(payloadStage.workflowKey))
   const stageId = appliedCompose?.stage?.id ?? (payloadStage ? String(payloadStage.id) : null)
   const appliedFlowId = appliedCompose
     ? Object.keys(appliedCompose.revisions).find((id) => id !== stageId)

@@ -51,6 +51,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../../../shared/ship-to.ts',
     './autonomy.ts',
     './workflow-cursor-format.ts',
+    './flow-cursor-row.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-arguments.ts', [
     '../../../shared/brand.ts',
@@ -829,6 +830,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../record/lifecycle-client-selection.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor.ts', [
+    './workflow-compose-with-cursor.ts',
     './flow-cursor-row.ts',
     './workflow-step-plan.ts',
     'bun:sqlite',

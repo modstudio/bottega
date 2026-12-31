@@ -1,6 +1,8 @@
 // concern: workflow write sequencing
 import type { Database } from 'bun:sqlite'
+import { LIFECYCLE_LEASE_MAX_SECONDS } from '../../../shared/lifecycle-contract.ts'
 import { writeTransaction } from '../database/db.ts'
+import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { writeHostedTaskFlow } from '../record/record-task-flow-write-client.ts'
 import type {
@@ -150,4 +152,61 @@ export function checkLocalAdvance(
   } finally {
     database.exec('ROLLBACK TO self_ruling_preflight; RELEASE self_ruling_preflight')
   }
+}
+
+type ComposeClient = Pick<
+  import('../record/record-api-client-lifecycle.ts').RecordLifecycleClient,
+  'openLifecycleFlow' | 'assignLifecycleFlow' | 'takeLifecycleLease'
+>
+type ComposeChange = NonNullable<Awaited<ReturnType<ComposeClient['openLifecycleFlow']>>>
+
+export function requireFlowOwner(change: ComposeChange, session: string) {
+  if (change.ownerSession !== session)
+    throw new Error(
+      `flow ${change.number} is held by session ${change.ownerSession ?? '(none)'}; ask its holder to finish it`,
+    )
+}
+
+export async function saveComposedFlow(input: {
+  client: ComposeClient
+  destination: import('../record/record-api-client-paths.ts').RecordWriteDestination
+  change: ComposeChange | null
+  projectId: string
+  session: string
+  machine: string
+  key: string
+  kind: import('../../../shared/lifecycle-contract.ts').LifecycleFlowAssign['kind']
+  start: (change: ComposeChange) => Promise<unknown>
+  readAssigned: () => Promise<ComposeChange | null>
+}) {
+  const { client, destination, projectId, session, machine, key } = input
+  let change =
+    input.change ??
+    (await client.openLifecycleFlow({ projectId, session, machine, compose: true }, destination))
+  if (key && !change.taskKey) {
+    try {
+      change = await client.assignLifecycleFlow(
+        { id: change.id, epoch: change.epoch, session, taskKey: key, kind: input.kind },
+        destination,
+      )
+    } catch (error) {
+      if (!(error instanceof RecordApiRequestError) || error.status !== 409) throw error
+      const assigned = await input.readAssigned()
+      if (!assigned) throw error
+      requireFlowOwner(assigned, session)
+      change = assigned
+    }
+  }
+  // A start that stopped after the task was assigned may have outlived its lease.
+  if (input.change)
+    change = {
+      ...change,
+      ...(await client.takeLifecycleLease(
+        change.id,
+        { session, machine, ttlSeconds: LIFECYCLE_LEASE_MAX_SECONDS },
+        destination,
+      )),
+    }
+  await input.start(change)
+  return change
 }

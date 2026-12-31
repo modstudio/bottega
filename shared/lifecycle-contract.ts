@@ -21,7 +21,12 @@ type LifecycleClaimHolderKind = (typeof LIFECYCLE_CLAIM_HOLDER_KINDS)[number]
 
 export const LIFECYCLE_FLOW_KINDS = ['feature', 'fix', 'epic', 'operation'] as const
 type LifecycleFlowKind = (typeof LIFECYCLE_FLOW_KINDS)[number]
-export type LifecycleFlowOpen = { projectId: string; session: string; machine: string }
+export type LifecycleFlowOpen = {
+  projectId: string
+  session: string
+  machine: string
+  compose?: boolean
+}
 export type LifecycleFlowFence = { id: string; session: string; epoch: number }
 export type LifecycleFlowAssign = LifecycleFlowFence & { taskKey: string; kind: LifecycleFlowKind }
 export type LifecycleFlowResult = LifecycleChangeOpenResult | { kind: 'fenced' }
@@ -233,6 +238,7 @@ export type LifecycleClaimWriteResult =
   | { kind: 'wrong-machine'; changeId: string; machine: string }
 
 export type LifecycleFlowPin = {
+  mode?: string
   workflowVersionId: string
   catalogueVersionId: string
   arguments: Record<string, unknown>

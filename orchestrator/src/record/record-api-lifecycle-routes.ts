@@ -40,7 +40,6 @@ import { lifecycleInput as input, missingChildResourceName } from './record-life
 import type { LifecycleMovePage } from './record-lifecycle-move-read.ts'
 import {
   lifecycleInvalid as invalid,
-  LifecycleMoveRefusal,
   lifecycleRefusal as refusal,
 } from './record-lifecycle-refusal.ts'
 
@@ -363,7 +362,6 @@ function registerLifecycleMutationRoutes(
         return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
       return context.json(result)
     } catch (error) {
-      if (error instanceof LifecycleMoveRefusal) return context.json(...error.response)
       if (error instanceof LifecycleIdempotencyKeyUsedError)
         return context.json(...refusal.idempotencyKeyUsed(changeId.data, error.holder))
       if (error instanceof LifecycleAttemptTaskRequiredError)
@@ -590,7 +588,6 @@ function registerLifecycleMoveRoutes(
     try {
       return context.json(await deps.moveLifecycleFlow({ ...tenant, id: id.data, ...body.data }))
     } catch (error) {
-      if (error instanceof LifecycleMoveRefusal) return context.json(...error.response)
       return helpers.writeError(context, error)
     }
   })

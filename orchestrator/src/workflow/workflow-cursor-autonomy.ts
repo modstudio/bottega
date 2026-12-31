@@ -11,6 +11,7 @@ import {
   type RulingsResolution,
   type StoredAutonomyResolution,
 } from './autonomy.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
 import { workflowCursorComposeCommand } from './workflow-cursor-format.ts'
 export type CursorAutonomyRow = {
   id: number
@@ -157,14 +158,14 @@ export function cursorAutonomy(
   row: CursorAutonomyRow,
   live?: LiveCursorAutonomy,
 ): CursorAutonomyResolution | undefined {
-  if (!row.autonomy) return undefined
+  const cursor = { id: row.id, composeCommand: workflowCursorComposeCommand(row) }
+  // A flow stores no settings of its own, so the project's live settings rule each step.
+  if (!row.autonomy)
+    return isFlowCursor(row) && live?.resolution ? { ...live.resolution, cursor } : undefined
   const stored = mapStoredAutonomyResolution(JSON.parse(row.autonomy) as StoredAutonomyResolution)
   const pinned = {
     ...stored,
-    cursor: {
-      id: row.id,
-      composeCommand: workflowCursorComposeCommand(row),
-    },
+    cursor,
   } satisfies CursorAutonomyResolution
   const combined = combineCursorAutonomy(pinned, live?.resolution)
   return {
