@@ -19,7 +19,7 @@ import { hubTrackerKeyNamesNoTask } from './workflow-cursor-project.ts'
 import type { WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { selectWorkflowCursor } from './workflow-cursor-selection.ts'
 import type { CursorState } from './workflow-cursor-transition.ts'
-import { linkWorkflowTaskLabel } from './workflow-task-linking.ts'
+import { linkResolvedWorkflowTask, linkSelectedWorkflowTask } from './workflow-task-linking.ts'
 import { missingWorkflowTextMessage, WorkflowTextNotHeldError } from './workflow-text-missing.ts'
 
 export const WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES = 32 * 1024
@@ -330,32 +330,24 @@ async function attachWorkflowTextUnchecked(
 ): Promise<string> {
   if (identity.key && hubTrackerKeyNamesNoTask(identity.project, context.taskRecordId, d))
     throw new Error(unresolvedHubTaskKeyRefusal(identity.key))
-  const linkTask = async () => {
-    if (identity.key && context.taskRecordId)
-      await linkWorkflowTaskLabel(
-        d,
-        {
-          project: identity.project,
-          workflowKey: identity.key,
-          taskRecordId: context.taskRecordId,
-        },
-        context.taskFlowClient,
-      )
-  }
-  if (cursor === undefined) await linkTask()
-  const row = (await selectWorkflowCursor(
-    identity,
-    cursor,
-    context.session,
-    d,
-    context.taskRecordId,
-    context.taskStatusCategory,
-    context.taskFlowClient,
-    context.workflowKey,
-  )) as AttachCursorRow | null
+  const link = { ...context, workflowKey: identity.key }
+  if (cursor === undefined) await linkResolvedWorkflowTask(identity.project, link, d)
+  const select = async () =>
+    (await selectWorkflowCursor(
+      identity,
+      cursor,
+      context.session,
+      d,
+      context.taskRecordId,
+      context.taskStatusCategory,
+      context.taskFlowClient,
+      context.workflowKey,
+    )) as AttachCursorRow | null
+  let row = await select()
   if (!row) throw new Error('workflow has no live cursor; fetch its current step first')
   refuseUnsupportedFlow(row, 'attach-text')
-  if (cursor !== undefined) await linkTask()
+  if (cursor !== undefined)
+    row = (await linkSelectedWorkflowTask(row, identity.project, link, d, select))!
   const { recordId, createdAt, input } = attachTextIntent(row, body)
   const token = await attachSelectedWorkflowText(row, body, context, recordId, createdAt, d)
   return saveTaskFlow('attach-text', input, {

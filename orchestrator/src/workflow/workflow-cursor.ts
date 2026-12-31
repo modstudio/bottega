@@ -87,7 +87,11 @@ import {
   followTaskCursorClaim,
   type TaskCursorClaimPorts,
 } from './workflow-task-claim.ts'
-import { linkResolvedWorkflowTask, withLinkedWorkflowTask } from './workflow-task-linking.ts'
+import {
+  linkResolvedWorkflowTask,
+  linkSelectedWorkflowTask,
+  withLinkedWorkflowTask,
+} from './workflow-task-linking.ts'
 import { advanceTextDeletionIds, unresolvedWorkflowTextReportForStage } from './workflow-text.ts'
 import { closeUnboundStep } from './workflow-unbound-step-close.ts'
 import { composeWorkflow } from './workflows.ts'
@@ -870,13 +874,15 @@ async function awaitWorkflowRulingImpl(
 ): Promise<{ summary: CursorSummary & { questionId: number }; cursorId: string }> {
   if (!question?.trim()) throw new Error('--question is required')
   if (cursor === undefined) await linkResolvedWorkflowTask(project, context, d)
-  const row = await findWorkflowCursor(project, slug, mode, args, context, d, cursor)
+  const select = () => findWorkflowCursor(project, slug, mode, args, context, d, cursor)
+  let row = await select()
   if (!row)
     throw new Error(
       `${cursorName(slug, mode, keyOf(args))} has no cursor; compose the workflow first`,
     )
   refuseUnsupportedFlow(row, 'await')
-  if (cursor !== undefined) await linkResolvedWorkflowTask(project, context, d)
+  if (cursor !== undefined)
+    row = (await linkSelectedWorkflowTask(row, project, context, d, select))!
   refuseTerminalCursor(row)
   await followTaskCursorClaim({
     project: row.project,

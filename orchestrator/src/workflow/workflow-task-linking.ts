@@ -93,6 +93,24 @@ export async function linkResolvedWorkflowTask(
   return null
 }
 
+/** Links after a numbered cursor was selected; a link moves its revision, so the row is read again. */
+export async function linkSelectedWorkflowTask<Row>(
+  row: Row,
+  project: string,
+  context: WorkflowCursorContext,
+  database: Database,
+  reselect: () => Promise<Row>,
+): Promise<Row> {
+  const { workflowKey, taskRecordId } = context
+  if (!workflowKey || !taskRecordId) return row
+  const linked = await linkWorkflowTaskLabel(
+    database,
+    { project, workflowKey, taskRecordId },
+    context.taskFlowClient,
+  )
+  return linked.workflow_cursor > 0 ? reselect() : row
+}
+
 export async function withLinkedWorkflowTask<T>(
   project: string,
   context: WorkflowCursorContext,
