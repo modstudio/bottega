@@ -63,11 +63,9 @@ export async function countTaskShape(
   )
   // Each project records on its own: one with an unread description has a reason, and keeps its mark.
   const complete = [...plan.bounds].filter(([name]) => !(name in read.unreadReasons))
-  const advanced = advanceCompleteReads(
-    reads,
-    { ...plan, bounds: new Map(complete) },
-    now.toISOString(),
-  )
+  const advanced = complete.length
+    ? advanceCompleteReads(reads, { ...plan, bounds: new Map(complete) }, now.toISOString())
+    : null
   if (advanced) writeCompleteReads(env, advanced)
   return {
     range: plan.range,
