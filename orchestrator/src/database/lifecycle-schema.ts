@@ -20,7 +20,7 @@ import {
   LIFECYCLE_RESOURCE_OBSERVATIONS,
 } from '../../../shared/lifecycle-contract.ts'
 import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
-import { project } from './lifecycle-project-schema.ts'
+import { project, stepCatalogueVersion, workflowVersion } from './lifecycle-project-schema.ts'
 
 const identity = () => text('id').notNull()
 const createdAt = () =>
@@ -42,6 +42,12 @@ export const lifecycleChange = sqliteTable(
       .notNull()
       .references(() => project.recordId),
     taskKey: text('task_key'),
+    workflowVersionId: text('workflow_version_id').references(() => workflowVersion.recordId),
+    catalogueVersionId: text('catalogue_version_id').references(
+      () => stepCatalogueVersion.recordId,
+    ),
+    arguments: text('arguments', { mode: 'json' }),
+    stepPlan: text('step_plan', { mode: 'json' }),
     number: integer(),
     kind: text(),
     currentAt: text('current_at'),
@@ -85,6 +91,8 @@ export const lifecycleChange = sqliteTable(
           ${table.currentStage} IS 'explore')`,
     ),
     index('lifecycle_change_task_idx').on(table.projectId, table.taskKey),
+    index('lifecycle_change_workflow_version_idx').on(table.workflowVersionId),
+    index('lifecycle_change_catalogue_version_idx').on(table.catalogueVersionId),
     check('lifecycle_change_attempt_check', sql`${table.attempt} >= 1`),
     check(
       'lifecycle_change_current_stage_check',

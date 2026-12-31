@@ -2018,6 +2018,28 @@
       "tag": "0261_local_lifecycle",
       "breakpoints": true,
       "compatibility": "additive"
+    },
+    {
+      "idx": 262,
+      "version": "6",
+      "when": 1794758400036,
+      "tag": "0262_flow_workflow",
+      "breakpoints": true,
+      "compatibility": "fenced",
+      "drops": [
+        {
+          "target": "workflow_obligation",
+          "rebuilt": true
+        },
+        {
+          "target": "workflow_step_text",
+          "rebuilt": true
+        },
+        {
+          "target": "workflow_text_copy",
+          "rebuilt": true
+        }
+      ]
     }
   ]
 }

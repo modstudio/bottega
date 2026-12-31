@@ -236,13 +236,13 @@ function rowsToArchive(database: Database, ids: HostedRowIds): ArchivedHostedRow
   const rows: ArchivedHostedRow[] = []
   const statements = {
     workflow_obligation: database.query<Record<string, unknown>, [string]>(
-      'SELECT * FROM workflow_obligation WHERE record_id=?',
+      'SELECT * FROM workflow_obligation WHERE record_id=? AND cursor_record_id IS NOT NULL',
     ),
     workflow_step_text: database.query<Record<string, unknown>, [string]>(
-      'SELECT * FROM workflow_step_text WHERE record_id=?',
+      'SELECT * FROM workflow_step_text WHERE record_id=? AND cursor_record_id IS NOT NULL',
     ),
     workflow_text_copy: database.query<Record<string, unknown>, [string]>(
-      'SELECT * FROM workflow_text_copy WHERE record_id=?',
+      'SELECT * FROM workflow_text_copy WHERE record_id=? AND cursor_record_id IS NOT NULL',
     ),
     question_mutation_audit: database.query<Record<string, unknown>, [string]>(
       'SELECT * FROM question_mutation_audit WHERE record_id=?',
@@ -269,9 +269,15 @@ function rowsToArchive(database: Database, ids: HostedRowIds): ArchivedHostedRow
 function deleteHostedRows(database: Database, ids: HostedRowIds): void {
   writeTransaction(() => {
     const statements = {
-      workflow_obligation: database.query('DELETE FROM workflow_obligation WHERE record_id=?'),
-      workflow_step_text: database.query('DELETE FROM workflow_step_text WHERE record_id=?'),
-      workflow_text_copy: database.query('DELETE FROM workflow_text_copy WHERE record_id=?'),
+      workflow_obligation: database.query(
+        'DELETE FROM workflow_obligation WHERE record_id=? AND cursor_record_id IS NOT NULL',
+      ),
+      workflow_step_text: database.query(
+        'DELETE FROM workflow_step_text WHERE record_id=? AND cursor_record_id IS NOT NULL',
+      ),
+      workflow_text_copy: database.query(
+        'DELETE FROM workflow_text_copy WHERE record_id=? AND cursor_record_id IS NOT NULL',
+      ),
       question_mutation_audit: database.query(
         'DELETE FROM question_mutation_audit WHERE record_id=?',
       ),

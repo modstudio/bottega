@@ -315,17 +315,26 @@ export const RECORD_PROJECT_SPACE_OWNERSHIP = [
   {
     table: 'workflow_obligation',
     kind: 'parent',
-    parents: [{ table: 'task_flow_stage', column: 'stage_record_id' }],
+    parents: [
+      { table: 'task_flow_stage', column: 'stage_record_id' },
+      { table: 'lifecycle_stage_attempt', column: 'stage_attempt_id' },
+    ],
   },
   {
     table: 'workflow_step_text',
     kind: 'parent',
-    parents: [{ table: 'task_flow_stage', column: 'stage_record_id' }],
+    parents: [
+      { table: 'task_flow_stage', column: 'stage_record_id' },
+      { table: 'lifecycle_stage_attempt', column: 'stage_attempt_id' },
+    ],
   },
   {
     table: 'workflow_text_copy',
     kind: 'parent',
-    parents: [{ table: 'task_flow_stage', column: 'stage_record_id' }],
+    parents: [
+      { table: 'task_flow_stage', column: 'stage_record_id' },
+      { table: 'lifecycle_stage_attempt', column: 'stage_attempt_id' },
+    ],
   },
   { table: 'test_flake', kind: 'project', ownerColumns: ['project_id'] },
   { table: 'workflow', kind: 'space', reason: 'space workflow catalogue' },
