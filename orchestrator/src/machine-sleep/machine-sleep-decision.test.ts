@@ -102,4 +102,11 @@ describe('sessionsKeepingAwake', () => {
     expect(count([])).toEqual(['a'])
     expect(count([{ sessionId: 'a', status: null, statusUpdatedAt: 0 }])).toEqual(['a'])
   })
+
+  test('a waiting session counts at the idle cutoff or when its wait time is missing', () => {
+    const cutoff = nowMs - 30 * 60_000
+    expect(count([{ sessionId: 'a', status: 'waiting', statusUpdatedAt: cutoff }])).toEqual(['a'])
+    expect(count([{ sessionId: 'a', status: 'waiting', statusUpdatedAt: cutoff - 1 }])).toEqual([])
+    expect(count([{ sessionId: 'a', status: 'waiting', statusUpdatedAt: null }])).toEqual(['a'])
+  })
 })

@@ -23,7 +23,11 @@ import {
   summarizeCanaryTargets,
 } from './board-reach-canary.ts'
 import { latestBoardRelayAttemptStatus } from './board-relay-attempt-store.ts'
-import { claudeSessionsDirectory, registryEntry } from './board-relay-claude-socket.ts'
+import {
+  claudeSessionsDirectory,
+  type RegistryStatus,
+  registryEntry,
+} from './board-relay-claude-socket.ts'
 import { readBoardWatchRecord } from './board-watch-record.ts'
 
 /** The report lists this many of the newest canaries; older ones stay in the cache until they expire. */
@@ -48,7 +52,7 @@ type CanaryInput = {
   facts?: PresenceFacts
 }
 
-type LocalSession = PresenceSession & { state: 'busy' | 'idle' | null }
+type LocalSession = PresenceSession & { state: RegistryStatus | null }
 
 function localSessions(input: CanaryInput): LocalSession[] {
   const registry = input.registry ?? readRegistry(claudeSessionsDirectory(input.env))

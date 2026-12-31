@@ -83,11 +83,14 @@ export function decideMachineSleep(input: {
 
 export type SleepRegistryEntry = {
   sessionId: string
-  status: 'busy' | 'idle' | null
+  status: 'busy' | 'waiting' | 'idle' | null
   statusUpdatedAt: number | null
 }
 
-/** Which present sessions count toward keeping the machine awake? Busy, recently active, unregistered or unknown-state sessions do. */
+/**
+ * Busy, unregistered and unknown-state sessions count. Waiting and idle sessions count
+ * when their status changed within the idle window. Waiting also counts when its time is unknown.
+ */
 export function sessionsKeepingAwake(input: {
   presenceIds: readonly string[]
   registry: readonly SleepRegistryEntry[]
@@ -98,7 +101,8 @@ export function sessionsKeepingAwake(input: {
   const cutoff = input.nowMs - input.idleMinutes * 60_000
   return input.presenceIds.filter((id) => {
     const entry = byId.get(id)
-    if (!entry || entry.status !== 'idle') return true
-    return entry.statusUpdatedAt !== null && entry.statusUpdatedAt >= cutoff
+    if (!entry || (entry.status !== 'idle' && entry.status !== 'waiting')) return true
+    if (entry.statusUpdatedAt === null) return entry.status === 'waiting'
+    return entry.statusUpdatedAt >= cutoff
   })
 }

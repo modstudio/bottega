@@ -37,7 +37,7 @@ export type BoardCanaryFacts = {
   /** True when the target session runs on the machine reading the report. */
   local: boolean
   /** The local registry's state for the session; null when it has no entry. */
-  registryState: 'busy' | 'idle' | null
+  registryState: 'busy' | 'waiting' | 'idle' | null
   relayEnabled: boolean
   /** Status of the latest relay attempt for this session and message; null when none. */
   relayStatus: BoardRelayDeliveryStatus | null
