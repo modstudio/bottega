@@ -4,7 +4,7 @@ import {
   forbiddenIdentity,
   identityFindingText,
 } from '../../../shared/attribution-markers.ts'
-import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import { gitAt } from '../../../shared/git.ts'
 
 export type SourcedAttributionFinding = {
   source: string
@@ -24,16 +24,12 @@ export function formatAttributionFinding(finding: SourcedAttributionFinding): st
 }
 
 function gitText(args: string[], cwd: string): string {
-  const result = startBoundedSync(['git', ...args], {
-    budget: 'git-plumbing',
-    cwd,
-    env: { ...process.env },
-  })
-  if (result.exitCode !== 0) {
-    const detail = result.stderr.toString().trim()
-    throw new Error(`git ${args.join(' ')} failed with exit ${result.exitCode}: ${detail}`)
+  // The caller's environment is kept: it carries the identity git will stamp.
+  const result = gitAt(cwd, args, { budget: 'git-plumbing', env: { ...process.env } })
+  if (result.code !== 0) {
+    throw new Error(`git ${args.join(' ')} failed with exit ${result.code}: ${result.stderr.trim()}`)
   }
-  return result.stdout.toString().trim()
+  return result.stdout.trim()
 }
 
 /** Refusals for the author and committer git will stamp on the next commit in `cwd`. */

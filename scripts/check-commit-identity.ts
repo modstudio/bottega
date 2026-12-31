@@ -2,15 +2,16 @@
 // Refuses a commit range that credits an AI or a test identity. Runs with bun alone: the pre-push
 // hook and CI call it where nothing is installed.
 import { COMMIT_LOG_ARGS, commitFindings, IDENTITY_REMEDY } from '../shared/attribution-markers.ts'
+import { startBoundedSync } from '../shared/bounded-process.ts'
 
 const revisions = process.argv.slice(2)
 if (!revisions.length) {
   console.error('commit-identity: pass a git revision range, for example origin/main..HEAD')
   process.exit(1)
 }
-const log = Bun.spawnSync(['git', 'log', ...COMMIT_LOG_ARGS, ...revisions, '--'], {
-  stdout: 'pipe',
-  stderr: 'pipe',
+const log = startBoundedSync(['git', 'log', ...COMMIT_LOG_ARGS, ...revisions, '--'], {
+  budget: 'git-plumbing',
+  env: { ...process.env },
 })
 if (log.exitCode !== 0) {
   console.error(
