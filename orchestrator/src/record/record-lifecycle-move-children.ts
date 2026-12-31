@@ -109,6 +109,19 @@ function* insert(context: Context, table: ChildTable, id: string, body: Child) {
   return result.length > 0
 }
 
+/** A copy outlives its removed text and shows that a repeated add or removal is already done. */
+function* removedAfterCopy(context: Context, textId: string) {
+  const found = yield* one(
+    `SELECT a.change_id FROM workflow_text_copy cp LEFT JOIN lifecycle_stage_attempt a
+       ON a.id=cp.stage_attempt_id AND a.step IS NOT NULL
+     WHERE cp.workflow_text_record_id=?
+       AND NOT EXISTS (SELECT 1 FROM workflow_step_text t WHERE t.${context.idColumn}=cp.workflow_text_record_id)`,
+    textId,
+  )
+  if (found && found.change_id !== context.changeId) different(context, textId)
+  return found !== undefined
+}
+
 function* add(
   context: Context,
   table: 'workflow_obligation' | 'workflow_step_text',
@@ -205,9 +218,11 @@ export function* writeMoveChildren(
       abandoned_reason: data.abandonedReason,
     })
   for (const row of texts?.add ?? [])
-    yield* add(context, 'workflow_step_text', row, textColumns(row))
+    if (!(yield* removedAfterCopy(context, row.id)))
+      yield* add(context, 'workflow_step_text', row, textColumns(row))
   for (const row of copies ?? []) yield* copy(context, row)
   for (const id of texts?.remove ?? []) {
+    if (yield* removedAfterCopy(context, id)) continue
     yield* ownedChild(context, 'workflow_step_text', id)
     yield* rows(`DELETE FROM workflow_step_text WHERE ${context.idColumn}=?`, id)
   }

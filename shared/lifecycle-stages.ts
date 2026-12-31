@@ -16,6 +16,13 @@ export const LIFECYCLE_STAGES = [
 
 export type LifecycleStage = (typeof LIFECYCLE_STAGES)[number]
 
+/** A flow's current stage only moves forward; an earlier stage leaves it unchanged. */
+export const furthestLifecycleStage = (
+  current: LifecycleStage | null,
+  next: LifecycleStage,
+): LifecycleStage =>
+  current && LIFECYCLE_STAGES.indexOf(current) > LIFECYCLE_STAGES.indexOf(next) ? current : next
+
 const LIFECYCLE_STAGE_CLASSES = ['compensable', 'pivot', 'forward'] as const
 type LifecycleStageClass = (typeof LIFECYCLE_STAGE_CLASSES)[number]
 export const LIFECYCLE_STAGE_CLASS: Readonly<Record<LifecycleStage, LifecycleStageClass>> = {

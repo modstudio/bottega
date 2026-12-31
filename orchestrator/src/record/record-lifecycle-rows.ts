@@ -4,6 +4,7 @@ import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
   LifecycleClaimRecord,
+  LifecycleFlowPosition,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage, LifecycleStageStatus } from '../../../shared/lifecycle-stages.ts'
@@ -31,6 +32,17 @@ export const changeRow = (value: Record<string, unknown>): LifecycleChangeRecord
   epoch: Number(value.epoch),
   createdAt: recordIso(value.created_at),
   updatedAt: recordIso(value.updated_at),
+})
+
+export const flowChangeRow = (
+  value: Record<string, unknown>,
+  sqlite: boolean,
+): LifecycleFlowPosition['change'] => ({
+  ...changeRow(value),
+  workflowVersionId: value.workflow_version_id as string | null,
+  catalogueVersionId: value.catalogue_version_id as string | null,
+  arguments: json(value.arguments ?? null, sqlite),
+  stepPlan: json(value.step_plan ?? null, sqlite),
 })
 
 export const attemptRow = (

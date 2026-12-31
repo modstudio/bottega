@@ -4,28 +4,16 @@ import type {
   LifecycleFlowMove,
   LifecycleFlowPosition,
 } from '../../../shared/lifecycle-contract.ts'
-import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import { furthestLifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { writeMoveChildren } from './record-lifecycle-move-children.ts'
 import { decideLifecycleMove } from './record-lifecycle-move-decision.ts'
 import { type MoveRow, type MoveStatements, one } from './record-lifecycle-move-sql.ts'
 import { LifecycleMoveRefusal, lifecycleRefusal } from './record-lifecycle-refusal.ts'
-import { attemptRow, changeRow } from './record-lifecycle-rows.ts'
+import { attemptRow, flowChangeRow } from './record-lifecycle-rows.ts'
 
 type Store = { sqlite: true } | { sqlite: false; spaceId: string }
-
-function flowChange(row: MoveRow, sqlite: boolean): LifecycleFlowPosition['change'] {
-  const json = (val: unknown) =>
-    sqlite && typeof val === 'string' ? JSON.parse(val) : (val ?? null)
-  return {
-    ...changeRow(row),
-    workflowVersionId: row.workflow_version_id as string | null,
-    catalogueVersionId: row.catalogue_version_id as string | null,
-    arguments: json(row.arguments),
-    stepPlan: json(row.step_plan),
-  }
-}
 
 function* selectAttempts(id: string, input: LifecycleFlowMove, sqlite: boolean) {
   const current = yield* one(
@@ -57,10 +45,7 @@ function* writeChange(
   const pin = input.pin
   const stage = input.open?.stage
   const oldStage = change.currentStage
-  const currentStage =
-    stage && (!oldStage || LIFECYCLE_STAGES.indexOf(stage) > LIFECYCLE_STAGES.indexOf(oldStage))
-      ? stage
-      : oldStage
+  const currentStage = stage ? furthestLifecycleStage(oldStage, stage) : oldStage
   if (
     pin &&
     !isDeepStrictEqual(pin, {
@@ -80,7 +65,7 @@ function* writeChange(
       now,
       change.id,
     )
-    return flowChange(row!, sqlite)
+    return flowChangeRow(row!, sqlite)
   }
   if (currentStage !== oldStage) {
     const row = yield* one(
@@ -89,7 +74,7 @@ function* writeChange(
       now,
       change.id,
     )
-    return flowChange(row!, sqlite)
+    return flowChangeRow(row!, sqlite)
   }
   return change
 }
@@ -139,7 +124,7 @@ export function* moveFlowStatements(
         id,
         store.spaceId,
       )
-  const change = row ? flowChange(row, store.sqlite) : null
+  const change = row ? flowChangeRow(row, store.sqlite) : null
   const clock = localNow ?? recordIso((yield* one('SELECT clock_timestamp() AS now'))!.now)
   if (
     !change ||

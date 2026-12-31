@@ -26,6 +26,7 @@ import {
   type LifecycleStageFailureCount,
   type LifecycleTenant,
   lifecycleAttemptHasRequiredTask,
+  lifecycleStepNeedsMove,
 } from '../../../shared/lifecycle-contract.ts'
 import {
   FORWARD_LIFECYCLE_STAGES,
@@ -544,7 +545,7 @@ async function getWritableAttempt(tx: SQL, input: LifecycleAttemptWrite, pinned:
       SELECT * FROM lifecycle_stage_attempt
       WHERE change_id=${input.changeId}::uuid AND stage=${input.stage} AND attempt=${input.attempt}
     `
-  if (pinned && (input.step != null || existing[0]?.step != null))
+  if (lifecycleStepNeedsMove(pinned, input.step, existing[0]?.step))
     throw new LifecycleMoveRefusal(lifecycleMoveRefusal.stale(input.changeId))
   await refuseAttemptKeyCollision(tx, input)
   return existing

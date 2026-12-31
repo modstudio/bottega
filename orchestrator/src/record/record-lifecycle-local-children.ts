@@ -4,8 +4,9 @@ import type { Database, SQLQueryBindings } from 'bun:sqlite'
 import {
   attemptTransitionAllowed,
   lifecycleAttemptHasRequiredTask,
+  lifecycleStepNeedsMove,
 } from '../../../shared/lifecycle-contract.ts'
-import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import { furthestLifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { nullableRecordIso } from '../../../shared/record-timestamp.ts'
 import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
@@ -95,7 +96,7 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
             'SELECT workflow_version_id FROM lifecycle_change WHERE id=?',
           )
           .get(id)?.workflow_version_id
-        if (pinned && (input.step != null || current?.step != null))
+        if (lifecycleStepNeedsMove(pinned != null, input.step, current?.step))
           return localLifecycleRefusal(lifecycleMoveRefusal.stale(id))
         if (input.idempotencyKey != null) {
           const holder = database
@@ -140,13 +141,11 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
             current?.createdAt ?? now,
             now,
           )
-        if (
-          parent.currentStage === null ||
-          LIFECYCLE_STAGES.indexOf(parent.currentStage) < LIFECYCLE_STAGES.indexOf(input.stage)
-        )
+        const stage = furthestLifecycleStage(parent.currentStage, input.stage)
+        if (stage !== parent.currentStage)
           database
             .query('UPDATE lifecycle_change SET current_stage=?,updated_at=? WHERE id=?')
-            .run(input.stage, now, id)
+            .run(stage, now, id)
         return attemptRow(saved!, true)
       })
     },

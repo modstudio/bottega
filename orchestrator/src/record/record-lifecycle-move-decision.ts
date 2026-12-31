@@ -1,6 +1,7 @@
 // concern: lifecycle flow transitions
 import { isDeepStrictEqual } from 'node:util'
 import {
+  attemptTransitionAllowed,
   type LifecycleAttemptRecord,
   type LifecycleFlowMove,
   type LifecycleFlowPosition,
@@ -16,7 +17,6 @@ type Change = LifecycleFlowPosition['change']
 type Attempt = LifecycleAttemptRecord
 type Patch = Pick<Attempt, 'status' | 'outputs' | 'waitName' | 'waitPayload'>
 
-const isOpen = (a: Attempt) => a.status === 'running' || a.status === 'waiting'
 const same = (a: Attempt, patch: Patch) =>
   a.status === patch.status &&
   a.waitName === patch.waitName &&
@@ -39,12 +39,6 @@ function transition(input: LifecycleFlowMove, attempt: Attempt): Patch {
     waitName: input.wait!.name,
     waitPayload: input.wait!.payload,
   }
-}
-
-function canTransition(input: LifecycleFlowMove, current: Attempt) {
-  if (input.resume) return current.status === 'waiting'
-  if (input.close?.status === 'failed') return isOpen(current)
-  return current.status === 'running'
 }
 
 function checkOpen(change: Change, input: LifecycleFlowMove, open: Attempt | null) {
@@ -71,14 +65,15 @@ export function decideLifecycleMove(
 ) {
   const { id, workflowVersionId } = change
   const open = workflowVersionId ? attempts.current : null
+  if (input.pin && !workflowVersionId && attempts.current)
+    throw new LifecycleMoveRefusal(moveRefusal.open(id))
   if (input.open && attempts.keyed) {
     const holder = attempts.keyed
-    if (holder.stage !== input.open.stage || holder.step !== input.open.step)
+    const sameStep = holder.stage === input.open.stage && holder.step === input.open.step
+    if (!workflowVersionId || !sameStep)
       throw new LifecycleMoveRefusal(lifecycleRefusal.idempotencyKeyUsed(id, holder))
     return { repeat: true as const, open }
   }
-  if (input.pin && !workflowVersionId && attempts.current)
-    throw new LifecycleMoveRefusal(moveRefusal.open(id))
   checkOpen(change, input, open)
   if (!input.close && !input.wait && !input.resume) return { repeat: false as const, open }
   const { named } = attempts
@@ -90,7 +85,8 @@ export function decideLifecycleMove(
     throw new LifecycleMoveRefusal(moveRefusal.stale(id))
   const patch = transition(input, named)
   if (!input.open && same(named, patch)) return { repeat: true as const, open }
-  if (open?.id !== named.id || !canTransition(input, named))
+  const next = input.resume ? 'running' : patch.status
+  if (open?.id !== named.id || !attemptTransitionAllowed(named.status, next))
     throw new LifecycleMoveRefusal(moveRefusal.stale(id))
   return { repeat: false as const, open, patch }
 }

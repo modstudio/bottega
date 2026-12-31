@@ -203,6 +203,15 @@ export function attemptTransitionAllowed(
   return ATTEMPT_TRANSITIONS[from].includes(to)
 }
 
+/** A pinned change's workflow steps are written only by a flow move. */
+export function lifecycleStepNeedsMove(
+  pinned: boolean,
+  step: string | null | undefined,
+  storedStep: unknown,
+): boolean {
+  return pinned && (step != null || storedStep != null)
+}
+
 export function lifecycleAttemptHasRequiredTask(taskKey: string | null, stage: LifecycleStage) {
   return taskKey !== null || stage === 'explore'
 }
