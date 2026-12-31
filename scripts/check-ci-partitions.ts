@@ -23,17 +23,24 @@ const partArgument = `--part=\${{ matrix.part }}`
 const INITIAL_JOB_LIMIT = 20
 const WAITING_JOB_CONDITION = `\${{ !cancelled() }}`
 
+function matrixJobCount(name: string, matrix: Record<string, unknown> | undefined): number {
+  if (!matrix) return 1
+  const [entries, ...others] = Object.values(matrix)
+  if (!Array.isArray(entries) || others.length > 0)
+    throw new Error(`${name} matrix must be one list, so the jobs CI starts at once can be counted`)
+  return entries.length
+}
+
 function verifyJobScheduling(jobs: Workflow['jobs']): void {
   let initialJobs = 0
   for (const [name, job] of Object.entries(jobs)) {
     if (job.needs === undefined) {
-      const matrix = job.strategy?.matrix ?? {}
-      const entries = Object.values(matrix).find(Array.isArray)
-      initialJobs += entries?.length ?? 1
+      initialJobs += matrixJobCount(name, job.strategy?.matrix)
       continue
     }
     if (name === 'ci') continue
     if (job.needs !== 'retrieval') throw new Error(`${name} must use needs: retrieval`)
+    // check-ci-workflow.ts pins this job's longer condition.
     if (name !== 'checkout-cli-confinement' && job.if !== WAITING_JOB_CONDITION)
       throw new Error(`${name} must set if: ${WAITING_JOB_CONDITION} to run after retrieval fails`)
   }

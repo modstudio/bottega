@@ -765,6 +765,18 @@ test('refuses a twenty-first initial job', () => {
   )
 })
 
+test.each([
+  ['a second list', '        shard: [1, 2]\n        browser: [chromium, firefox]\n'],
+  ['a computed list', `        shard: \${{ fromJSON(env.SHARDS) }}\n`],
+])('refuses to count a first-wave matrix with %s', (_, matrix) => {
+  const workflow = ciWorkflow().replace(
+    '  hub-web-smoke:\n',
+    `  hub-web-smoke:\n    strategy:\n      matrix:\n${matrix}`,
+  )
+  expect(workflow).not.toBe(ciWorkflow())
+  expect(() => checkCiPartitions(workflow)).toThrow('hub-web-smoke matrix must be one list')
+})
+
 test('refuses a waiting job without a condition that runs after retrieval fails', () => {
   expect(() =>
     checkCiWorkflow(
