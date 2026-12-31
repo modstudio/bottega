@@ -463,13 +463,15 @@ change task fields; external trackers support status when adapted; a replaced ti
 
 ## bottega task shape
 
-**Synopsis:** `bottega task shape [--project <X>] [--list] [--closed <n>] [--read-calls <n>] [--read-seconds <n>] [--json] [--space <slug|id>]`
+**Synopsis:** `bottega task shape [--project <X>] [--since <date>] [--until <date>] [--list] [--closed <n>] [--read-calls <n>] [--read-seconds <n>] [--json] [--space <slug|id>]`
 
-count the tasks whose title or description breaks the task shape, and the unfinished tasks holding requirements in both the description and a document; closed tracker descriptions are read only with --list, and are otherwise reported as unread
+count the tasks whose title or description breaks the task shape, and the unfinished tasks holding requirements in both the description and a document; closed tracker descriptions are read only with --list, and are otherwise reported as unread; counts only tasks changed or closed in the last 30 days, reaching back to the last complete read when that is older, unless --since says otherwise
 
 ### Options
 
 - `--project <X>`: limit the count to this project
+- `--since <date>`: count tasks changed or closed from this day (YYYY-MM-DD, UTC), or 'all'; default 30 days ago or the last complete read if older
+- `--until <date>`: count tasks changed or closed up to the end of this day (YYYY-MM-DD, UTC)
 - `--list`: also list the breaking task keys; reads closed tracker descriptions (many tracker calls) unless --closed 0
 - `--closed <n>`: list this many closed tasks, longest descriptions first (default: 100)
 - `--read-calls <n>`: bound the tracker calls (default: 8000)

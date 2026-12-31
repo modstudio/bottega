@@ -6,7 +6,7 @@ import { noteHostedFetch } from '../test/note-hosted-fetch.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { writeTransaction } from './db.ts'
 import { createNote, promoteNote } from './note.ts'
-import { createTask, setTask, setTaskBody } from './task.ts'
+import { createTask, setTask, setTaskBody, showTask } from './task.ts'
 import { UNATTRIBUTED } from './task-attribution.ts'
 import { taskBodyVersion } from './task-detail.ts'
 import { createAdvertisedTrackerTaskKey } from './tracker-new.ts'
@@ -77,4 +77,18 @@ test('note promotion refuses a long title', async () => {
     },
   )
   await expect(promoteNote(note.note.record_id, { title: LONG })).rejects.toThrow(TITLE_REFUSAL)
+})
+
+test('a task closed long ago is still shown by its key', async () => {
+  const old = '2020-01-01T00:00:00.000Z'
+  writeTransaction((conn) =>
+    conn
+      .query(
+        `INSERT INTO task
+        (record_id,key,project,title,status,status_category,source,first_seen,last_seen,closed_at,updated_at)
+       VALUES (?, 'BET-2', 'beta', 'old', 'done', 'done', 'local', ?, ?, ?, ?)`,
+      )
+      .run(Bun.randomUUIDv7(), old, old, old, old),
+  )
+  expect((await showTask('BET-2')).task.title).toBe('old')
 })

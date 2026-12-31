@@ -3,6 +3,7 @@ import { hubIngestModuleSpecs } from './architecture-hub-ingest-modules.ts'
 import { hubMcpModuleSpecs } from './architecture-hub-mcp-modules.ts'
 import { hubRefusalModuleSpecs } from './architecture-hub-refusal-modules.ts'
 import { hubTaskDocumentModuleSpecs } from './architecture-hub-task-document-modules.ts'
+import { hubTaskShapeModuleSpecs } from './architecture-hub-task-shape-modules.ts'
 import { noteEvaluationModuleSpecs } from './architecture-note-evaluation-modules.ts'
 
 export const hubModuleSpecs = [
@@ -11,6 +12,7 @@ export const hubModuleSpecs = [
   ...hubMcpModuleSpecs,
   ...hubRefusalModuleSpecs,
   ...hubTaskDocumentModuleSpecs,
+  ...hubTaskShapeModuleSpecs,
   ...hubIngestModuleSpecs,
   {
     file: 'hub/src/orch-view.ts',
@@ -841,39 +843,6 @@ export const hubModuleSpecs = [
     ],
   },
   {
-    file: 'hub/src/task-shape-check.ts',
-    allowed: [
-      '../../shared/brand.ts',
-      '../../shared/task-shape.ts',
-      '../../shared/task-writing-guide.ts',
-      './refusal-pass-port.ts',
-      './task-document-role.ts',
-      './task-document-types.ts',
-    ],
-  },
-  {
-    file: 'hub/src/task-shape-report.ts',
-    allowed: [
-      '../../shared/task-shape.ts',
-      '../../shared/tracker-status-category.ts',
-      './task-row.ts',
-      './task-document-types.ts',
-    ],
-  },
-  {
-    file: 'hub/src/task-shape-read.ts',
-    allowed: [
-      '../../shared/task-shape.ts',
-      '../../shared/tracker-status-category.ts',
-      '../../shared/trackers.ts',
-      './mcp.ts',
-      './projects.ts',
-      './task-row.ts',
-      './task-shape-report.ts',
-      './tracker-connection.ts',
-    ],
-  },
-  {
     file: 'hub/src/task-duplicate-refusal.ts',
     allowed: ['../../shared/refusal.ts', './refusal-pass-port.ts', './task.ts'],
   },
@@ -887,6 +856,7 @@ export const hubModuleSpecs = [
       '../../shared/task-document-shape.ts',
       './task-shape-report.ts',
       './task-shape-read.ts',
+      './task-shape-run.ts',
       '../../shared/brand.ts',
       '../../shared/override-vocabulary.ts',
       '../../shared/refusal.ts',

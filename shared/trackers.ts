@@ -26,6 +26,7 @@ import {
   arrayTaskForKey,
   cursorTaskNotFound,
   readArrayTaskText,
+  readCursorTaskBody,
   readCursorTaskText,
   readWorkspaceTaskText,
   TrackerLookupUnverifiable,
@@ -314,6 +315,8 @@ export type TrackerSource = {
    */
   readCommentIds?: (m: ToolCaller, key: string) => Promise<string[] | null>
   readText?: (m: ToolCaller, key: string) => Promise<TrackerTaskText | null>
+  /** The description alone, for a source whose `readText` takes more than one call. */
+  readBody?: (m: ToolCaller, key: string) => Promise<string | null>
 }
 
 type TrackerStatusWriteResult = {
@@ -933,6 +936,7 @@ function cursorMcpSource(
     },
     lookupProvesAbsence: true,
     readText: (m, key) => readCursorTaskText(m, key, getAction, listCommentsAction),
+    readBody: (m, key) => readCursorTaskBody(m, key, getAction),
   }
 }
 
