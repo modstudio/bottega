@@ -1,37 +1,10 @@
 // concern: pages of lifecycle workflow children
-import type { LifecycleObligation, LifecycleStepText } from '../../../shared/lifecycle-contract.ts'
+import type { LifecycleStepText } from '../../../shared/lifecycle-contract.ts'
 import { nullableRecordIso, recordIso } from '../../../shared/record-timestamp.ts'
 import { type MoveRow, rows } from './record-lifecycle-move-sql.ts'
-import { jsonColumn } from './record-lifecycle-rows.ts'
+import { lifecycleObligationRow } from './record-lifecycle-rows.ts'
 
 export type LifecycleMovePage = { changeId: string; after?: string | null; limit: number }
-
-function obligation(row: MoveRow, sqlite: boolean): LifecycleObligation {
-  return {
-    id: String(row.id),
-    stageAttemptId: String(row.stage_attempt_id),
-    stepOrdinal: Number(row.step_ordinal),
-    stepSlug: String(row.step_slug),
-    floor: String(row.floor),
-    requirePullRequest: Boolean(row.require_pull_request),
-    expectedExitCode: Number(row.expected_exit_code),
-    expectedStatus: String(row.expected_status),
-    floorDeferrable: Boolean(row.floor_deferrable),
-    reason: String(row.reason),
-    sessionId: row.session_id as string | null,
-    createdAt: recordIso(row.created_at),
-    operatorRuling: Boolean(row.operator_ruling),
-    satisfiedAt: nullableRecordIso(row.satisfied_at),
-    satisfiedStepOrdinal: row.satisfied_step_ordinal as number | null,
-    satisfiedStepSlug: row.satisfied_step_slug as string | null,
-    satisfiedEvidence: jsonColumn(
-      row.satisfied_evidence,
-      sqlite,
-    ) as LifecycleObligation['satisfiedEvidence'],
-    abandonedAt: nullableRecordIso(row.abandoned_at),
-    abandonedReason: row.abandoned_reason as string | null,
-  }
-}
 
 export function* obligationStatements(page: LifecycleMovePage, sqlite: boolean, spaceId?: string) {
   const id = sqlite ? 'record_id' : 'id'
@@ -48,7 +21,7 @@ export function* obligationStatements(page: LifecycleMovePage, sqlite: boolean, 
     ...(page.after ? [page.after] : []),
     page.limit + 1,
   )
-  return result.map((row) => obligation(row, sqlite))
+  return result.map((row) => lifecycleObligationRow(row, sqlite))
 }
 
 function textRow(row: MoveRow): LifecycleStepText {

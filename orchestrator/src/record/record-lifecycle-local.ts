@@ -2,8 +2,14 @@
 /** Implements the lifecycle client contract over the local-only SQLite store. */
 
 import type { Database, SQLQueryBindings } from 'bun:sqlite'
-import { LIFECYCLE_LEASE_MAX_SECONDS } from '../../../shared/lifecycle-contract.ts'
-import { FORWARD_LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import {
+  LIFECYCLE_LEASE_MAX_SECONDS,
+  type LifecycleFlowList,
+} from '../../../shared/lifecycle-contract.ts'
+import {
+  FORWARD_LIFECYCLE_STAGES,
+  LIFECYCLE_OPEN_STEP_STATUSES_SQL,
+} from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
@@ -35,12 +41,19 @@ import {
   lifecycleInvalid as invalid,
   lifecycleRefusal as refusal,
 } from './record-lifecycle-refusal.ts'
-import { attemptRow, changeRow, claimRow, resourceRow } from './record-lifecycle-rows.ts'
+import {
+  attemptRow,
+  changeRow,
+  claimRow,
+  listedFlow,
+  resourceRow,
+} from './record-lifecycle-rows.ts'
 
 export function localLifecycleClient(database = db()): RecordLifecycleClient {
   return {
     ...localLifecycleFlowWrites(database),
     ...localLifecycleReads(database),
+    listLifecycleFlows: listLocalFlows(database),
     ...localLifecycleLeaseWrites(database),
     ...localLifecycleChildWrites(database),
     ...localLifecycleMoves(database),
@@ -393,4 +406,118 @@ function localLifecycleLeaseWrites(
       })
     },
   }
+}
+
+const listLocalFlows =
+  (database: Database): RecordLifecycleClient['listLifecycleFlows'] =>
+  async (input) => {
+    const filters = parse(
+      schema.flows,
+      {
+        ...input,
+        open: input.open === undefined ? undefined : String(input.open),
+        keyless: input.keyless === undefined ? undefined : String(input.keyless),
+        limit: input.limit ?? LIFECYCLE_CHANGES_PAGE_LIMIT,
+      },
+      invalid.flows,
+    )
+    return listLocalLifecycleFlows(database, filters)
+  }
+
+function listLocalLifecycleFlows(database: Database, input: LifecycleFlowList) {
+  const limit = input.limit ?? LIFECYCLE_CHANGES_PAGE_LIMIT
+  return pageRecordItems(
+    localLifecycleFlowRows(database, { ...input, limit }),
+    limit,
+    (row) => row.id,
+    false,
+    (row) => row,
+  )
+}
+
+type Row = Record<string, unknown>
+type Filters = LifecycleFlowList & { limit: number }
+
+function localPage(database: Database, input: Filters) {
+  const { projectId, session, taskKeys, keyless, open, updatedSince, after, limit } = input
+  const project = projectId?.toLowerCase() ?? null
+  return database
+    .query<Row, (string | number | null)[]>(`
+    WITH flows AS (
+      SELECT c.*, p.name AS project_name, w.slug AS workflow_slug, wv.n AS workflow_n,
+        sc.slug AS catalogue_slug, cv.n AS catalogue_n,
+        (SELECT status FROM lifecycle_stage_attempt
+         WHERE change_id=c.id AND step IS NOT NULL
+         ORDER BY created_at DESC,id DESC LIMIT 1) AS latest_status,
+        (SELECT updated_at FROM lifecycle_stage_attempt
+         WHERE change_id=c.id AND step IS NOT NULL
+         ORDER BY created_at DESC,id DESC LIMIT 1) AS latest_updated_at
+      FROM lifecycle_change c
+      JOIN project p ON p.record_id=c.project_id
+      JOIN workflow_version wv ON wv.record_id=c.workflow_version_id
+      JOIN workflow w ON w.record_id=wv.workflow_record_id
+      JOIN step_catalogue_version cv ON cv.record_id=c.catalogue_version_id
+      JOIN step_catalogue sc ON sc.record_id=cv.catalogue_record_id
+      WHERE c.workflow_version_id IS NOT NULL AND c.id>?
+        AND (? IS NULL OR c.project_id=?) AND (? IS NULL OR c.owner_session=?)
+        AND (? IS NULL OR c.task_key IN (SELECT value FROM json_each(?)))
+        AND (?=0 OR c.task_key IS NULL)
+    )
+    , page AS (
+      SELECT * FROM flows WHERE latest_status IS NOT NULL
+        AND (?=0 OR (outcome IS NULL AND latest_status IN (${LIFECYCLE_OPEN_STEP_STATUSES_SQL})))
+        AND (? IS NULL OR MAX(julianday(updated_at),julianday(latest_updated_at))>=julianday(?))
+      ORDER BY id LIMIT ?
+    )
+    SELECT page.*,
+      (SELECT json_group_array(json_object(
+        'id',a.id,'change_id',a.change_id,'stage',a.stage,'step',a.step,'attempt',a.attempt,
+        'status',a.status,'epoch',a.epoch,'outputs',a.outputs,'error',a.error,'remedy',a.remedy,
+        'idempotency_key',a.idempotency_key,'wait_name',a.wait_name,'wait_payload',a.wait_payload,
+        'started_at',a.started_at,'ended_at',a.ended_at,'created_at',a.created_at,'updated_at',a.updated_at
+      ) ORDER BY a.created_at,a.id)
+      FROM lifecycle_stage_attempt a WHERE a.change_id=page.id AND a.step IS NOT NULL) AS attempts,
+      (SELECT json_group_array(json_object(
+        'id',o.record_id,'stage_attempt_id',o.stage_attempt_id,'step_ordinal',o.step_ordinal,
+        'step_slug',o.step_slug,'floor',o.floor,'require_pull_request',o.require_pull_request,
+        'expected_exit_code',o.expected_exit_code,'expected_status',o.expected_status,
+        'floor_deferrable',o.floor_deferrable,'reason',o.reason,'session_id',o.session_id,
+        'created_at',o.created_at,'operator_ruling',o.operator_ruling,
+        'satisfied_at',o.satisfied_at,'satisfied_step_ordinal',o.satisfied_step_ordinal,
+        'satisfied_step_slug',o.satisfied_step_slug,'satisfied_evidence',o.satisfied_evidence,
+        'abandoned_at',o.abandoned_at,'abandoned_reason',o.abandoned_reason
+      ) ORDER BY o.record_id)
+      FROM workflow_obligation o JOIN lifecycle_stage_attempt a ON a.id=o.stage_attempt_id
+      WHERE a.change_id=page.id AND a.step IS NOT NULL AND o.satisfied_at IS NULL AND o.abandoned_at IS NULL)
+      AS obligations,
+      (SELECT json_group_array(path ORDER BY id) FROM lifecycle_resource
+       WHERE change_id=page.id AND kind='tree' AND path IS NOT NULL AND observed<>'absent') AS tree_paths
+    FROM page ORDER BY id
+  `)
+    .all(
+      after?.toLowerCase() ?? '',
+      project,
+      project,
+      session ?? null,
+      session ?? null,
+      taskKeys === undefined ? null : 1,
+      JSON.stringify(taskKeys ?? []),
+      Number(Boolean(keyless)),
+      Number(Boolean(open)),
+      updatedSince ?? null,
+      updatedSince ?? null,
+      limit + 1,
+    )
+}
+
+function localLifecycleFlowRows(database: Database, input: Filters) {
+  return localPage(database, input).map((row) =>
+    listedFlow(
+      row,
+      JSON.parse(String(row.attempts)),
+      JSON.parse(String(row.obligations)),
+      JSON.parse(String(row.tree_paths)),
+      true,
+    ),
+  )
 }

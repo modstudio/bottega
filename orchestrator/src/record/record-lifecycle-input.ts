@@ -25,6 +25,7 @@ import {
   LIFECYCLE_RESOURCES_PAGE_LIMIT,
   LIFECYCLE_STEP_TEXTS_PAGE_LIMIT,
 } from '../../../shared/record-paging-contract.ts'
+import { TASK_FLOW_STAGE_LIST_WORKFLOW_KEYS_MAX } from './record-task-flow-contract.ts'
 
 const page = (cap: number) =>
   z.object({
@@ -216,6 +217,14 @@ export const lifecycleInput = {
     taskKey: z.string().min(1).optional(),
     failedAfterLand: z.stringbool().optional(),
     open: z.stringbool().optional(),
+  }),
+  flows: page(LIFECYCLE_CHANGES_PAGE_LIMIT).extend({
+    projectId: id.optional(),
+    session: z.string().min(1).optional(),
+    taskKeys: z.array(z.string().min(1)).max(TASK_FLOW_STAGE_LIST_WORKFLOW_KEYS_MAX).optional(),
+    keyless: z.stringbool().optional(),
+    open: z.stringbool().optional(),
+    updatedSince: z.iso.datetime({ offset: true }).optional(),
   }),
   move,
   obligations: page(LIFECYCLE_OBLIGATIONS_PAGE_LIMIT),

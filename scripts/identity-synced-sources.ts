@@ -92,6 +92,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'listLifecycleObligations',
     'listLifecycleStepTexts',
     'listLifecycleChanges',
+    'listLifecycleFlows',
     'listLifecycleClaims',
     'listLifecycleResources',
     'listLifecycleStageFailures',

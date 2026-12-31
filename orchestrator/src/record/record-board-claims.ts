@@ -3,6 +3,7 @@
 
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { LIFECYCLE_OPEN_STEP_STATUSES_SQL } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { nullableRecordIso, recordDate } from '../../../shared/record-timestamp.ts'
 import {
@@ -47,6 +48,14 @@ const HOSTED_OPEN_CURSOR_BOUND_SQL = `EXISTS (
     AND stage.workflow_key=claim.subject_value
     AND stage.session_id=claim.holder_session
     AND stage.state IN (${TASK_FLOW_OPEN_STAGE_STATES_SQL})
+  UNION ALL
+  SELECT 1 FROM lifecycle_change c
+  WHERE claim.subject_kind='task'
+    AND c.project_id=claim.project_id AND c.task_key=claim.subject_value
+    AND c.owner_session=claim.holder_session AND c.workflow_version_id IS NOT NULL AND c.outcome IS NULL
+    AND (SELECT status FROM lifecycle_stage_attempt
+         WHERE change_id=c.id AND space_id=c.space_id AND step IS NOT NULL
+         ORDER BY created_at DESC,id DESC LIMIT 1) IN (${LIFECYCLE_OPEN_STEP_STATUSES_SQL})
 )`
 
 type ClaimRow = Record<string, unknown>
@@ -580,6 +589,14 @@ async function takeClaimInTx(
                 AND workflow_key=${subject.value}
                 AND session_id=${session}
                 AND state IN (${tx.unsafe(TASK_FLOW_OPEN_STAGE_STATES_SQL)})
+              UNION ALL
+              SELECT 1 FROM lifecycle_change c
+              WHERE c.space_id=${input.spaceId}::uuid AND c.project_id=${projectId}::uuid
+                AND c.task_key=${subject.value} AND c.owner_session=${session}
+                AND c.workflow_version_id IS NOT NULL AND c.outcome IS NULL
+                AND (SELECT status FROM lifecycle_stage_attempt
+                     WHERE change_id=c.id AND space_id=c.space_id AND step IS NOT NULL
+                     ORDER BY created_at DESC,id DESC LIMIT 1) IN (${tx.unsafe(LIFECYCLE_OPEN_STEP_STATUSES_SQL)})
               LIMIT 1
             `
           )[0],

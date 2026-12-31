@@ -11,6 +11,7 @@ import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
 
 const contractRoutes = [
   'GET /v1/lifecycle/changes',
+  'GET /v1/lifecycle/flows',
   'GET /v1/lifecycle/changes/:id',
   'GET /v1/lifecycle/changes/:id/attempts',
   'GET /v1/lifecycle/changes/:id/obligations',
@@ -90,6 +91,7 @@ function app(
       }),
       assignLifecycleFlow: async () => ({ kind: 'task-has-flow', number: 12 }),
       makeLifecycleFlowCurrent: async () => ({ kind: 'fenced' }),
+      listLifecycleFlows: async () => [],
       listLifecycleChanges: async (input) => {
         listedSpace = input.spaceId
         failedAfterLand = input.failedAfterLand ?? false
@@ -481,4 +483,16 @@ test('workflow move routes enforce their page and body contracts', async () => {
       })
     ).status,
   ).toBe(422)
+})
+
+test('flow list validates its cap, cursor and task-key list', async () => {
+  const fixture = app()
+  const path = '/v1/lifecycle/flows'
+  const listed = await fixture.app.request(
+    `${path}?limit=1&taskKeys=DEV-1&taskKeys=DEV-2&keyless=false`,
+  )
+  expect(await listed.json()).toEqual({ items: [], nextCursor: null })
+  for (const query of ['limit=0', 'limit=101', 'limit=1&after=invalid', 'limit=1&taskKeys=']) {
+    expect((await fixture.app.request(`${path}?${query}`)).status).toBe(400)
+  }
 })

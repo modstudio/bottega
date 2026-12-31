@@ -9,6 +9,7 @@ import type {
   LifecycleCloseWrite,
   LifecycleFlowAssign,
   LifecycleFlowFence,
+  LifecycleFlowList,
   LifecycleFlowMove,
   LifecycleFlowOpen,
   LifecycleFlowPosition,
@@ -18,6 +19,7 @@ import type {
   LifecycleResourceRecord,
   LifecycleStageFailureCount,
   LifecycleStepText,
+  ListedLifecycleFlow,
 } from '../../../shared/lifecycle-contract.ts'
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
@@ -85,6 +87,10 @@ export type RecordLifecycleClient = {
     input: { projectId: string; taskKey: string; mode: string },
     destination: RecordWriteDestination,
   ): Promise<LifecycleChangeRecord>
+  listLifecycleFlows(
+    input: LifecycleFlowList,
+    destination: RecordWriteDestination,
+  ): Promise<Page<ListedLifecycleFlow>>
   listLifecycleChanges(
     input: {
       projectId: string
@@ -197,6 +203,18 @@ const listChanges =
     return request(`/v1/lifecycle/changes?${query}`, destination(target))
   }
 
+const listFlows =
+  (request: RecordClientRequest): RecordLifecycleClient['listLifecycleFlows'] =>
+  (input, target) => {
+    const { taskKeys, ...filters } = input
+    const query = new URLSearchParams({ limit: String(LIFECYCLE_CHANGES_PAGE_LIMIT) })
+    for (const [name, value] of Object.entries(filters))
+      if (value !== undefined) query.set(name, String(value))
+    for (const key of taskKeys ?? []) query.append('taskKeys', key)
+    if (taskKeys?.length === 0) return Promise.resolve({ items: [], nextCursor: null })
+    return request(`/v1/lifecycle/flows?${query}`, destination(target))
+  }
+
 function flowWrites(
   request: RecordClientRequest,
 ): Pick<
@@ -254,6 +272,13 @@ function flowMoves(
   }
 }
 
+const listStageFailures =
+  (request: RecordClientRequest): RecordLifecycleClient['listLifecycleStageFailures'] =>
+  (input, target) => {
+    const query = new URLSearchParams(input)
+    return request(`/v1/lifecycle/stage-failures?${query}`, destination(target))
+  }
+
 export function recordLifecycleClient(request: RecordClientRequest): RecordLifecycleClient {
   return {
     ...flowWrites(request),
@@ -265,10 +290,8 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
         ...destination(target),
       }),
     listLifecycleChanges: listChanges(request),
-    listLifecycleStageFailures: (input, target) => {
-      const query = new URLSearchParams(input)
-      return request(`/v1/lifecycle/stage-failures?${query}`, destination(target))
-    },
+    listLifecycleFlows: listFlows(request),
+    listLifecycleStageFailures: listStageFailures(request),
     closeLifecycleChange: (id, input, target) =>
       request(`/v1/lifecycle/changes/${encodeURIComponent(id)}/close`, {
         method: 'POST',

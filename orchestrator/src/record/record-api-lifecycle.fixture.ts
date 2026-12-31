@@ -10,6 +10,7 @@ export const idleLifecycle = () => ({
   assignLifecycleFlow: unused,
   makeLifecycleFlowCurrent: unused,
   listLifecycleChanges: unused,
+  listLifecycleFlows: unused,
   listLifecycleStageFailures: async () => [],
   getLifecycleChange: unused,
   listLifecycleAttempts: unused,
@@ -36,6 +37,7 @@ export const unusedLifecycle = (): Pick<
   | 'assignLifecycleFlow'
   | 'makeLifecycleFlowCurrent'
   | 'listLifecycleChanges'
+  | 'listLifecycleFlows'
   | 'listLifecycleStageFailures'
   | 'getLifecycleChange'
   | 'listLifecycleAttempts'
@@ -52,4 +54,4 @@ export const unusedLifecycle = (): Pick<
   | 'writeLifecycleResourceObservation'
   | 'takeLifecycleClaim'
   | 'clearLifecycleClaim'
-> => idleLifecycle()
+> => ({ ...idleLifecycle(), listLifecycleFlows: async () => ({ items: [], nextCursor: null }) })

@@ -1352,6 +1352,22 @@
     "status": 500
   },
   {
+    "sample": "record.listLifecycleFlows",
+    "method": "GET",
+    "path": "/v1/lifecycle/flows",
+    "query": [
+      ["limit", "100"],
+      ["open", "true"],
+      ["projectId", "01990000-0000-7000-8000-000000000001"],
+      ["session", "fixture"],
+      ["taskKeys", "DEV-1"],
+      ["taskKeys", "DEV-2"]
+    ],
+    "body": null,
+    "recordSpace": true,
+    "status": 500
+  },
+  {
     "sample": "record.listLifecycleObligations",
     "method": "GET",
     "path": "/v1/lifecycle/changes/01990000-0000-7000-8000-000000000001/obligations",

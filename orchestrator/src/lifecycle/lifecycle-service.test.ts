@@ -58,6 +58,7 @@ function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
     makeLifecycleFlowCurrent: async () => Promise.reject(new Error('unused')),
     closeLifecycleChange: async () => ({ kind: 'ok' }),
     openLifecycleChange: async () => change(1),
+    listLifecycleFlows: async () => ({ items: [], nextCursor: null }),
     listLifecycleChanges: async () => ({ items: changes, nextCursor: null }),
     listLifecycleStageFailures: async () => [],
     getLifecycleChange: async () => ({ ...change(1), ...unpinnedFlow }),
