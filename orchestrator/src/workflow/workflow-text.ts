@@ -13,6 +13,7 @@ import { type FlowCursorRow, isFlowCursor, refuseUnsupportedFlow } from './flow-
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore, taskFlowStoreMode } from './task-flow-store.ts'
 import { sqliteTaskFlowLocalStore } from './task-flow-store-sqlite.ts'
+import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
 import { unresolvedHubTaskKeyRefusal } from './workflow-cursor-format.ts'
 import { hubTrackerKeyNamesNoTask } from './workflow-cursor-project.ts'
 import type { WorkflowCursorContext } from './workflow-cursor-selection.ts'
@@ -298,6 +299,7 @@ async function attachWorkflowTextByHandleUnchecked(
     undefined,
     undefined,
     context.taskFlowClient,
+    context.workflowKey,
   )) as AttachCursorRow
   refuseUnsupportedFlow(row, 'attach-text')
   await checkOwner(row.project)
@@ -328,6 +330,19 @@ async function attachWorkflowTextUnchecked(
 ): Promise<string> {
   if (identity.key && hubTrackerKeyNamesNoTask(identity.project, context.taskRecordId, d))
     throw new Error(unresolvedHubTaskKeyRefusal(identity.key))
+  const linkTask = async () => {
+    if (identity.key && context.taskRecordId)
+      await linkWorkflowTaskLabel(
+        d,
+        {
+          project: identity.project,
+          workflowKey: identity.key,
+          taskRecordId: context.taskRecordId,
+        },
+        context.taskFlowClient,
+      )
+  }
+  if (cursor === undefined) await linkTask()
   const row = (await selectWorkflowCursor(
     identity,
     cursor,
@@ -336,19 +351,11 @@ async function attachWorkflowTextUnchecked(
     context.taskRecordId,
     context.taskStatusCategory,
     context.taskFlowClient,
+    context.workflowKey,
   )) as AttachCursorRow | null
   if (!row) throw new Error('workflow has no live cursor; fetch its current step first')
   refuseUnsupportedFlow(row, 'attach-text')
-  if (identity.key && context.taskRecordId)
-    await linkWorkflowTaskLabel(
-      d,
-      {
-        project: identity.project,
-        workflowKey: identity.key,
-        taskRecordId: context.taskRecordId,
-      },
-      context.taskFlowClient,
-    )
+  if (cursor !== undefined) await linkTask()
   const { recordId, createdAt, input } = attachTextIntent(row, body)
   const token = await attachSelectedWorkflowText(row, body, context, recordId, createdAt, d)
   return saveTaskFlow('attach-text', input, {
@@ -398,6 +405,22 @@ export function workflowTextIdsToDelete(input: {
   return input.linkState === 'linked'
     ? input.rowIds.filter((id) => input.copiedIds.has(id))
     : [...input.rowIds]
+}
+
+export async function advanceTextDeletionIds(
+  row: TaskFlowStageCursorRow,
+  closesText: boolean,
+  database: Database,
+  client?: WorkflowCursorContext['taskFlowClient'],
+): Promise<string[]> {
+  if (!closesText) return []
+  return await workflowTextDeletionIds(
+    row.record_id,
+    workflowTextLinkState(row),
+    database,
+    client,
+    isFlowCursor(row) ? row : undefined,
+  )
 }
 
 export async function workflowTextDeletionIds(

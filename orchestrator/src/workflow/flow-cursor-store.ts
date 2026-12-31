@@ -6,6 +6,8 @@ import type {
   LifecycleFlowPin,
   LifecycleFlowPosition,
 } from '../../../shared/lifecycle-contract.ts'
+import { undeclaredProjectSpaceRefusal } from '../../../shared/record-remedies.ts'
+import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { projectByName } from '../project/project-read.ts'
 import {
   LOCAL_LIFECYCLE_DESTINATION,
@@ -51,6 +53,7 @@ async function readFlow(
   client: LifecycleClient,
   destination: RecordWriteDestination,
   changeId: string,
+  projectId?: string,
 ) {
   let before = await client.getLifecycleChange(changeId, destination).catch((error) => {
     if (
@@ -61,7 +64,9 @@ async function readFlow(
       return null
     throw error
   })
-  if (!before?.workflowVersionId || !before.catalogueVersionId) return null
+  if (!before?.workflowVersionId || !before.catalogueVersionId || before.number === null)
+    return null
+  if (projectId && before.projectId !== projectId) return null
   for (let tries = 0; tries < READ_TRIES; tries += 1) {
     const attempts = await readAttempts(client, destination, changeId)
     const change = await client.getLifecycleChange(changeId, destination)
@@ -86,7 +91,7 @@ export function flowCursorStore(
       resolveTaskId?: (key: string) => Promise<string>,
       projectId?: string,
     ) {
-      const saved = await readFlow(client, destination, changeId)
+      const saved = await readFlow(client, destination, changeId, projectId)
       if (!saved || (projectId && saved.change.projectId !== projectId)) return null
       const { change, attempts } = saved
       const definition = await readDefinition(change)
@@ -119,17 +124,27 @@ export function flowCursorStore(
   }
 }
 
+function flowReadDestination(project: NonNullable<ReturnType<typeof projectByName>>) {
+  // The record authenticates the declared destination slug or id on the read itself.
+  const declared = declaredRecordSpace(project.settings)
+  if (!declared) throw new Error(undeclaredProjectSpaceRefusal(project.name))
+  return { destinationSpaceId: declared }
+}
+
 export async function flowProjectClient(
   project: string,
   database: Database,
   overrides?: RecordTaskFlowClient,
+  readOnly = false,
 ) {
   const registered = projectByName(project, database)
   if (!registered) throw new Error(`project ${project} is not registered; register it, then retry`)
   const selected = selectLifecycleClient(database)
   const destination = selected.local
     ? LOCAL_LIFECYCLE_DESTINATION
-    : await resolveTaskFlowDestination(taskFlowWriteTarget(project, database), overrides)
+    : readOnly
+      ? flowReadDestination(registered)
+      : await resolveTaskFlowDestination(taskFlowWriteTarget(project, database), overrides)
   const client = selected.local ? selected.client : { ...selected.client, ...overrides }
   return { client, destination, project: registered }
 }

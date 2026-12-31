@@ -38,6 +38,9 @@ export function lifecycleClientContract(
     const [flow, second] = await Promise.all([open(), open()])
     expect(flow.number).not.toBeNull()
     expect(flow.number).not.toBe(second.number)
+    expect(
+      await client().listLifecycleChanges({ projectId: project(), number: second.number! }, target),
+    ).toMatchObject({ items: [{ id: second.id }], nextCursor: null })
     expect(flow).toMatchObject({
       taskKey: null,
       kind: null,

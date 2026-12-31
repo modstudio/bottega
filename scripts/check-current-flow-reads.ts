@@ -59,7 +59,7 @@ const engineReadBaseline: Record<string, Record<string, number>> = {
 const calls =
   /\b(openQuestionStages|openStagesForSession|listOpenStages|listStages|openStageForTask|openStageWorktrees|activeStageAutonomy|activeStageModes|openKeylessStages|stageHoldingTaskKey|keylessSessionCursors|closeOutShipTaskStage|localOpenStageExists|stageByRecordId|stageByHandle|latestStageForTask|cursorLifecycleForSession)\s*\(/g
 const storeModules =
-  /^(?:workflow\/(?:current-flow\.ts$|task-flow-store[^/]*\.ts$)|question-store\/question-store-|record\/record-(?:task-flow|question|api-client-task-flow|board-claims\.ts$)|database\/task-flow-migration-preflight\.ts$)/
+  /^(?:workflow\/(?:current-flow\.ts$|flow-read-store\.ts$|task-flow-store[^/]*\.ts$)|question-store\/question-store-|record\/record-(?:task-flow|question|api-client-task-flow|board-claims\.ts$)|database\/task-flow-migration-preflight\.ts$)/
 const openCursorSql =
   /\b(?:FROM|JOIN)\s+["`]?(?:workflow_cursor|task_flow_stage)\b[^;`]*?(?:\bTASK_FLOW_(?:OPEN|CLOSED)_STAGE_STATES_SQL\b|\bstate\s*(?:(?:NOT\s+)?IN\s*\(\s*|=\s*)['"](?:running|awaiting-ruling)['"])/gi
 const openSessionSelector = /\bread:\s*['"]open-for-session['"]/g

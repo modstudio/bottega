@@ -12,7 +12,27 @@ const module = (file: string, allowed: string[]): WorkflowCommandModule => ({
 })
 
 export const workflowCommandModules: WorkflowCommandModule[] = [
+  module('orchestrator/src/workflow/task-flow-store.ts', [
+    './flow-read-store.ts',
+    'bun:sqlite',
+    '../record/record-task-flow-contract.ts',
+    '../record/record-write-authority.ts',
+    './task-flow-store-hosted.ts',
+    './task-flow-store-record.ts',
+    './task-flow-store-sqlite.ts',
+    './task-flow-store-sqlite-write.ts',
+    './task-flow-store-methods.ts',
+    './task-flow-store-types.ts',
+    './workflow-cursor-transition.ts',
+  ]),
   module('orchestrator/src/workflow/flow-command-contract.fixture.ts', [
+    '../../../shared/record-id.ts',
+    '../record/record-task-flow-write-target.ts',
+    './flow-cursor-row.ts',
+    './task-flow-save.ts',
+    '../project-space-cache.ts',
+    './task-flow-store-record.fixture.ts',
+    './workflow-cursor-selection.ts',
     '../record/record-api-identity.fixture.ts',
     './workflow-cursor.ts',
     './workflow-cursor-adoption.ts',
@@ -79,6 +99,8 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './task-flow-store-types.ts',
   ]),
   module('orchestrator/src/workflow/flow-cursor-store.ts', [
+    '../project/declared-record-space.ts',
+    '../../../shared/record-remedies.ts',
     'bun:sqlite',
     '../record/record-task-flow-write-target.ts',
     '../record/record-lifecycle-refusal.ts',

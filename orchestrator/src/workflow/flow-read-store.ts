@@ -83,6 +83,7 @@ async function readFlow(
     scope.project,
     database,
     overrides,
+    true,
   )
   const id =
     'id' in selector
@@ -132,13 +133,13 @@ function obligationFloor(row: FlowCursorRow, item: LifecycleObligation) {
 
 function flowChildren(row: FlowCursorRow, database: Database, overrides?: RecordTaskFlowClient) {
   const listTexts = async () => {
-    const { client, destination } = await flowProjectClient(row.project, database, overrides)
+    const { client, destination } = await flowProjectClient(row.project, database, overrides, true)
     return allPages((after) =>
       client.listLifecycleStepTexts({ changeId: row.record_id, after }, destination),
     )
   }
   const listObligations = async () => {
-    const { client, destination } = await flowProjectClient(row.project, database, overrides)
+    const { client, destination } = await flowProjectClient(row.project, database, overrides, true)
     return allPages((after) =>
       client.listLifecycleObligations({ changeId: row.record_id, after }, destination),
     )

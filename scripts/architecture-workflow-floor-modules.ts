@@ -745,6 +745,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor-evidence-replay.ts',
   ]),
   module('orchestrator/src/workflow/workflow-text.ts', [
+    './task-flow-store-types.ts',
     './flow-cursor-row.ts',
     '../../../shared/brand.ts',
     'bun:sqlite',

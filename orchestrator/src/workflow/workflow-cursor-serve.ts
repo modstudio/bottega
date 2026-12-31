@@ -134,6 +134,7 @@ async function prepareStepServe(
     cursor === undefined
       ? null
       : await findWorkflowCursor(project, slug, mode, args, context, database, cursor)
+  if (handled) refuseUnsupportedFlow(handled, 'serve', { readOnly: true, args })
   const preliminary =
     handled && decideCursorStart(handled.state) === 'reuse'
       ? await cursorComposition(handled, database, live, resolveChange)
@@ -311,7 +312,9 @@ async function applyServeTransition(
   const argumentsChanged =
     resolvedArguments !== null &&
     (resolvedArguments.encoded !== row.args || resolvedArguments.closed !== row.closed)
-  const readOnly = !decision.move && !decision.resume && !argumentsChanged
+  const resume = decision.resume && (!isFlowCursor(row) || row.state === 'awaiting-ruling')
+  const move = decision.move || resume
+  const readOnly = !move && !argumentsChanged
   refuseUnsupportedFlow(row, 'serve', {
     session: context.session,
     readOnly,
@@ -326,7 +329,7 @@ async function applyServeTransition(
         id: row.record_id,
         expectedRevision: row.revision,
         values: {
-          ...(decision.move || decision.resume
+          ...(move
             ? {
                 activeOrdinal: decision.ordinal,
                 activeSlug: decision.slug,
@@ -351,7 +354,7 @@ async function applyServeTransition(
     target: taskFlowWriteTarget(row, database),
     client: context.taskFlowClient,
     between: async () => {
-      if ((decision.move || decision.resume) && row.state === 'awaiting-ruling')
+      if (move && row.state === 'awaiting-ruling')
         await closeOpenWorkflowQuestion(row.record_id, 'advanced-without-ruling', at, database)
     },
     after: (_store, result) => {
@@ -361,7 +364,7 @@ async function applyServeTransition(
         row.args = resolvedArguments.encoded
         row.closed = resolvedArguments.closed
       }
-      if (decision.move || decision.resume) {
+      if (move) {
         row.ordinal = decision.ordinal
         row.step_slug = decision.slug
         row.state = 'running'
@@ -479,6 +482,7 @@ async function serveWorkflowStepWithCursor(
   resolveChange?: WorkflowChangeTreeResolver,
 ) {
   await readThroughWorkflowCursorContext(project, context, database)
+  if (cursor === undefined) await linkResolvedWorkflowTask(project, context, database)
   const selectedCursor = await prepareWorkflowStepKeyAdoption({
     slug,
     project,
@@ -502,9 +506,8 @@ async function serveWorkflowStepWithCursor(
     live,
     resolveChange,
   )
-  if (prepared.row && isFlowCursor(prepared.row))
-    refuseUnsupportedFlow(prepared.row, 'serve', { readOnly: true, args })
-  else await linkResolvedWorkflowTask(project, context, database)
+  if (cursor !== undefined && !isFlowCursor(prepared.row))
+    await linkResolvedWorkflowTask(project, context, database)
   if (!(prepared.index === 0 && prepared.row && decideCursorStart(prepared.row.state) === 'retire'))
     serveDecision(prepared, slug, mode, args)
   prepared = await refreshStepServe(

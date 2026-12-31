@@ -95,6 +95,7 @@ export async function findWorkflowCursor(
     context.taskRecordId,
     context.taskStatusCategory,
     context.taskFlowClient,
+    context.workflowKey,
   )
 }
 
@@ -228,6 +229,15 @@ export function workflowCursorProjectScope(
 
 export type SelectableCursorRow = TaskFlowStageCursorRow
 
+export function adoptLinkedTask(
+  row: SelectableCursorRow,
+  args: Record<string, string>,
+  context: WorkflowCursorContext,
+): void {
+  if (!row.task_record_id && workflowKeyOf(args) && context.taskRecordId)
+    row.task_record_id = context.taskRecordId
+}
+
 /** Requires an explicit owner-session acknowledgement before a public abandon crosses sessions. */
 export function refuseForeignCursorAbandon(
   row: Pick<SelectableCursorRow, 'id' | 'session_id'>,
@@ -349,6 +359,7 @@ export async function selectWorkflowCommandCursor(
     context.taskRecordId,
     context.taskStatusCategory,
     context.taskFlowClient,
+    context.workflowKey,
   )
   if (row) {
     await checkOwner(row.project)
@@ -373,10 +384,11 @@ export async function selectWorkflowCursorForClose(
   taskRecordId?: string | null,
   taskStatusCategory?: string | null,
   client?: RecordTaskFlowClient,
+  workflowKey?: string,
 ): Promise<SelectableCursorRow | null> {
   if (cursor !== undefined)
     return selectByHandle(cursor, identity, d, true, client, {
-      workflowKey: identity.key,
+      workflowKey,
       taskRecordId,
     })
   return selectWorkflowCursor(
@@ -392,21 +404,12 @@ export async function selectWorkflowCursorForClose(
 
 async function selectKeyedTaskStage(
   identity: Required<WorkflowCursorSelector>,
-  cursor: number | undefined,
   d: Database,
   taskRecordId: string | null | undefined,
   _taskStatusCategory: string | null | undefined,
   client?: RecordTaskFlowClient,
 ): Promise<SelectableCursorRow | null> {
-  const handled =
-    cursor === undefined
-      ? null
-      : await selectByHandle(cursor, identity, d, false, client, {
-          workflowKey: identity.key,
-          taskRecordId,
-        })
-  if (!taskRecordId) return handled
-  if (handled) return handled
+  if (!taskRecordId) return null
   const row = await taskFlowReadStore(d, client).openStageForTask(taskRecordId)
   if (row) {
     if (
@@ -433,21 +436,18 @@ export async function selectWorkflowCursor(
   taskRecordId?: string | null,
   taskStatusCategory?: string | null,
   client?: RecordTaskFlowClient,
+  workflowKey?: string,
 ): Promise<SelectableCursorRow | null> {
+  if (cursor !== undefined)
+    return selectByHandle(cursor, identity, d, false, client, { workflowKey, taskRecordId })
   if (identity.key && identity.project && identity.workflow && identity.mode)
     return selectKeyedTaskStage(
       identity as Required<WorkflowCursorSelector>,
-      cursor,
       d,
       taskRecordId,
       taskStatusCategory,
       client,
     )
-  if (cursor !== undefined)
-    return selectByHandle(cursor, identity, d, false, client, {
-      workflowKey: identity.key,
-      taskRecordId,
-    })
   if (!identity.project || !identity.workflow || !identity.mode) return null
   if (!ownerSession) return null
   const rows = await taskFlowReadStore(d, client).openKeylessStages({

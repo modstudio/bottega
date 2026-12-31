@@ -97,6 +97,7 @@ export async function closeCursorResult(
     input.context.taskRecordId,
     input.context.taskStatusCategory,
     input.context.taskFlowClient,
+    input.context.workflowKey,
   )) as SelectableCursorRow | null
   if (!row)
     throw new Error(

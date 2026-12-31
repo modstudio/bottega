@@ -59,13 +59,14 @@ export async function ruleWorkflow(
   if (ruling?.trim())
     await assertOrchestratorProse([{ field: 'ruling text', text: ruling, prior: null }])
   if (!ruling?.trim()) throw new Error('--ruling is required')
+  if (cursor === undefined) await linkResolvedWorkflowTask(project, context, database)
   const row = await findWorkflowCursor(project, slug, mode, args, context, database, cursor)
   if (!row)
     throw new Error(
       `${cursorName(slug, mode, workflowKeyOf(args))} has no cursor; compose the workflow first`,
     )
   refuseUnsupportedFlow(row, 'rule')
-  await linkResolvedWorkflowTask(project, context, database)
+  if (cursor !== undefined) await linkResolvedWorkflowTask(project, context, database)
   const questions = await questionsForWorkflowCursor(database, row.record_id)
   const strandedQuestion = strandedWorkflowQuestionRemedy(questions, row.state)
   if (row.state !== 'awaiting-ruling')
