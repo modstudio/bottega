@@ -27,6 +27,7 @@ import {
 import { borrowedCheckoutOf, inspectionGitEnv } from '../shared/git'
 import { findingLine } from '../shared/ratchet.ts'
 import { checkExecutionCardinality } from './check-execution-completeness.ts'
+import { awaitInstall, CI_INSTALL_TIMEOUT_MS } from './check-install-timeout.ts'
 import {
   decideGateOutcome,
   FAILED_STEP_DETAIL_LINES,
@@ -52,12 +53,15 @@ import {
   SUITE_CPU_BUDGET_MS,
   SUITE_RUNTIME_BUDGET_MS,
   selectedCheckLegs,
+  suiteCommandsForShard,
 } from './check-runtime'
 import { resolveLandingBase } from './landing-base'
 import { readRemainingReport } from './remaining-report.ts'
+import { DEPENDENCY_AUDIT_CHECK, staticPartCheckNames } from './static-check-parts.ts'
 import {
   BIOME_CHECK_NAME,
   staticCheckPlan,
+  typecheckLegCheckName,
   workerBiomeFiles,
   workerCheckProjection,
 } from './static-check-plan.ts'
@@ -69,7 +73,7 @@ type Leg = {
   worker: (typeof CHECK_LEGS)[number]['worker']
   suite: Command[]
 }
-type RunnableLeg = { name: string; commands: Command[] }
+type RunnableLeg = { name: string; commands: Command[]; check?: string }
 type LegResult = GateStepResult & { tail: string[] }
 type StaticCheck = { name: string; argv: string[]; category?: string; reportPath?: string }
 type ExecutionObservation = Pick<StaticCheck, 'category' | 'reportPath'> & { check?: string }
@@ -260,7 +264,7 @@ const legs: Leg[] = CHECK_LEGS.map((leg) => ({
   name: leg.name,
   typecheck: leg.typecheck ? { cwd: `${root}${leg.directory}`, argv: [...leg.typecheck] } : null,
   worker: leg.worker,
-  suite: leg.suite.map(({ argv, unitTests }) => {
+  suite: suiteCommandsForShard(leg.suite, checkArguments).map(({ argv, unitTests }) => {
     const cwd = `${root}${leg.directory}`
     if (isBunUnitTestCommand({ argv, unitTests })) checkForwardedPackageTestScript(cwd, argv)
     return {
@@ -270,9 +274,6 @@ const legs: Leg[] = CHECK_LEGS.map((leg) => ({
       argv: [
         ...argv,
         ...(isBunUnitTestCommand({ argv, unitTests }) ? gateTestTimeoutArguments(ci) : []),
-        ...(leg.name === 'orchestrator' && checkArguments.shard
-          ? [`--shard=${checkArguments.shard.value}`]
-          : []),
       ],
     }
   }),
@@ -294,7 +295,12 @@ checkSuiteTestTimeoutArguments(
   ci,
 )
 
-async function inherit(argv: string[], cwd = root, observation: ExecutionObservation = {}) {
+async function inherit(
+  argv: string[],
+  cwd = root,
+  observation: ExecutionObservation = {},
+  installTimeoutMs?: number,
+) {
   const startedAt = performance.now()
   const detail: string[] = []
   let omittedDetailLines = 0
@@ -325,7 +331,7 @@ async function inherit(argv: string[], cwd = root, observation: ExecutionObserva
       },
     }),
   ]
-  const exitCode = await child.exited
+  const exitCode = await awaitInstall(child, installTimeoutMs)
   let drainTimer: ReturnType<typeof setTimeout>
   const drained = await Promise.race([
     Promise.all(readers).then(() => true),
@@ -466,7 +472,7 @@ async function runLeg(leg: RunnableLeg): Promise<LegResult> {
     const child = track(
       Bun.spawn(command.argv, { cwd: command.cwd, stdout: 'pipe', stderr: 'pipe' }),
       describeCommand(command.argv, command.cwd),
-      { category: command.category },
+      { category: command.category, check: leg.check },
       startedAt,
     )
     const readers = [
@@ -629,7 +635,16 @@ async function installDependencies() {
     lockfileMatchesProvisioningSource:
       sourceLockfile !== null && (lockfile?.equals(sourceLockfile) ?? false),
   })
-  if (decision === 'normal-install') return (await inherit(['bun', 'install', '--silent'])).exitCode
+  if (decision === 'normal-install') {
+    return (
+      await inherit(
+        ['bun', 'install', '--silent'],
+        root,
+        {},
+        ci ? CI_INSTALL_TIMEOUT_MS : undefined,
+      )
+    ).exitCode
+  }
   if (decision === 'skip-provisioned') {
     console.log("INSTALL: skipped; worker dependencies match the tree's provisioning base")
     return 0
@@ -661,15 +676,20 @@ async function installDependencies() {
 
 if ((await installDependencies()) !== 0) process.exit(1)
 
-const dependencyAuditResult = await inherit(['bun', DEPENDENCY_AUDIT_SCRIPT], root, {
-  check: 'dependency audit',
-})
-const dependencyAuditProof = checkProof(dependencyAuditResult.exitCode)
-if (dependencyAuditProof.kind === 'unproven') {
-  const reason = uncheckedReasonFromLines(dependencyAuditResult.detail)
-  if (!reason) process.exit(1)
-  uncheckedChecks.push({ check: 'dependency audit', reason })
-} else if (dependencyAuditProof.kind === 'refuted') process.exit(1)
+const partChecks = checkArguments.part ? new Set(staticPartCheckNames(checkArguments.part)) : null
+const inPart = (name: string) => partChecks === null || partChecks.has(name)
+
+if (inPart(DEPENDENCY_AUDIT_CHECK)) {
+  const dependencyAuditResult = await inherit(['bun', DEPENDENCY_AUDIT_SCRIPT], root, {
+    check: DEPENDENCY_AUDIT_CHECK,
+  })
+  const dependencyAuditProof = checkProof(dependencyAuditResult.exitCode)
+  if (dependencyAuditProof.kind === 'unproven') {
+    const reason = uncheckedReasonFromLines(dependencyAuditResult.detail)
+    if (!reason) process.exit(1)
+    uncheckedChecks.push({ check: DEPENDENCY_AUDIT_CHECK, reason })
+  } else if (dependencyAuditProof.kind === 'refuted') process.exit(1)
+}
 
 const selected = new Set(selectedCheckLegs(checkArguments))
 let workerQualityBase: string | undefined
@@ -725,10 +745,11 @@ if (workerProjection) {
 const results = await Promise.all(
   (workerProjection
     ? workerProjection.typecheckLegs
-    : legs.filter((leg) => selected.has(leg.name))
+    : legs.filter((leg) => selected.has(leg.name) && inPart(typecheckLegCheckName(leg)))
   ).map((leg) =>
     runLeg({
       name: leg.name,
+      ...(partChecks ? { check: typecheckLegCheckName(leg) } : {}),
       commands:
         checkArguments.mode === 'static' || checkArguments.mode === 'worker'
           ? leg.typecheck
@@ -756,12 +777,14 @@ if (checkArguments.mode === 'static' || checkArguments.mode === 'worker') {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)
   }
-  const staticChecks = STATIC_CHECKS.map((check) => materializeStaticCheck(check, qualityMode))
+  const staticChecks = STATIC_CHECKS.filter((check) => inPart(check.name)).map((check) =>
+    materializeStaticCheck(check, qualityMode),
+  )
   const omissionReasons = new Map<string, string>()
   for (const group of checkArguments.omit) {
     const plan = STATIC_OMIT_GROUPS[group]
     console.log(`omitting ${group} static checks (${plan.checks.join(', ')}): ${plan.reason}`)
-    for (const check of plan.checks) omissionReasons.set(check, plan.reason)
+    for (const check of plan.checks) if (inPart(check)) omissionReasons.set(check, plan.reason)
   }
   for (const omission of workerProjection?.omitted ?? []) {
     if (!omissionReasons.has(omission.name)) omissionReasons.set(omission.name, omission.reason)
@@ -782,7 +805,9 @@ if (checkArguments.mode === 'static' || checkArguments.mode === 'worker') {
         ...workerProjection.staticChecks.map((check) => check.name),
         ...workerProjection.omitted.map((check) => check.name),
       ]
-    : STATIC_CHECKS.map((check) => check.name)
+    : partChecks
+      ? [...partChecks]
+      : STATIC_CHECKS.map((check) => check.name)
   for (const violation of checkExecutionCardinality(
     [...new Set(plannedNames)],
     executionRecords.map((record) => record.check),

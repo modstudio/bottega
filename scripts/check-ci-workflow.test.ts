@@ -24,27 +24,7 @@ const playwrightPin = (
 ).devDependencies.playwright
 
 test('refuses a workflow with a missing or extra job', () => {
-  const workflow = `jobs:\n${expectedWorkflowJobNames()
-    .map((job) => {
-      if (job === 'hub-ui-stories')
-        return `  ${job}:\n    container:\n      image: mcr.microsoft.com/playwright:v${playwrightPin}-noble\n    steps:\n      - name: Trust the workspace\n        run: git config --system --add safe.directory "$GITHUB_WORKSPACE"\n      - name: Install Bun\n        run: npm install --global "bun@$(cat .bun-version)"\n      - run: bun run --cwd hub/ui storybook:test\n      - run: bun run --cwd hub/views storybook:test`
-      if (job === 'hub-web-smoke')
-        return `  ${job}:\n    container:\n      image: mcr.microsoft.com/playwright:v${playwrightPin}-noble\n    steps:\n      - name: Trust the workspace\n        run: git config --system --add safe.directory "$GITHUB_WORKSPACE"\n      - name: Install Bun\n        run: npm install --global "bun@$(cat .bun-version)"`
-      if (job === 'orchestrator-hooks') return hooksJobFixture()
-      if (job === processSuite.job) return processHooksJobFixture()
-      if (job === 'postgres') return postgresJobFixture()
-      if (job === 'release-smoke') return releaseSmokeJobFixture().trimEnd()
-      if (job === 'orchestrator') return orchestratorJobFixture()
-      if (job === 'checkout-cli-confinement') return checkoutCliConfinementJobFixture()
-      if (job === 'ci')
-        return `  ${job}:\n    needs: [${expectedWorkflowJobNames()
-          .filter((name) => name !== 'ci')
-          .join(
-            ', ',
-          )}]\n    steps:\n      env:\n          ALLOW_SKIP: ${aggregateAllowSkipValue}\n        run: ${aggregateAcceptance}`
-      return `  ${job}:\n    runs-on: ubuntu-latest`
-    })
-    .join('\n')}\n`
+  const workflow = readWorkflowFixture()
   expect(() => checkCiWorkflow(workflow)).not.toThrow()
   expect(() => checkCiWorkflow(workflow.replace('  retrieval:', '  unplanned:'))).toThrow(
     'do not match check plan',
@@ -204,7 +184,7 @@ test('pins the real-Postgres leg', () => {
         'run: bun run --cwd orchestrator test:postgres',
       ),
     ),
-  ).toThrow('must run the real-Postgres suite without the live import proof')
+  ).toThrow('postgres matrix must run exactly one unconditional step')
 })
 
 test('requires the story job to run the hub-ui story-test script', () => {
@@ -328,7 +308,7 @@ test('refuses setup-bun in a Playwright browser job', () => {
   expect(() =>
     checkCiWorkflow(
       readWorkflowFixture().replace(
-        '      - name: Install Bun\n        run: npm install --global "bun@$(cat .bun-version)"',
+        '      - name: Install Bun\n        timeout-minutes: 3\n        run: npm install --global "bun@$(cat .bun-version)"',
         '      - uses: oven-sh/setup-bun@v2\n        with:\n          bun-version-file: .bun-version',
       ),
     ),
@@ -614,33 +594,46 @@ ${command ? `      - run: ${command}\n` : ''}
 }
 
 function readWorkflowFixture() {
-  return `jobs:\n${expectedWorkflowJobNames()
+  return `env:\n  ORCHESTRATOR_SHARD_COUNT: 1\n  BOTTEGA_HUB_SHARD_COUNT: 1\njobs:\n${expectedWorkflowJobNames()
     .map((job) => {
       if (job === 'hub-ui-stories')
-        return `  ${job}:\n    container:\n      image: mcr.microsoft.com/playwright:v${playwrightPin}-noble\n    steps:\n      - name: Trust the workspace\n        run: git config --system --add safe.directory "$GITHUB_WORKSPACE"\n      - name: Install Bun\n        run: npm install --global "bun@$(cat .bun-version)"\n      - run: bun run --cwd hub/ui storybook:test\n      - run: bun run --cwd hub/views storybook:test`
+        return `  ${job}:\n    container:\n      image: mcr.microsoft.com/playwright:v${playwrightPin}-noble\n    steps:\n      - name: Trust the workspace\n        run: git config --system --add safe.directory "$GITHUB_WORKSPACE"\n      - name: Install Bun\n        timeout-minutes: 3\n        run: npm install --global "bun@$(cat .bun-version)"\n      - run: bun run --cwd hub/ui storybook:test\n      - run: bun run --cwd hub/views storybook:test`
       if (job === 'hub-web-smoke')
-        return `  ${job}:\n    container:\n      image: mcr.microsoft.com/playwright:v${playwrightPin}-noble\n    steps:\n      - name: Trust the workspace\n        run: git config --system --add safe.directory "$GITHUB_WORKSPACE"\n      - name: Install Bun\n        run: npm install --global "bun@$(cat .bun-version)"`
+        return `  ${job}:\n    container:\n      image: mcr.microsoft.com/playwright:v${playwrightPin}-noble\n    steps:\n      - name: Trust the workspace\n        run: git config --system --add safe.directory "$GITHUB_WORKSPACE"\n      - name: Install Bun\n        timeout-minutes: 3\n        run: npm install --global "bun@$(cat .bun-version)"`
       if (job === 'orchestrator-hooks') return hooksJobFixture()
       if (job === processSuite.job) return processHooksJobFixture()
       if (job === 'postgres') return postgresJobFixture()
       if (job === 'release-smoke') return releaseSmokeJobFixture().trimEnd()
-      if (job === 'orchestrator') return orchestratorJobFixture()
+      if (job === 'orchestrator' || job === 'hub') return shardJobFixture(job)
+      if (job === 'static')
+        return `  static:
+    strategy:
+      matrix:
+        part: [types, structure, rest]
+    steps:
+      - run: bun run check --omit=machine-only --omit=secrets --part=\${{ matrix.part }}`
       if (job === 'checkout-cli-confinement') return checkoutCliConfinementJobFixture()
       if (job === 'ci')
         return `  ${job}:\n    needs: [${expectedWorkflowJobNames()
           .filter((name) => name !== 'ci')
           .join(
             ', ',
-          )}]\n    steps:\n      env:\n          ALLOW_SKIP: ${aggregateAllowSkipValue}\n        run: ${aggregateAcceptance}`
+          )}]\n    steps:\n      - env:\n          ALLOW_SKIP: ${aggregateAllowSkipValue}\n        run: ${aggregateAcceptance}`
       return `  ${job}:\n    runs-on: ubuntu-latest`
     })
     .join('\n')}\n`
 }
 
-function orchestratorJobFixture() {
-  return `  orchestrator:
+function shardJobFixture(job: 'orchestrator' | 'hub') {
+  return `  ${job}:
     runs-on: ubuntu-24.04
-    timeout-minutes: ${ORCHESTRATOR_JOB_TIMEOUT_MINUTES}`
+    timeout-minutes: ${ORCHESTRATOR_JOB_TIMEOUT_MINUTES}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1]
+    steps:
+      - run: $SUITE_COMMAND --only=${job} --shard=\${{ matrix.shard }}/\${${job === 'hub' ? 'BOTTEGA_HUB_SHARD_COUNT' : 'ORCHESTRATOR_SHARD_COUNT'}}`
 }
 
 function checkoutCliConfinementJobFixture() {
@@ -664,6 +657,9 @@ function releaseSmokeJobFixture() {
 
 function postgresJobFixture() {
   return `  postgres:
+    strategy:
+      matrix:
+        part: [rls, rest]
     services:
       postgres:
         image: postgres:18-alpine
@@ -671,10 +667,11 @@ function postgresJobFixture() {
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - run: bun install --silent
+      - timeout-minutes: 3
+        run: bun install --silent
       - env:
           BOTTEGA_TEST_POSTGRES_CONTAINER: \${{ job.services.postgres.id }}
-        run: bun run --cwd orchestrator test:postgres --without-live-import`
+        run: bun run --cwd orchestrator test:postgres --without-live-import --part=\${{ matrix.part }}`
 }
 
 function hooksJobFixture() {
@@ -720,4 +717,59 @@ test('refuses an aggregate that accepts a skipped job without naming it with a r
     ),
   ).toThrow(expected)
   expect(() => checkCiWorkflow(workflow.replace(/ ALLOW_SKIP: .*\n/, '\n'))).toThrow(expected)
+})
+
+const ciWorkflow = () =>
+  readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+
+test.each([
+  ['static', '[types, structure, rest]', '[types, structure, structure]', 'part'],
+  ['postgres', '[rls, rest]', '[rest]', 'part'],
+  ['orchestrator', '[1, 2, 3, 4, 5, 6]', '[1, 2, 3, 4, 5, 5]', 'shard'],
+  ['hub', '[1, 2]', '[1, 3]', 'shard'],
+])('refuses an incomplete %s matrix', (job, original, broken, axis) => {
+  expect(() => checkCiWorkflow(ciWorkflow().replace(original, broken))).toThrow(
+    `${job} matrix must list every ${axis} exactly once`,
+  )
+})
+
+test('refuses a shard environment count that differs from the matrix size', () => {
+  expect(() =>
+    checkCiWorkflow(
+      ciWorkflow().replace('BOTTEGA_HUB_SHARD_COUNT: 2', 'BOTTEGA_HUB_SHARD_COUNT: 3'),
+    ),
+  ).toThrow('BOTTEGA_HUB_SHARD_COUNT must equal the hub shard matrix length')
+})
+
+test.each(['bun install', 'npm install --global', 'sudo apt-get'])(
+  'refuses an install step without a three-minute timeout for %s',
+  (command) => {
+    const workflow = ciWorkflow().replace(
+      `        timeout-minutes: 3
+        run: ${command}`,
+      `        run: ${command}`,
+    )
+    expect(() => checkCiWorkflow(workflow)).toThrow('must set timeout-minutes: 3')
+  },
+)
+
+test('refuses a hub test step that drops the shard argument', () => {
+  const workflow = ciWorkflow().replace(
+    `--only=hub --shard=\${{ matrix.shard }}/\${BOTTEGA_HUB_SHARD_COUNT}`,
+    '--only=hub',
+  )
+  expect(() => checkCiWorkflow(workflow)).toThrow(
+    'hub matrix must run exactly one unconditional step',
+  )
+})
+
+test('refuses a shard matrix that cancels sibling jobs', () => {
+  expect(() =>
+    checkCiWorkflow(
+      ciWorkflow().replace(
+        'fail-fast: false\n      matrix:\n        shard:',
+        'fail-fast: true\n      matrix:\n        shard:',
+      ),
+    ),
+  ).toThrow('orchestrator shard matrix must set fail-fast: false')
 })

@@ -158,9 +158,9 @@ export CLAUDE_CODE_SESSION_ID=DEV-1123-release-smoke
 export BOTTEGA_EMBED_URL=http://127.0.0.1:1/v1/embeddings
 export BOTTEGA_RERANK_URL=http://127.0.0.1:1/v1/rerank
 mkdir -p "$HOME"
-apt-get update >/dev/null
-apt-get install -y --no-install-recommends ca-certificates curl >/dev/null
-sh /install.sh
+timeout 180 apt-get update >/dev/null
+timeout 180 apt-get install -y --no-install-recommends ca-certificates curl >/dev/null
+timeout 180 sh /install.sh
 ${installedBinary} --version
 ${installedBinary} agent jobs
 ${installedBinary} task list
@@ -197,7 +197,7 @@ if printf '%s\\n' "$probe_output" | grep -Fq 'bun install'; then
   exit 1
 fi
 
-apt-get install -y --no-install-recommends git lsof sqlite3 ripgrep bubblewrap socat >/dev/null
+timeout 180 apt-get install -y --no-install-recommends git lsof sqlite3 ripgrep bubblewrap socat >/dev/null
 git init --initial-branch=main /tmp/probe-repository >/dev/null
 git -C /tmp/probe-repository config user.email smoke@example.invalid
 git -C /tmp/probe-repository config user.name 'Release Smoke'
@@ -304,7 +304,7 @@ su -s /bin/sh smoke -c '
 '
 
 printf '%s\\n' 'preserve this unrelated file' > /tmp/bin/unrelated-file
-sh /install.sh
+timeout 180 sh /install.sh
 test "$(cat /tmp/bin/unrelated-file)" = 'preserve this unrelated file'
 set -- /tmp/bin/*
 test "$#" -eq 2

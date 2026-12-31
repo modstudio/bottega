@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
+import { checkCiPartitions } from './check-ci-partitions.ts'
 import { CHECK_LEGS, CI_ONLY_JOBS, CI_ONLY_SUITES } from './check-plan.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -367,9 +368,8 @@ export function checkCiWorkflow(source: string): void {
     throw new Error('postgres job must install the workspace')
   if (!postgres.includes(postgresServiceContainer))
     throw new Error('postgres job must pass its service container to the real-Postgres suite')
-  if (!postgres.includes('run: bun run --cwd orchestrator test:postgres --without-live-import'))
-    throw new Error('postgres job must run the real-Postgres suite without the live import proof')
   checkNoDirectBunTests(source)
+  checkCiPartitions(source)
 }
 
 function checkMacosNightlyTriggers(source: string): void {

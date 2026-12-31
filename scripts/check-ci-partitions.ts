@@ -1,0 +1,96 @@
+import { POSTGRES_PARTS } from '../orchestrator/scripts/test-postgres-plan.ts'
+import { CI_INSTALL_TIMEOUT_MS } from './check-install-timeout.ts'
+import { STATIC_PARTS } from './check-plan.ts'
+
+type Step = { name?: string; run?: string; if?: unknown; 'timeout-minutes'?: unknown }
+type Job = {
+  if?: unknown
+  steps?: Step[]
+  strategy?: { 'fail-fast'?: unknown; matrix?: Record<string, unknown> }
+}
+type Workflow = { env?: Record<string, unknown>; jobs: Record<string, Job> }
+
+const INSTALL_TIMEOUT_MINUTES = CI_INSTALL_TIMEOUT_MS / 60_000
+const partArgument = `--part=\${{ matrix.part }}`
+
+function verifyMatrix(job: Job | undefined, name: string, axis: string, expected: unknown[]): void {
+  const matrix = job?.strategy?.matrix
+  const values = matrix?.[axis]
+  if (
+    !matrix ||
+    Object.keys(matrix).length !== 1 ||
+    !Array.isArray(values) ||
+    values.length !== expected.length ||
+    !expected.every((value) => values.includes(value))
+  ) {
+    throw new Error(`${name} matrix must list every ${axis} exactly once: ${expected.join(', ')}`)
+  }
+}
+
+function verifyMatrixCommand(job: Job | undefined, name: string, command: string): void {
+  const matches = job?.steps?.filter((step) => step.run === command) ?? []
+  if (job?.if !== undefined || matches.length !== 1 || matches[0]?.if !== undefined)
+    throw new Error(`${name} matrix must run exactly one unconditional step: ${command}`)
+}
+
+function verifyShardJob(workflow: Workflow, name: 'orchestrator' | 'hub'): void {
+  const job = workflow.jobs[name]
+  const countVariable = name === 'hub' ? 'BOTTEGA_HUB_SHARD_COUNT' : 'ORCHESTRATOR_SHARD_COUNT'
+  const count = Number(workflow.env?.[countVariable])
+  const shards = job?.strategy?.matrix?.shard
+  if (
+    !Array.isArray(shards) ||
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count !== shards.length
+  )
+    throw new Error(`${countVariable} must equal the ${name} shard matrix length`)
+  verifyMatrix(
+    job,
+    name,
+    'shard',
+    Array.from({ length: count }, (_, index) => index + 1),
+  )
+  if (job?.strategy?.['fail-fast'] !== false)
+    throw new Error(`${name} shard matrix must set fail-fast: false`)
+  verifyMatrixCommand(
+    job,
+    name,
+    `$SUITE_COMMAND --only=${name} --shard=\${{ matrix.shard }}/${'${'}${countVariable}}`,
+  )
+}
+
+function verifyInstallTimeouts(jobs: Workflow['jobs']): void {
+  const installCommand = /\b(?:bun\s+install|npm\s+install\s+--global|apt-get)\b/
+  for (const [name, job] of Object.entries(jobs)) {
+    for (const step of job.steps ?? []) {
+      if (
+        step.run &&
+        installCommand.test(step.run) &&
+        step['timeout-minutes'] !== INSTALL_TIMEOUT_MINUTES
+      )
+        throw new Error(
+          `${name} install step "${step.name ?? step.run}" must set timeout-minutes: ${INSTALL_TIMEOUT_MINUTES}`,
+        )
+    }
+  }
+}
+
+export function checkCiPartitions(source: string): void {
+  const workflow = Bun.YAML.parse(source) as Workflow
+  verifyShardJob(workflow, 'orchestrator')
+  verifyShardJob(workflow, 'hub')
+  verifyMatrix(workflow.jobs.static, 'static', 'part', Object.keys(STATIC_PARTS))
+  verifyMatrixCommand(
+    workflow.jobs.static,
+    'static',
+    `bun run check --omit=machine-only --omit=secrets ${partArgument}`,
+  )
+  verifyMatrix(workflow.jobs.postgres, 'postgres', 'part', [...POSTGRES_PARTS])
+  verifyMatrixCommand(
+    workflow.jobs.postgres,
+    'postgres',
+    `bun run --cwd orchestrator test:postgres --without-live-import ${partArgument}`,
+  )
+  verifyInstallTimeouts(workflow.jobs)
+}

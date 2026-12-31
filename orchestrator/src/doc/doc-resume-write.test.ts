@@ -375,6 +375,7 @@ hosted('hosted resume restore', () => {
   const spaceId = '01990000-0000-7000-8000-000000001439'
   const userId = '01990000-0000-7000-8000-000000001440'
   const membershipId = '01990000-0000-7000-8000-000000001441'
+  const projectId = '01990000-0000-7000-8000-000000001442'
 
   test('refuses a non-compliant open revision without changing or hiding it', async () => {
     const admin = new SQL(adminUrl!)
@@ -394,10 +395,15 @@ hosted('hosted resume restore', () => {
         INSERT INTO membership (id,space_id,user_id,role,permission,created_at)
         VALUES (${membershipId}::uuid,${spaceId}::uuid,${userId}::uuid,'member','write',now())
       `
+      await admin`
+        INSERT INTO project (id,space_id,name,created_at)
+        VALUES (${projectId}::uuid,${spaceId}::uuid,${PLATFORM_SLUG},now())
+      `
       const created = await upsertRecordDoc({
         ...tenant,
         scope: 'resume',
         subject: PLATFORM_SLUG,
+        projectId,
         slug: 'hosted-restore-rule',
         title: 'Hosted restore rule',
         body: brief(['NEXT ACTION: create the newer revision']),
@@ -409,6 +415,7 @@ hosted('hosted resume restore', () => {
         ...tenant,
         scope: 'resume',
         subject: PLATFORM_SLUG,
+        projectId,
         slug: 'hosted-restore-rule',
         title: 'Hosted restore rule',
         body: currentBody,
@@ -441,6 +448,7 @@ hosted('hosted resume restore', () => {
       await admin`UPDATE doc SET latest_revision_id=NULL WHERE space_id=${spaceId}::uuid`
       await admin`DELETE FROM doc_revision WHERE space_id=${spaceId}::uuid`
       await admin`DELETE FROM doc WHERE space_id=${spaceId}::uuid`
+      await admin`DELETE FROM project WHERE space_id=${spaceId}::uuid`
       await admin`DELETE FROM membership WHERE space_id=${spaceId}::uuid`
       await admin`DELETE FROM "user" WHERE id=${userId}::uuid`
       await admin`DELETE FROM space WHERE id=${spaceId}::uuid`
