@@ -1,5 +1,10 @@
-import { readFileSync } from 'node:fs'
-import { attributionFindings } from '../../../shared/attribution-markers.ts'
+import { readFileSync, realpathSync } from 'node:fs'
+import {
+  attributionFindings,
+  forbiddenIdentity,
+  identityFindingText,
+} from '../../../shared/attribution-markers.ts'
+import { startBoundedSync } from '../../../shared/bounded-process.ts'
 
 export type SourcedAttributionFinding = {
   source: string
@@ -18,7 +23,42 @@ export function formatAttributionFinding(finding: SourcedAttributionFinding): st
   return `${finding.source}:${finding.line}: ${finding.text}`
 }
 
-export function checkAttributionMain(argv: string[]): number {
+function gitText(args: string[], cwd: string): string {
+  const result = startBoundedSync(['git', ...args], {
+    budget: 'git-plumbing',
+    cwd,
+    env: { ...process.env },
+  })
+  if (result.exitCode !== 0) {
+    const detail = result.stderr.toString().trim()
+    throw new Error(`git ${args.join(' ')} failed with exit ${result.exitCode}: ${detail}`)
+  }
+  return result.stdout.toString().trim()
+}
+
+/** Refusals for the author and committer git will stamp on the next commit in `cwd`. */
+export function stampedIdentityFindings(cwd: string): SourcedAttributionFinding[] {
+  return (['author', 'committer'] as const).flatMap((role) => {
+    const variable = `GIT_${role.toUpperCase()}_IDENT`
+    const ident = gitText(['var', variable], cwd)
+    const match = /^(.*?) ?<(.*)> \d+ [+-]\d{4}$/.exec(ident)
+    if (!match) throw new Error(`git var ${variable} returned an unreadable identity: ${ident}`)
+    const identity = { name: match[1]!, email: match[2]! }
+    return forbiddenIdentity(identity)
+      ? [{ source: 'identity', line: 0, text: identityFindingText(role, identity) }]
+      : []
+  })
+}
+
+// A scratch repository's throwaway identity is never pushed, so only the guarded one is judged.
+function inGuardedRepository(cwd: string): boolean {
+  const guarded = process.env.BOTTEGA_GUARDED_GIT_COMMON_DIR
+  if (!guarded) return false
+  const common = gitText(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd)
+  return realpathSync(common) === realpathSync(guarded)
+}
+
+export function checkAttributionMain(argv: string[], cwd = process.cwd()): number {
   const path = argv[0]
   if (!path) {
     console.error('commit-msg: message path is required')
@@ -28,7 +68,9 @@ export function checkAttributionMain(argv: string[]): number {
   for (const finding of findings) {
     console.error(`commit-msg:${finding.line}: AI attribution is not allowed: ${finding.text}`)
   }
-  return findings.length ? 1 : 0
+  const identities = inGuardedRepository(cwd) ? stampedIdentityFindings(cwd) : []
+  for (const finding of identities) console.error(`commit-msg: ${finding.text}`)
+  return findings.length || identities.length ? 1 : 0
 }
 
 if (import.meta.main) process.exitCode = checkAttributionMain(process.argv.slice(2))

@@ -37,6 +37,16 @@ jobs:
           docker run --rm -v "$GITHUB_WORKSPACE:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
           git /repo --config /repo/.gitleaks.toml --redact --exit-code 1 --verbose
           "--log-opts=--full-history --all --diff-filter=tuxdb -- ${{ matrix.paths }}"
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.part == 'rest' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+        with:
+          bun-version-file: .bun-version
+      - name: Refuse AI and test commit identities
+        if: matrix.part == 'rest' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: bun --no-env-file scripts/check-commit-identity.ts "$BASE_SHA..$HEAD_SHA"
 
   static:
     runs-on: ubuntu-24.04

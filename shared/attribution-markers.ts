@@ -4,6 +4,12 @@ const ATTRIBUTION_MARKER_PATTERNS: readonly string[] = markerPatterns
 
 const attributionMarker = new RegExp(ATTRIBUTION_MARKER_PATTERNS.join('|'), 'iu')
 
+// The one marker entry that holds the forbidden-address rule, so the rule exists once.
+const forbiddenCoAuthor = new RegExp(
+  ATTRIBUTION_MARKER_PATTERNS.find((pattern) => pattern.includes('example'))!,
+  'iu',
+)
+
 export type AttributionFinding = {
   line: number
   text: string
@@ -16,4 +22,44 @@ export function attributionFindings(text: string): AttributionFinding[] {
     .flatMap((line, index) =>
       attributionMarker.test(line) ? [{ line: index + 1, text: line }] : [],
     )
+}
+
+export type CommitIdentity = { name: string; email: string }
+
+/** Whether an author or committer is an AI or a test identity. */
+export function forbiddenIdentity({ name, email }: CommitIdentity): boolean {
+  return /^claude$/iu.test(name.trim()) || forbiddenCoAuthor.test(`Co-authored-by: <${email}>`)
+}
+
+export const IDENTITY_REMEDY = 'git config --unset user.name; git config --unset user.email'
+
+export function identityFindingText(role: string, { name, email }: CommitIdentity): string {
+  return `${role} ${name} <${email}> is an AI or test identity; run: ${IDENTITY_REMEDY}`
+}
+
+/** The `git log` arguments whose output `commitFindings` reads. */
+export const COMMIT_LOG_ARGS = ['-z', '--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B'] as const
+
+type CommitFields = [string, string, string, string, string, string]
+
+/** Findings for every commit's author, committer and message; line 0 is an identity. */
+export function commitFindings(log: string): (AttributionFinding & { source: string })[] {
+  const fields = log.split('\0')
+  const findings: (AttributionFinding & { source: string })[] = []
+  for (let index = 0; index + 5 < fields.length; index += 6) {
+    const [source, authorName, authorEmail, committerName, committerEmail, message] = fields.slice(
+      index,
+      index + 6,
+    ) as CommitFields
+    const identities = [
+      ['author', { name: authorName, email: authorEmail }],
+      ['committer', { name: committerName, email: committerEmail }],
+    ] as const
+    for (const [role, identity] of identities) {
+      if (forbiddenIdentity(identity))
+        findings.push({ source, line: 0, text: identityFindingText(role, identity) })
+    }
+    for (const finding of attributionFindings(message)) findings.push({ source, ...finding })
+  }
+  return findings
 }
