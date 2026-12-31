@@ -299,6 +299,7 @@ export const recordModules = [
     './record-catalogue-contract.ts',
   ]),
   module('orchestrator/src/record/record-api-workflow.ts', [
+    './record-lifecycle-refusal.ts',
     'hono',
     'zod',
     '../../../shared/hosted-secret-mask.ts',

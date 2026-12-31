@@ -3,6 +3,7 @@
  * Every intent locks task_flow first, task_flow_stage second, and child rows last. Compose takes
  * the seq row lock after the task_flow row lock, inside insertStage.
  */
+
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { maskHostedTableWrite } from '../../../shared/hosted-secret-mask.ts'
@@ -14,6 +15,7 @@ import { isUniqueViolation } from './record-config-error.ts'
 import { recordPool } from './record-pool.ts'
 import { allocateRecordSequence, FLOW_NUMBER_SEQUENCE } from './record-sequence.ts'
 import { isClosedStageState } from './record-task-flow-contract.ts'
+import { reserveHostedCursor } from './record-task-flow-reservation.ts'
 import {
   TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL,
   type TaskFlowComposeResult,
@@ -360,6 +362,8 @@ async function applyCompose(
   body: ComposeBody,
   jsonb: JsonBinder = bindJsonb,
 ): Promise<TaskFlowComposeResult> {
+  const key = body.stageInsert?.workflowKey
+  if (key) await reserveHostedCursor(tx, String(body.stageInsert!.projectId), key)
   const revisions: Record<string, number> = {}
   if (body.flowInsert)
     revisions[String(body.flowInsert.id)] = await insertFlow(
@@ -805,7 +809,19 @@ async function adoptStageInPlace(tx: SQL, body: AdoptBody, source: AdoptFlowRow,
   }
 }
 
+async function reserveAdoptedCursor(tx: SQL, body: AdoptBody) {
+  const [stage] = await tx`
+    SELECT stage.state, stage.project_id, stage.workflow_key, flow.task_id
+    FROM task_flow_stage stage JOIN task_flow flow ON flow.id=stage.flow_record_id
+    WHERE stage.id=${body.stage.id}::uuid
+  `
+  if (!stage || stage.task_id || isClosedStageState(stage.state)) return
+  const key = body.stageValues?.workflowKey ?? stage.workflow_key
+  if (key) await reserveHostedCursor(tx, String(stage.project_id), key)
+}
+
 async function applyAdopt(tx: SQL, spaceId: string, body: AdoptBody) {
+  await reserveAdoptedCursor(tx, body)
   const source = await lockParentFlowForStage(tx, body.stage.id)
   if (source.task_id !== null && source.task_id !== body.taskId)
     conflict('task_flow', source.id, Number(source.revision), 'already-exists')

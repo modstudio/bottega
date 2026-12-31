@@ -2,6 +2,37 @@ import type { ArchitectureModule } from './architecture.ts'
 
 export const recordLifecycleModules: ArchitectureModule[] = [
   {
+    file: 'orchestrator/src/record/record-task-flow-reservation-local.ts',
+    allowed: [
+      'bun:sqlite',
+      'orchestrator/src/record/record-api-client-error.ts',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
+      'orchestrator/src/record/record-task-flow-contract.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/workflow/flow-compose-contract.fixture.ts',
+    allowed: [
+      'bun:sqlite',
+      'bun:test',
+      'shared/record-id.ts',
+      'orchestrator/test/fixtures/record-api.ts',
+      'orchestrator/src/database/test-database.fixture.ts',
+      'orchestrator/src/record/record-api-client-lifecycle.ts',
+      'orchestrator/src/workflow/flow-command-contract.fixture.ts',
+      'orchestrator/src/workflow/workflow-cursor.ts',
+      'orchestrator/src/workflow/workflow-cursor-close.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/record-task-flow-reservation.ts',
+    allowed: [
+      'bun',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
+      'orchestrator/src/record/record-task-flow-contract.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/record/lifecycle-flow-list-contract.fixture.ts',
     allowed: [
       'bun:test',
@@ -27,6 +58,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle.ts',
     allowed: [
+      'orchestrator/src/record/record-task-flow-reservation.ts',
       'orchestrator/src/identity/lifecycle-flow-identity.ts',
       'orchestrator/src/record/record-lifecycle-refusal.ts',
       'bun',
@@ -73,6 +105,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle-local.ts',
     allowed: [
+      'orchestrator/src/record/record-task-flow-reservation-local.ts',
       'orchestrator/src/identity/lifecycle-flow-identity.ts',
       'orchestrator/src/record/record-lifecycle-local-move.ts',
       'bun:sqlite',
@@ -142,6 +175,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     allowed: [
       'orchestrator/src/record/lifecycle-flow-list-contract.fixture.ts',
       'orchestrator/src/workflow/flow-command-contract.fixture.ts',
+      'orchestrator/src/workflow/flow-compose-contract.fixture.ts',
       'orchestrator/src/record/lifecycle-move-contract.fixture.ts',
       'orchestrator/src/workflow/flow-cursor-contract.fixture.ts',
       'bun:test',

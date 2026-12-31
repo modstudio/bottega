@@ -102,7 +102,7 @@ export function flowCursorStore(
       return client.moveLifecycleFlow(row.record_id, flowCursorMove(row, write), destination)
     },
     start(
-      change: Pick<Change, 'id' | 'number' | 'ownerSession' | 'epoch' | 'currentStage'>,
+      change: Pick<Change, 'id' | 'number' | 'ownerSession' | 'epoch' | 'currentStage' | 'taskKey'>,
       pin: LifecycleFlowPin,
       first: PinnedFlowDefinition['steps'][number],
     ) {
@@ -113,7 +113,7 @@ export function flowCursorStore(
           session: change.ownerSession,
           epoch: change.epoch,
           pin,
-          open: workflowStepOpen(change.id, first, change.currentStage),
+          open: workflowStepOpen(change.id, first, change.currentStage, change.taskKey),
         },
         destination,
       )

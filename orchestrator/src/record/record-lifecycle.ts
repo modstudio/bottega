@@ -53,6 +53,11 @@ import {
 } from './record-lifecycle-rows.ts'
 import { recordPool } from './record-pool.ts'
 import { allocateRecordSequence, FLOW_NUMBER_SEQUENCE } from './record-sequence.ts'
+import {
+  lockTaskWorkflow,
+  openTaskFlowNumber,
+  refuseHostedCursor,
+} from './record-task-flow-reservation.ts'
 
 async function tenant<T>(input: LifecycleTenant, operation: (tx: SQL) => Promise<T>): Promise<T> {
   return recordPool(input.url).begin(async (tx) => {
@@ -61,15 +66,31 @@ async function tenant<T>(input: LifecycleTenant, operation: (tx: SQL) => Promise
   })
 }
 
-async function lockTaskRound(tx: SQL, projectId: string, taskKey: string): Promise<void> {
-  const lockKey = JSON.stringify(['lifecycle-round', projectId, taskKey])
+/** Takes over a start that stopped halfway; the new epoch fences any start still in progress. */
+async function recoverUnstartedFlow(tx: SQL, input: LifecycleTenant & LifecycleFlowOpen) {
+  const lockKey = JSON.stringify(['workflow-compose', input.projectId, input.session])
   await tx`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`
+  const [row] = await tx`
+    UPDATE lifecycle_change SET owner_machine=${input.machine},epoch=epoch+1,updated_at=now(),
+      lease_until=clock_timestamp()+make_interval(secs => ${LIFECYCLE_LEASE_MAX_SECONDS})
+    WHERE id=(SELECT id FROM lifecycle_change
+      WHERE project_id=${input.projectId}::uuid AND space_id=${input.spaceId}::uuid
+        AND owner_session=${input.session} AND number IS NOT NULL
+        AND task_key IS NULL AND outcome IS NULL AND workflow_version_id IS NULL
+      ORDER BY number LIMIT 1 FOR UPDATE)
+    RETURNING *
+  `
+  return row ? changeRow(row) : null
 }
 
 export async function openLifecycleFlow(
   input: LifecycleTenant & LifecycleFlowOpen,
 ): Promise<LifecycleChangeRecord> {
   return tenant(input, async (tx) => {
+    if (input.compose) {
+      const existing = await recoverUnstartedFlow(tx, input)
+      if (existing) return existing
+    }
     const number = await allocateRecordSequence(
       tx,
       input.spaceId,
@@ -100,14 +121,6 @@ async function lockFlowForHolder(tx: SQL, input: LifecycleFlowFence & LifecycleT
   return rows[0]
 }
 
-async function openTaskFlowNumber(tx: SQL, projectId: string, taskKey: string) {
-  const [row] = await tx`
-    SELECT number FROM lifecycle_change WHERE project_id=${projectId}::uuid
-      AND task_key=${taskKey} AND number IS NOT NULL AND outcome IS NULL
-  `
-  return row ? Number(row.number) : null
-}
-
 export async function assignLifecycleFlow(
   input: LifecycleTenant & LifecycleFlowAssign,
 ): Promise<LifecycleFlowResult> {
@@ -116,11 +129,12 @@ export async function assignLifecycleFlow(
     if (!change || change.task_key !== null || change.current_stage !== 'explore')
       return { kind: 'fenced' }
     const projectId = String(change.project_id)
-    await lockTaskRound(tx, projectId, input.taskKey)
+    await lockTaskWorkflow(tx, projectId, input.taskKey)
     const [{ live }] = await tx`
       SELECT lease_until >= clock_timestamp() AS live FROM lifecycle_change WHERE id=${input.id}::uuid
     `
     if (!live) return { kind: 'fenced' }
+    await refuseHostedCursor(tx, projectId, input.taskKey)
     const number = await openTaskFlowNumber(tx, projectId, input.taskKey)
     if (number !== null) return { kind: 'task-has-flow', number }
     const rows = await tx`
@@ -151,7 +165,7 @@ export async function openLifecycleChange(
   input: LifecycleTenant & { projectId: string; taskKey: string; mode: string },
 ): Promise<LifecycleChangeOpenResult> {
   return tenant(input, async (tx) => {
-    await lockTaskRound(tx, input.projectId, input.taskKey)
+    await lockTaskWorkflow(tx, input.projectId, input.taskKey)
     const number = await openTaskFlowNumber(tx, input.projectId, input.taskKey)
     if (number !== null) return { kind: 'task-has-flow', number }
     const rows = await tx`

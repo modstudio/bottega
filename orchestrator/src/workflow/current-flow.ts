@@ -2,6 +2,8 @@
 /** Reads the current cursor-backed facts used by admission and lifecycle checks. */
 
 import type { Database } from 'bun:sqlite'
+import { projects } from '../project/project-read.ts'
+import { trialsFlows } from '../project/project-settings.ts'
 import { questionStore } from '../question-store/question-store.ts'
 import { openQuestionStages } from '../question-store/question-store-read.ts'
 import { hostedRecordOwnsHostedTables } from '../record/record-write-authority.ts'
@@ -71,6 +73,7 @@ export type ListedFlow = {
   session_id: string | null
   updated_at: string
   question_number: number | null
+  flow?: true
 }
 
 export type ShipTaskFlow = {
@@ -94,17 +97,25 @@ function listedFlow(row: ListedStage): ListedFlow {
     session_id: row.session_id,
     updated_at: row.updated_at,
     question_number: row.question_number,
+    ...(row.listed_flow ? { flow: true as const } : {}),
   }
 }
 
-/** Open session flows in registered project destinations, ordered by update time then number. */
-export async function openSessionCursorsOnly(
-  database: Database,
-  session: string,
-): Promise<ListedFlow[]> {
-  return (await taskFlowReadStore(database).listOpenCursorStages({ sessionId: session })).map(
-    listedFlow,
+/** Admission keeps the cursor read and adds flow reads only for registered trials. */
+export async function openSessionTrialWorkflows(database: Database, session: string) {
+  const store = taskFlowReadStore(database)
+  const cursors = await store.listOpenCursorStages({ sessionId: session })
+  const trialProjects = projects(undefined, database).filter(({ settings }) =>
+    trialsFlows(settings),
   )
+  const flows = await Promise.all(
+    trialProjects.map(async ({ name }) =>
+      (await store.listOpenStages({ sessionId: session, project: name })).filter(
+        ({ listed_flow }) => listed_flow,
+      ),
+    ),
+  )
+  return [...cursors, ...flows.flat()].map(listedFlow)
 }
 
 export async function openSessionFlowsInRegisteredProjects(

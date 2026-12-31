@@ -140,6 +140,7 @@ const declaredModules: ArchitectureModule[] = [
     './close-out-report.ts',
   ]),
   module('orchestrator/src/workflow/task-flow-store-sqlite-write.ts', [
+    '../record/record-task-flow-reservation-local.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../../../shared/record-id.ts',

@@ -28,7 +28,8 @@ const exceptions: Record<string, Record<string, string>> = {
 
 // The cursor engine owns these reads until the flow engine replaces it.
 const cursorOnlyReasons: Record<string, string> = {
-  'workflow/current-flow.ts': 'The idle gate only applies to legacy cursors.',
+  'workflow/current-flow.ts':
+    'Idle admission retains the legacy cursor read and adds numbered flows for trial projects.',
   'workflow/workflow-change-resume.ts':
     'Resume selects the legacy cursor durably bound to the change.',
   'workflow/workflow-child-facts.ts':
@@ -40,7 +41,7 @@ const cursorOnlyReasons: Record<string, string> = {
 const engineReadBaseline: Record<string, Record<string, number>> = {
   'workflow/current-flow.ts': {
     openQuestionStages: 1,
-    listOpenStages: 2,
+    listOpenStages: 3,
     listOpenCursorStages: 1,
     keylessSessionCursors: 1,
     localOpenStageExists: 1,

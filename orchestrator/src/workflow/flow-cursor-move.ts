@@ -54,13 +54,15 @@ function changedPin(
   }
 }
 
+/** A flow without a task stays in the explore stage whichever step it opens. */
 export function workflowStepOpen(
   previous: string,
   step: PinnedFlowDefinition['steps'][number],
   stage: LifecycleStage | null,
+  taskKey: string | null,
 ): NonNullable<LifecycleFlowMove['open']> {
   return {
-    stage: step.lifecycle ?? stage ?? 'explore',
+    stage: taskKey ? (step.lifecycle ?? stage ?? 'explore') : 'explore',
     step: step.slug,
     idempotencyKey: `workflow:${previous}:${step.slug}`,
   }
@@ -89,7 +91,9 @@ function closeParts(
     refuse(intent, 'step')
   return {
     close,
-    open: next ? workflowStepOpen(attemptId, next, row.position.change.currentStage) : undefined,
+    open: next
+      ? workflowStepOpen(attemptId, next, row.position.change.currentStage, row.workflow_key)
+      : undefined,
     resume: !abandoned && row.state === 'awaiting-ruling' ? { attemptId, outputs } : undefined,
     texts: {
       add: (write.intent === 'advance' ? write.texts : undefined)?.map((text) => ({

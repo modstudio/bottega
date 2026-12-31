@@ -85,6 +85,7 @@ export const recordInvariantModules = [
     '../../../shared/record/schema-task-flow.ts',
   ]),
   module('orchestrator/src/record/record-task-flow-write.ts', [
+    './record-task-flow-reservation.ts',
     '../../../shared/hosted-secret-mask.ts',
     'bun',
     '../../../shared/brand.ts',

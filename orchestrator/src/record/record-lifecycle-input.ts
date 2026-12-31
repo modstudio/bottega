@@ -118,6 +118,7 @@ const move = fence
     record: named.extend({ outputs: json }).optional(),
     pin: z
       .object({
+        mode: slug.optional(),
         workflowVersionId: moveId,
         catalogueVersionId: moveId,
         arguments: z.record(z.string(), z.json()),
@@ -247,7 +248,12 @@ export const lifecycleInput = {
     taskKey: z.string().min(1),
     kind: z.enum(LIFECYCLE_FLOW_KINDS),
   }),
-  openFlow: z.object({ projectId: id, session, machine: z.string().min(1) }),
+  openFlow: z.object({
+    projectId: id,
+    session,
+    machine: z.string().min(1),
+    compose: z.boolean().optional(),
+  }),
   openChange: z.object({ projectId: id, taskKey: z.string().min(1), mode: z.string().min(1) }),
   close: fence.extend({ outcome: z.enum(LIFECYCLE_CLOSE_OUTCOMES) }),
 }

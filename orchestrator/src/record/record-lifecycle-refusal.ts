@@ -127,6 +127,13 @@ export const lifecycleRefusal = {
       number,
       remedy: show(taskKey),
     }),
+  taskHasCursor: (taskKey: string, number: number) =>
+    reply(409, {
+      code: 'lifecycle_task_has_cursor',
+      error: `task ${taskKey} has open cursor ${number}`,
+      number,
+      remedy: `finish cursor ${number} with ${PLATFORM_SLUG} workflow next or abandon it`,
+    }),
   flowConflict: (id: string) =>
     reply(409, {
       code: 'lifecycle_conflict',

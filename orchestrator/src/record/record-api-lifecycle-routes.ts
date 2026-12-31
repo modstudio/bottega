@@ -504,6 +504,7 @@ function registerLifecycleFlowRoutes(
         ? taskHasFlow(context, body.data.taskKey, result.number)
         : flowWriteResult(context, result, changeId.data)
     } catch (error) {
+      if (error instanceof LifecycleMoveRefusal) return context.json(...error.response)
       return helpers.writeError(context, error)
     }
   })

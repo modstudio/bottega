@@ -1,5 +1,6 @@
 // concern: record-api-workflow
 /** Exposes validated tenant-bound workflow catalogue routes. */
+
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { DocRevisionConflictError } from '../doc/doc-revision-conflict.ts'
@@ -13,6 +14,7 @@ import {
   recordCursorOf,
 } from './record-cursor.ts'
 import { recordKeyedNotVisibleRefusal } from './record-keyed-read.ts'
+import { LifecycleMoveRefusal } from './record-lifecycle-refusal.ts'
 import { RecordTaskFlowError } from './record-task-flow.ts'
 import {
   TASK_FLOW_STAGE_LIST_REMEDY,
@@ -98,6 +100,7 @@ function registerTaskFlowWriteRoute<K extends TaskFlowIntent>(
     try {
       return context.json(await deps.writeTaskFlow(intent, { ...active, ...body.data }))
     } catch (error) {
+      if (error instanceof LifecycleMoveRefusal) return context.json(...error.response)
       if (error instanceof DocRevisionConflictError) return renderRecordApiRefusal(context, error)!
       throw error
     }

@@ -57,12 +57,16 @@ function transition(input: LifecycleFlowMove, attempt: Attempt): Patch {
 export function pinChanges(change: Change, pin: LifecycleFlowMove['pin']) {
   return (
     pin !== undefined &&
-    !isDeepStrictEqual(pin, {
-      workflowVersionId: change.workflowVersionId,
-      catalogueVersionId: change.catalogueVersionId,
-      arguments: change.arguments,
-      stepPlan: change.stepPlan,
-    })
+    !isDeepStrictEqual(
+      { ...pin, mode: pin.mode ?? change.mode },
+      {
+        mode: change.mode,
+        workflowVersionId: change.workflowVersionId,
+        catalogueVersionId: change.catalogueVersionId,
+        arguments: change.arguments,
+        stepPlan: change.stepPlan,
+      },
+    )
   )
 }
 

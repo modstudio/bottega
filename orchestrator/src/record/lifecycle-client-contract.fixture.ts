@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_CHANGES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { flowCommandContract } from '../workflow/flow-command-contract.fixture.ts'
+import { flowComposeContract } from '../workflow/flow-compose-contract.fixture.ts'
 import { flowCursorContract } from '../workflow/flow-cursor-contract.fixture.ts'
 import { lifecycleFlowListContract } from './lifecycle-flow-list-contract.fixture.ts'
 import { lifecycleMoveContract } from './lifecycle-move-contract.fixture.ts'
@@ -82,6 +83,7 @@ export function lifecycleClientContract(
     localDatabase ? 'local' : 'hosted',
     localDatabase,
   )
+  flowComposeContract(client, project, seed, expire, localDatabase)
 }
 
 function lifecycleInputContract(

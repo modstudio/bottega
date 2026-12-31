@@ -10,6 +10,7 @@ import type { ProjectSettings } from '../project/project-settings.ts'
 
 export const PROJECT_SETTINGS_NOT_IMPORTED = [
   { key: 'space', reason: "the imported row's space_id carries this value" },
+  { key: 'flowTrial', reason: 'temporary trial admission is configured in the local register' },
   { key: 'autonomy', reason: 'local-register policy is not carried by the hosted project row' },
   { key: 'checks', reason: 'local-register policy is not carried by the hosted project row' },
   { key: 'search', reason: 'local search policy is not carried by the hosted project row' },

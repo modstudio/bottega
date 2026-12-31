@@ -49,6 +49,7 @@ export async function selectWorkflowCursorForKeyAdoption(input: {
   mode: string
   args: Record<string, string>
   cursor?: number
+  taskHasNumberedFlow?: () => Promise<boolean>
   context: WorkflowCursorContext
   database: Database
 }): Promise<{ row: SelectableCursorRow | null; adopted: boolean }> {
@@ -100,7 +101,8 @@ export async function selectWorkflowCursorForKeyAdoption(input: {
       input.context.taskFlowClient,
     )
   }
-  if (!row) return { row: null, adopted: false }
+  if (!row || (input.cursor === undefined && (await input.taskHasNumberedFlow?.())))
+    return { row: null, adopted: false }
   if (hubTrackerKeyNamesNoTask(input.project, input.context.taskRecordId, input.database))
     throw new Error(unresolvedHubTaskKeyRefusal(key))
   await adoptWorkflowTask(

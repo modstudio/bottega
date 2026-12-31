@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { db, nowIso, writableDb } from '../database/db.ts'
+import { nowIso, writableDb } from '../database/db.ts'
 import { notifyWaitingItem } from '../operator/operator-waiting.ts'
 import { projectByName } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -15,20 +15,9 @@ import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { closeFinishedCursorChange } from './workflow-change-close.ts'
-import { type CommitCountPort, readCommitsPastLanding } from './workflow-compose-branch.ts'
-import { followComposeTaskClaim } from './workflow-compose-claim.ts'
-import { reuseWorkflowCursor } from './workflow-compose-reuse.ts'
-import {
-  adoptWorkflowTask,
-  selectWorkflowCursorForKeyAdoption,
-} from './workflow-cursor-adoption.ts'
+import { workflowComposeWithCursor } from './workflow-compose-with-cursor.ts'
+import { adoptWorkflowTask } from './workflow-cursor-adoption.ts'
 import { workflowKeyOf as keyOf, resolveCursorArguments } from './workflow-cursor-arguments.ts'
-import {
-  closeGraduatingExploreForReuse,
-  insertWorkflowCursor,
-  type ListWorkflowNotesPort,
-  refuseLocalComposeBranch,
-} from './workflow-cursor-compose.ts'
 import { cursorName } from './workflow-cursor-format.ts'
 import {
   abandonWorkflowCursor,
@@ -43,7 +32,6 @@ import {
 import {
   adoptLinkedTask,
   findWorkflowCursor,
-  readThroughWorkflowCursorContext,
   type SelectableCursorRow,
   selectByHandle,
   type WorkflowCursorContext,
@@ -53,7 +41,6 @@ import { type ClosedStep, type CursorTrailEntry, isClosedStep } from './workflow
 import {
   cursorOwnerAfter,
   decideConditionalAdvance,
-  decideCursorStart,
   decideStepOutcome,
   workflowStepConditionText,
 } from './workflow-cursor-transition.ts'
@@ -69,7 +56,6 @@ import {
 import { refuseForeignKeylessCursor } from './workflow-floor-apply.ts'
 import { type FloorEvidencePorts, productionFloorPorts } from './workflow-floor-evidence.ts'
 import { withReplayedFloorEvidenceAsync } from './workflow-floor-evidence-replay.ts'
-import { handoffGraduatingExplore } from './workflow-handoff.ts'
 import type { CursorSummary } from './workflow-handoff-types.ts'
 import { refuseKeylessStepClose } from './workflow-keyless-close.ts'
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
@@ -81,16 +67,11 @@ import {
 import { renderStageAdvanceResult } from './workflow-stage-advance-result.ts'
 import { closeBoundStage, writeBoundStageAttempt } from './workflow-stage-exit-close.ts'
 import type { StageExitPorts } from './workflow-stage-exit-ports.ts'
-import { recordedSelection } from './workflow-step-plan.ts'
-import {
-  followAdvanceClaimWithWarning,
-  followTaskCursorClaim,
-  type TaskCursorClaimPorts,
-} from './workflow-task-claim.ts'
+import { followAdvanceClaimWithWarning, followTaskCursorClaim } from './workflow-task-claim.ts'
 import { linkResolvedWorkflowTask, withLinkedWorkflowTask } from './workflow-task-linking.ts'
 import { advanceTextDeletionIds, unresolvedWorkflowTextReportForStage } from './workflow-text.ts'
 import { closeUnboundStep } from './workflow-unbound-step-close.ts'
-import { composeWorkflow } from './workflows.ts'
+import type { composeWorkflow } from './workflows.ts'
 
 type CursorRow = SelectableCursorRow
 
@@ -129,131 +110,7 @@ async function reselectCursor(
   return row
 }
 
-const takenOverFrom = (row: CursorRow | null, context: WorkflowCursorContext): string | null =>
-  row?.session_id && context.session && row.session_id !== context.session ? row.session_id : null
-
-const insertComposedWorkflowCursor = (
-  composition: ReturnType<typeof composeWorkflow>,
-  context: WorkflowCursorContext,
-  database: Database,
-  live: LiveCursorAutonomy,
-  commitCount: CommitCountPort,
-  listNotes?: ListWorkflowNotesPort,
-) =>
-  insertWorkflowCursor(
-    composition,
-    context,
-    database,
-    live.resolution,
-    commitCount,
-    false,
-    undefined,
-    listNotes,
-  )
-
-export async function composeWorkflowWithCursor(
-  slug: string,
-  project: string,
-  mode: string | undefined,
-  args: Record<string, string>,
-  context: WorkflowCursorContext,
-  d: Database = db(),
-  selection: { version?: number; catalogueVersion?: number } = {},
-  live: LiveCursorAutonomy,
-  commitCount: CommitCountPort = readCommitsPastLanding,
-  taskClaimPorts?: TaskCursorClaimPorts,
-  cursorHandle?: number,
-  listNotes?: ListWorkflowNotesPort,
-  resolveChange?: WorkflowChangeTreeResolver,
-) {
-  const shape = composeWorkflow(slug, project, mode, args, d, { ...selection, previewOnly: true })
-  if (!shape.mode || shape.needs.arguments) return { ...shape, cursor: null, graduated: undefined }
-  await refuseLocalComposeBranch(
-    {
-      project: shape.project,
-      workflow: shape.workflow,
-      mode: shape.mode,
-      arguments: shape.arguments,
-    },
-    context,
-    d,
-    commitCount,
-  )
-  await readThroughWorkflowCursorContext(project, context, d)
-  const taskLinkNotice = await linkResolvedWorkflowTask(project, context, d)
-  const selected = await selectWorkflowCursorForKeyAdoption({
-    project: shape.project,
-    workflow: shape.workflow.slug,
-    mode: shape.mode.slug,
-    args: shape.arguments,
-    cursor: cursorHandle,
-    context,
-    database: d,
-  })
-  const existing = selected.row
-  const start = decideCursorStart(existing?.state ?? null)
-  const composition =
-    start === 'reuse'
-      ? composeWorkflow(slug, project, mode, args, d, recordedSelection(selection, existing!))
-      : composeWorkflow(slug, project, mode, args, d, selection, live.resolution)
-  const handedOff =
-    start === 'reuse'
-      ? undefined
-      : await handoffGraduatingExplore(composition, context, d, {
-          live,
-          commitCount,
-          taskClaimPorts,
-          listNotes,
-        })
-  let row!: CursorRow
-  if (handedOff) row = handedOff.row
-  else if (existing && start === 'reuse')
-    row = await reuseWorkflowCursor(existing, args, context, d)
-  else
-    row = await insertComposedWorkflowCursor(composition, context, d, live, commitCount, listNotes)
-  if (selected.adopted)
-    await followTaskCursorClaim(
-      {
-        project: row.project,
-        taskKey: row.workflow_key,
-        session: context.session,
-        verb: 'compose',
-        database: d,
-      },
-      taskClaimPorts,
-    )
-  const claimWarning = handedOff
-    ? handedOff.claimWarning
-    : selected.adopted
-      ? null
-      : await followComposeTaskClaim(row, start === 'reuse', context, d, taskClaimPorts)
-  const cursor = {
-    id: row.id,
-    n: row.ordinal + 1,
-    slug: row.step_slug,
-    state: row.state,
-    opened: Boolean(handedOff) || start !== 'reuse',
-    previousSession: !handedOff && start === 'reuse' ? takenOverFrom(existing, context) : null,
-  } satisfies CursorSummary
-  const graduated =
-    handedOff?.graduated ??
-    (start === 'reuse'
-      ? await closeGraduatingExploreForReuse(
-          composition,
-          context,
-          d,
-          writeFinishingWorkflowAdvance,
-          cursor.id,
-        )
-      : undefined)
-  return {
-    ...(await cursorComposition(row, d, live, resolveChange)),
-    cursor,
-    ...(claimWarning ? { claimWarning } : {}),
-    taskLinkNotice,
-    graduated,
-  }
-}
+export const composeWorkflowWithCursor = workflowComposeWithCursor(writeFinishingWorkflowAdvance)
 
 function persistFloorClose(
   row: CursorRow,

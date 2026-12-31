@@ -54,11 +54,12 @@ function* writeChange(
   const currentStage = stage ? furthestLifecycleStage(oldStage, stage) : oldStage
   if (pin && pinChanges(change, pin)) {
     const row = yield* one(
-      'UPDATE lifecycle_change SET workflow_version_id=?, catalogue_version_id=?, arguments=?::jsonb, step_plan=?::jsonb, current_stage=?, updated_at=? WHERE id=? RETURNING *',
+      'UPDATE lifecycle_change SET workflow_version_id=?, catalogue_version_id=?, arguments=?::jsonb, step_plan=?::jsonb, mode=?, current_stage=?, updated_at=? WHERE id=? RETURNING *',
       pin.workflowVersionId,
       pin.catalogueVersionId,
       JSON.stringify(pin.arguments),
       JSON.stringify(pin.stepPlan),
+      change.workflowVersionId ? change.mode : (pin.mode ?? change.mode),
       currentStage,
       now,
       change.id,

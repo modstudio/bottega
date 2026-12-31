@@ -11,6 +11,7 @@ import type { CursorSummary, GraduatedExplore } from './workflow-handoff-types.t
 import type { composeWorkflow, getWorkflowStep } from './workflows.ts'
 
 type WorkflowComposition = ReturnType<typeof composeWorkflow> & {
+  exploreFlow?: number
   claimWarning?: string
   taskLinkNotice?: string | null
   cursor?: CursorSummary | null
@@ -96,6 +97,7 @@ function renderRunnableComposition(result: WorkflowComposition): string {
     `${result.workflow.title} — ${mode.title}`,
     result.workflow.description,
     ...(graduation ? [graduation] : []),
+    ...(result.exploreFlow ? [`Explore flow ${result.exploreFlow} remains open.`] : []),
     ...(result.taskLinkNotice ? [result.taskLinkNotice] : []),
     ...(result.claimWarning ? [result.claimWarning] : []),
     '',
