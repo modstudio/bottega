@@ -13,7 +13,6 @@ type Mark = keyof CompleteReads[string]
 type RequestedRange = { since?: number | null; until: string | null }
 
 export type ShapeRangePlan = {
-  requested: RequestedRange
   mark: Mark
   now: Date
   /** The lower bound of each project in the run; null is no bound. */
@@ -81,7 +80,6 @@ export function planShapeRange(input: {
       `--until ${requested.until} is before the default start ${instant(earliest)}; pass --since`,
     )
   return {
-    requested,
     mark,
     now,
     bounds,
@@ -96,9 +94,9 @@ type DatedTask = { project: string; updated_at: string | null; closed_at: string
 
 /** A task is dated by the later of its update and its close; one with neither is kept. */
 export function inShapeRange(plan: ShapeRangePlan, task: DatedTask): boolean {
-  const stamps = [task.updated_at, task.closed_at].flatMap((stamp) =>
-    stamp ? [Date.parse(stamp)] : [],
-  )
+  const stamps = [task.updated_at, task.closed_at]
+    .map((stamp) => (stamp ? Date.parse(stamp) : Number.NaN))
+    .filter(Number.isFinite)
   if (!stamps.length) return true
   const at = Math.max(...stamps)
   const since = plan.bounds.get(task.project) ?? null
@@ -126,11 +124,13 @@ export function advanceCompleteReads(
   reads: CompleteReads,
   plan: ShapeRangePlan,
   startedAt: string,
+  unreadProjects: ReadonlySet<string>,
 ): CompleteReads | null {
-  if (plan.range.until !== null) return null
+  const complete = [...plan.bounds].filter(([project]) => !unreadProjects.has(project))
+  if (plan.range.until !== null || !complete.length) return null
   const marks: Mark[] = plan.mark === 'closed' ? ['open', 'closed'] : ['open']
   const next = { ...reads }
-  for (const [project, since] of plan.bounds)
+  for (const [project, since] of complete)
     for (const mark of marks)
       if (since === null || since <= catchUpStart(reads, project, mark, plan.now))
         next[project] = { ...next[project], [mark]: startedAt }

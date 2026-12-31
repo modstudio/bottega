@@ -413,7 +413,7 @@ function registerTaskShapeCommand(task: Command): void {
         if (Number.isInteger(value) && value >= 0) return value
         throw new Error(`${flag} must be a whole number, not '${text}'`)
       }
-      const { range, projects, rangeLine, report, unreadReasons } = await countTaskShape({
+      const { range, projects, rangeLine, report, unreadReasons, unsaved } = await countTaskShape({
         project: options.project,
         since: command.opts().since,
         until: command.opts().until,
@@ -424,6 +424,7 @@ function registerTaskShapeCommand(task: Command): void {
       })
       if (!options.json) {
         console.log(rangeLine)
+        if (unsaved) console.error(unsaved)
         console.log(formatTaskShapeReport(report, { list: command.opts().list, unreadReasons }))
         return
       }
@@ -431,7 +432,8 @@ function registerTaskShapeCommand(task: Command): void {
       console.log(
         JSON.stringify({
           range,
-          ...(Object.keys(projects).length ? { projects } : {}),
+          projects,
+          ...(unsaved ? { unsaved } : {}),
           ...counts,
           unreadReasons,
           both: unfinishedBoth.length,

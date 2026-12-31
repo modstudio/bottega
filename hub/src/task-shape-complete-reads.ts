@@ -3,14 +3,14 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { resolveStateRoot, type StateEnvironment } from '../../shared/state-directory.ts'
+import { concernStateDirectory, type StateEnvironment } from '../../shared/state-directory.ts'
 import type { CompleteReads } from './task-shape-range.ts'
 
 const stamp = z.iso.datetime().optional()
 const completeReads = z.record(z.string(), z.object({ open: stamp, closed: stamp }))
 
 const readsPath = (env: StateEnvironment): string =>
-  join(resolveStateRoot(env), 'hub', 'task-shape-reads.json')
+  join(concernStateDirectory('hub', env), 'task-shape-reads.json')
 
 export function readCompleteReads(env: StateEnvironment): CompleteReads {
   const path = readsPath(env)
@@ -25,10 +25,17 @@ export function readCompleteReads(env: StateEnvironment): CompleteReads {
   }
 }
 
-export function writeCompleteReads(env: StateEnvironment, reads: CompleteReads): void {
+/** Returns why nothing was saved, so a finished count is still printed. */
+export function writeCompleteReads(env: StateEnvironment, reads: CompleteReads): string | null {
   const path = readsPath(env)
-  mkdirSync(join(resolveStateRoot(env), 'hub'), { recursive: true, mode: 0o700 })
-  const temporary = `${path}.${process.pid}`
-  writeFileSync(temporary, `${JSON.stringify(reads)}\n`, { mode: 0o600 })
-  renameSync(temporary, path)
+  try {
+    mkdirSync(concernStateDirectory('hub', env), { recursive: true, mode: 0o700 })
+    const temporary = `${path}.${process.pid}`
+    writeFileSync(temporary, `${JSON.stringify(reads)}\n`, { mode: 0o600 })
+    renameSync(temporary, path)
+    return null
+  } catch (cause) {
+    const code = (cause as NodeJS.ErrnoException).code ?? 'write failed'
+    return `this complete read was not saved (${code}); make ${path} writable so the next run can reach back to it`
+  }
 }

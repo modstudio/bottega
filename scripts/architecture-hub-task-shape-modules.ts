@@ -34,7 +34,7 @@ export const hubTaskShapeModuleSpecs = [
   },
   { file: 'hub/src/task-shape-range.ts', allowed: [] },
   {
-    file: 'hub/src/task-shape-reads.ts',
+    file: 'hub/src/task-shape-complete-reads.ts',
     allowed: [
       'node:fs',
       'node:path',
@@ -49,7 +49,7 @@ export const hubTaskShapeModuleSpecs = [
       './task-command-space.ts',
       './task-shape-range.ts',
       './task-shape-read.ts',
-      './task-shape-reads.ts',
+      './task-shape-complete-reads.ts',
       './task-shape-report.ts',
     ],
   },

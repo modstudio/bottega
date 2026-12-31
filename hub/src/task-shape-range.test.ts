@@ -86,13 +86,13 @@ test('a plain run reads and advances the open mark, a closed run the closed mark
   const reads = { app: { open: '2026-04-01T00:00:00.000Z', closed: LONG_AGO } }
   const startedAt = NOW.toISOString()
   expect(plan({}, reads).range.since).toBe('2026-04-01T00:00:00.000Z')
-  expect(advanceCompleteReads(reads, plan({}, reads), startedAt)?.app).toEqual({
+  expect(advanceCompleteReads(reads, plan({}, reads), startedAt, new Set())?.app).toEqual({
     open: startedAt,
     closed: LONG_AGO,
   })
   const closed = { app: { open: LONG_AGO, closed: LONG_AGO } }
   expect(plan({}, reads, true).range.since).toBe(LONG_AGO)
-  expect(advanceCompleteReads(closed, plan({}, closed, true), startedAt)?.app).toEqual({
+  expect(advanceCompleteReads(closed, plan({}, closed, true), startedAt, new Set())?.app).toEqual({
     open: startedAt,
     closed: startedAt,
   })
@@ -101,14 +101,21 @@ test('a plain run reads and advances the open mark, a closed run the closed mark
 test('a run records only a mark it reached back to, and never with --until', () => {
   const reads = { app: { open: LONG_AGO }, web: {} }
   const startedAt = NOW.toISOString()
-  const narrow = advanceCompleteReads(reads, plan({ since: '2026-06-29' }, reads), startedAt)
+  const narrow = advanceCompleteReads(
+    reads,
+    plan({ since: '2026-06-29' }, reads),
+    startedAt,
+    new Set(),
+  )
   expect(narrow).toEqual(reads)
-  const all = advanceCompleteReads(reads, plan({ since: 'all' }, reads), startedAt)
+  const all = advanceCompleteReads(reads, plan({ since: 'all' }, reads), startedAt, new Set())
   expect(all).toEqual({ app: { open: startedAt }, web: { open: startedAt } })
   // A closed run that reaches 30 days does not reach an open mark older than that.
-  expect(advanceCompleteReads(reads, plan({}, reads, true), startedAt)?.app).toEqual({
+  expect(advanceCompleteReads(reads, plan({}, reads, true), startedAt, new Set())?.app).toEqual({
     open: LONG_AGO,
     closed: startedAt,
   })
-  expect(advanceCompleteReads(reads, plan({ until: '2026-06-30' }, reads), startedAt)).toBeNull()
+  expect(
+    advanceCompleteReads(reads, plan({ until: '2026-06-30' }, reads), startedAt, new Set()),
+  ).toBeNull()
 })

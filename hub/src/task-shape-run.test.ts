@@ -153,3 +153,11 @@ test('a state file that cannot be read is refused by name', async () => {
   writeFileSync(join(state, 'hub', 'task-shape-reads.json'), 'not json')
   await expect(run([row('A-1')])).rejects.toThrow('task-shape-reads.json')
 })
+
+test('a record that cannot be saved is reported and the count is kept', async () => {
+  // A directory where the temporary file goes: reading works and saving cannot.
+  mkdirSync(join(state, 'hub', `task-shape-reads.json.${process.pid}`))
+  const found = await run([row('A-1', { source: 'local', body })])
+  expect(found.report.unfinished.tasks).toBe(1)
+  expect(found.unsaved).toContain('was not saved')
+})
