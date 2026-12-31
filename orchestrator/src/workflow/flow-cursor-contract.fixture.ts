@@ -8,6 +8,7 @@ import { flowCursorStore } from './flow-cursor-store.ts'
 import { sqliteTaskFlowLocalStore, sqliteTaskFlowReadStore } from './task-flow-store-sqlite.ts'
 import {
   type TaskFlowIntentInput,
+  type TaskFlowListedStageRow,
   type TaskFlowStageCursorRow,
   workflowStageInsert,
 } from './task-flow-store-types.ts'
@@ -30,7 +31,7 @@ const definition = {
 const session = 'cursor-contract'
 const project = 'run-fixture'
 const machine = 'cursor-contract-machine'
-const stamp = (n: number) => new Date(Date.UTC(2030, 0, 1) + n).toISOString()
+const stamp = (n: number) => new Date(Date.UTC(2030, 0, 1) + n * 10).toISOString()
 
 function comparable(row: TaskFlowStageCursorRow) {
   const {
@@ -42,8 +43,11 @@ function comparable(row: TaskFlowStageCursorRow) {
     attempt_id,
     position,
     definition: pinnedDefinition,
+    open_stage_count,
+    parent_flow_record_id,
+    question_number,
     ...columns
-  } = row as TaskFlowStageCursorRow & Partial<FlowCursorRow>
+  } = row as TaskFlowStageCursorRow & Partial<FlowCursorRow & TaskFlowListedStageRow>
   return {
     ...columns,
     args: JSON.parse(args),
@@ -152,14 +156,25 @@ function payload<K extends Intent>(
   ) as TaskFlowIntentInput<K>
 }
 
+function flowWrite(intent: Intent, row: TaskFlowStageCursorRow, values: Values) {
+  switch (intent) {
+    case 'advance':
+      return { intent, payload: payload(intent, row, values) }
+    case 'abandon':
+      return { intent, payload: payload(intent, row, values) }
+    case 'await-ruling':
+      return { intent, payload: payload(intent, row, values) }
+    case 'stage-update':
+      return { intent, payload: payload(intent, row, values) }
+  }
+}
+
 async function apply<K extends Intent>(stores: Setup, intent: K, values: Values) {
   const { cursor, readCursor, flow, id } = stores
   const before = (await flow.read(id))!
   const oracle = (await readCursor())!
   expect(comparable(before)).toEqual(comparable(oracle))
-  const write = { intent, payload: payload(intent, before, values) } as Parameters<
-    typeof flow.write
-  >[1]
+  const write = flowWrite(intent, before, values)
   cursor.write(intent, payload(intent, oracle, values))
   await flow.write(before, write)
   const after = (await flow.read(id))!
@@ -225,6 +240,22 @@ async function parkAndAnswer(stores: Setup, trail: unknown[]) {
     closedStepNotes: trail,
     updatedAt: stamp(3),
   })
+  const replaced = await apply(stores, 'await-ruling', {
+    state: 'awaiting-ruling',
+    question: 'Revised question?',
+    updatedAt: stamp(3.1),
+  })
+  await expect(
+    stores.flow.write(replaced.before, {
+      intent: 'await-ruling',
+      payload: payload('await-ruling', replaced.before, {
+        state: 'awaiting-ruling',
+        question: 'Stale replacement?',
+        updatedAt: stamp(4),
+      }),
+    }),
+  ).rejects.toMatchObject({ code: 'lifecycle_step_stale' })
+  expect(await stores.flow.read(stores.id)).toEqual(replaced.after)
   await apply(stores, 'stage-update', { state: 'running', question: null, updatedAt: stamp(4) })
   trail.push(rebound('two', 'three', 5))
   const { after } = await apply(stores, 'stage-update', {
@@ -248,6 +279,29 @@ async function parkAndAnswer(stores: Setup, trail: unknown[]) {
   })
 }
 
+async function refuseUnsupportedWrites(stores: Setup) {
+  const row = (await stores.flow.read(stores.id))!
+  for (const intent of ['handoff', 'repin', 'attach-text'] as const)
+    expect(() => stores.flow.write(row, { intent })).toThrow(intent)
+  for (const [name, values] of [
+    ['workflow key', { workflowKey: 'DEV-OTHER' }],
+    ['project', { project: 'other' }],
+  ] as const)
+    expect(() =>
+      stores.flow.write(row, {
+        intent: 'stage-update',
+        payload: payload('stage-update', row, { ...values, updatedAt: stamp(9) }),
+      }),
+    ).toThrow(name)
+  expect(() =>
+    stores.flow.write(row, {
+      intent: 'stage-update',
+      payload: payload('stage-update', row, { closedStepNotes: [], updatedAt: stamp(9) }),
+    }),
+  ).toThrow('lifecycle step')
+  expect(await stores.flow.read(stores.id)).toEqual(row)
+}
+
 export function flowCursorContract(
   client: () => RecordLifecycleClient,
   projectId: () => string,
@@ -259,6 +313,7 @@ export function flowCursorContract(
       const trail: unknown[] = []
       await advanceAndReturn(stores, trail)
       await parkAndAnswer(stores, trail)
+      await refuseUnsupportedWrites(stores)
       await apply(stores, 'await-ruling', {
         state: 'awaiting-ruling',
         question: 'Finish anyway?',

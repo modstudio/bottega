@@ -134,12 +134,23 @@ export function decideLifecycleMove(
   if (!input.open && named && patch && same(named, patch) && !pinChanges(change, input.pin)) {
     if (!input.record || open?.id === named.id) return { repeat: true as const, open }
   }
-  if (input.pin && !patch && !input.open && !pinChanges(change, input.pin))
-    return { repeat: true as const, open }
+  if (isRepeatedPin(input, change, patch)) return { repeat: true as const, open }
   checkExpected(change, input, open)
   checkOpen(change, input, open)
   if (patch && !canPatch(input, named, open, patch)) stale(change)
   return { repeat: false as const, open, patch }
+}
+
+function isRepeatedPin(input: LifecycleFlowMove, change: Change, patch?: Patch) {
+  return (
+    input.pin &&
+    !patch &&
+    !input.open &&
+    !input.obligations &&
+    !input.texts &&
+    !input.copies &&
+    !pinChanges(change, input.pin)
+  )
 }
 
 function canPatch(
@@ -153,11 +164,10 @@ function canPatch(
     return (
       attemptTransitionAllowed(named.status, input.resume ? 'running' : patch.status) ||
       Boolean(
-        input.record &&
+        input.expect &&
           input.wait &&
           named.status === 'waiting' &&
-          named.waitName === patch.waitName &&
-          isDeepStrictEqual(named.waitPayload, patch.waitPayload),
+          named.waitName === patch.waitName,
       )
     )
   return true
