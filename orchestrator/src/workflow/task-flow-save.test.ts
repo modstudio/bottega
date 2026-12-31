@@ -4,6 +4,7 @@ import { resolvedRecordOrigin } from '../../../shared/record-api-url.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { taskFlowLocalWrite } from './task-flow-local-write.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowLocalStore } from './task-flow-store.ts'
 import { sqliteTaskFlowLocalStore } from './task-flow-store-sqlite.ts'
@@ -37,7 +38,7 @@ function update(id: string, revision: number): TaskFlowIntentInput<'stage-update
 function options(database: Database, client?: RecordTaskFlowClient) {
   const target = taskFlowWriteTarget('fixture', database)
   target.destination = Promise.resolve({ destinationSpaceId: 'fixture-space' })
-  return { target, database, client }
+  return { target, client }
 }
 
 function bindHosted(database: Database) {
@@ -206,4 +207,21 @@ test('workflow selectors expose no generic write operation in their types', () =
   using db = database()
   expect('write' in taskFlowLocalStore(db)).toBe(local)
   expect('write' in sqliteTaskFlowLocalStore(db)).toBe(sqlite)
+})
+
+test('a hosted install refuses a local apply that has no hosted result', () => {
+  using db = database()
+  bindHosted(db)
+  expect(() => taskFlowLocalWrite(db).write('stage-update', update('first', 1), null)).toThrow(
+    'returned no result',
+  )
+})
+
+test('no local writer is given out while the record refuses writes', () => {
+  using db = database()
+  db.query('INSERT INTO record_install_binding (id,bound_at,record_origin) VALUES (1,?,?)').run(
+    at,
+    'https://other.example.test',
+  )
+  expect(() => taskFlowLocalWrite(db)).toThrow('https://other.example.test')
 })

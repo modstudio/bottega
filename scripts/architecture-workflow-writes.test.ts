@@ -13,4 +13,5 @@ test.each([
   expect('orchestrator/src/workflow/workflow-cursor-compose.ts').not.toMatch(exceptions)
   expect('orchestrator/src/workflow/task-flow-save.ts').toMatch(exceptions)
   expect('orchestrator/src/workflow/task-flow-save.test.ts').toMatch(exceptions)
+  expect('orchestrator/src/workflow/flow-cursor-contract.fixture.ts').toMatch(exceptions)
 })

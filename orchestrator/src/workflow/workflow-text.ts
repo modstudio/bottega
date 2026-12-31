@@ -298,7 +298,6 @@ async function attachWorkflowTextByHandleUnchecked(
   return saveTaskFlow('attach-text', input, {
     target: taskFlowWriteTarget(row.project, d),
     client: context.taskFlowClient,
-    database: d,
     before: (_store, hosted) => {
       if (!hosted) {
         const revision = sqliteTaskFlowLocalStore(d).stageRevision(row.record_id)
@@ -346,7 +345,6 @@ async function attachWorkflowTextUnchecked(
   return saveTaskFlow('attach-text', input, {
     target: taskFlowWriteTarget(row.project, d),
     client: context.taskFlowClient,
-    database: d,
     before: (_store, hosted) => {
       if (!hosted) {
         const revision = sqliteTaskFlowLocalStore(d).stageRevision(row.record_id)

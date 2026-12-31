@@ -35,7 +35,6 @@ export async function reuseWorkflowCursor(
   return saveTaskFlow('stage-update', payload, {
     target: taskFlowWriteTarget(existing.project, database),
     client: context.taskFlowClient,
-    database,
     after: (_store, result) => {
       return {
         ...existing,

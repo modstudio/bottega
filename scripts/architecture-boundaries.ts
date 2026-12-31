@@ -138,7 +138,10 @@ const taskFlowWriteImportRule = {
   severity: 'error' as const,
   from: {
     path: '^',
-    pathNot: ['^orchestrator/src/workflow/task-flow-save\\.ts$', TYPESCRIPT_TEST_PATH],
+    pathNot: [
+      '^orchestrator/src/workflow/task-flow-save\\.ts$',
+      '(?:\\.test|\\.fixture)\\.ts$|^orchestrator/test/',
+    ],
   },
   to: {
     path: '^orchestrator/src/(?:workflow/task-flow-local-write|record/record-task-flow-write-client)\\.ts$',

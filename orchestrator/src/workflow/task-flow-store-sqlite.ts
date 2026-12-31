@@ -103,51 +103,6 @@ class SqliteTaskFlowStore {
       .get(taskRecordId)
   }
 
-  cacheAdoptedFlow(input: {
-    project: string
-    taskRecordId: string
-    cursorRecordId: string
-    flowRecordId: string
-    flowRevision: number
-    stageRevision: number
-    state: string | null
-    at: string
-    machineId: string
-  }): void {
-    writeTransaction(() => {
-      this.database
-        .query(
-          `INSERT INTO task_flow
-         (record_id,task_record_id,project_record_id,state,open_stage_cursor_record_id,
-          created_at,updated_at,opening_machine_id,updated_machine_id,revision)
-         VALUES (?,?,(SELECT record_id FROM project WHERE name=?),COALESCE(?,'open'),?,?,?,?,?,?)
-         ON CONFLICT(task_record_id) DO UPDATE SET
-         state=COALESCE(excluded.state,task_flow.state),
-         open_stage_cursor_record_id=excluded.open_stage_cursor_record_id,
-         updated_at=excluded.updated_at,updated_machine_id=excluded.updated_machine_id,
-         revision=excluded.revision`,
-        )
-        .run(
-          input.flowRecordId,
-          input.taskRecordId,
-          input.project,
-          input.state,
-          input.cursorRecordId,
-          input.at,
-          input.at,
-          input.machineId,
-          input.machineId,
-          input.flowRevision,
-        )
-      this.database
-        .query(
-          `UPDATE workflow_cursor SET task_record_id=?,task_flow_record_id=?,revision=?
-         WHERE record_id=?`,
-        )
-        .run(input.taskRecordId, input.flowRecordId, input.stageRevision, input.cursorRecordId)
-    }, this.database)
-  }
-
   flowProjectionForTask(taskRecordId: string): TaskFlowProjectionRow | null {
     this.assertLocalRead('flowProjectionForTask')
     return this.database

@@ -101,7 +101,6 @@ export async function abandonWorkflowCursor(
   const result = await saveTaskFlow('abandon', payload, {
     target: taskFlowWriteTarget(row.project, d),
     client: context.taskFlowClient,
-    database: d,
     between: async () => {
       if (row.state === 'awaiting-ruling')
         await closeOpenWorkflowQuestion(row.record_id, 'abandoned', at, d)

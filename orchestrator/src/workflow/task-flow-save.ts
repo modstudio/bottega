@@ -16,7 +16,6 @@ import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 type SaveContext = {
   target: TaskFlowWriteTarget
   client?: RecordTaskFlowClient
-  database: Database
   between?: () => void | Promise<unknown>
 }
 
@@ -60,13 +59,17 @@ export async function saveTaskFlow<K extends TaskFlowLiveIntent, R extends Synch
   options: SingleOptions<K, R> | BatchOptions<K, R>,
 ): Promise<Local<K> | Local<K>[] | R> {
   if (Symbol.iterator in payload)
-    return savePayloads(intent, payload, options as BatchOptions<K, R>, (values) => values, true)
-  return savePayloads(
+    return savePayloads<K, R, true>(
+      intent,
+      payload,
+      options as BatchOptions<K, R>,
+      (values) => values,
+    )
+  return savePayloads<K, R, false>(
     intent,
     [payload],
     options as SingleOptions<K, R>,
     (values) => values[0]!,
-    false,
   )
 }
 
@@ -84,9 +87,8 @@ async function savePayloads<
       R
     >,
   shape: <T>(values: T[]) => Batch extends true ? T[] : T,
-  batch: Batch,
 ): Promise<R | (Batch extends true ? Local<K>[] : Local<K>)> {
-  const { target, client, database, between, settled, before, after } = options
+  const { target, client, between, settled, before, after } = options
   const writes: Array<{ input: TaskFlowIntentInput<K>; hosted: Hosted<K> }> = []
   for (const input of payloads) {
     writes.push({ input, hosted: await writeHostedTaskFlow(intent, input, target, client) })
@@ -95,13 +97,12 @@ async function savePayloads<
   const settledResult = settled?.(hosted)
   if (settledResult !== undefined) return settledResult
   if (between) await between()
-  const batchWriter = batch ? taskFlowLocalWrite(database) : undefined
+  const { store, write } = taskFlowLocalWrite(target.database)
   return writeTransaction(() => {
-    const { store, write } = batchWriter ?? taskFlowLocalWrite(database)
     before?.(store, hosted)
     const result = shape(writes.map(({ input, hosted }) => write(intent, input, hosted)))
     return { value: after ? after(store, result, hosted) : result }
-  }, database).value
+  }, target.database).value
 }
 
 export function checkLocalAdvance(

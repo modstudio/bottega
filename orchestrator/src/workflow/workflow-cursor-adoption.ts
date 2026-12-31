@@ -185,7 +185,6 @@ export async function adoptWorkflowTask(
     await saveTaskFlow('adopt', adoptPayload, {
       target,
       client,
-      database: d,
       before: (_store, adopted) => {
         if (!adopted)
           refuseTaskFlowStageConflictLocal(
@@ -225,7 +224,6 @@ export async function adoptWorkflowTask(
   await saveTaskFlow('stage-update', payload, {
     target: taskFlowWriteTarget(row.project, d),
     client,
-    database: d,
     after: (_store, result) => {
       row.revision = result.revisions[row.record_id]!
       assignWorkflowTaskKey(row, key, null, d)

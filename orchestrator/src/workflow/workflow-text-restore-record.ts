@@ -95,7 +95,6 @@ export function stepTextRecordPorts(
       await saveTaskFlow('attach-text', input, {
         target: taskFlowWriteTarget(project, database),
         client,
-        database,
       })
     },
     unreachable,

@@ -60,7 +60,6 @@ export async function rebindChangeWorkflowCursor(input: {
   const result = await saveTaskFlow('stage-update', payload, {
     target: taskFlowWriteTarget(row.project, database),
     client: input.taskFlowClient,
-    database,
   })
   const rebound: SelectableCursorRow = {
     ...row,

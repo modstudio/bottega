@@ -343,7 +343,6 @@ async function applyServeTransition(
   await saveTaskFlow('stage-update', payload, {
     target: taskFlowWriteTarget(row.project, database),
     client: context.taskFlowClient,
-    database,
     between: async () => {
       if ((decision.move || decision.resume) && row.state === 'awaiting-ruling')
         await closeOpenWorkflowQuestion(row.record_id, 'advanced-without-ruling', at, database)

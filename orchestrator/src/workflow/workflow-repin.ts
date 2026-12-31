@@ -153,7 +153,6 @@ export async function repinWorkflowCursor(input: {
   await saveTaskFlow('repin', payload, {
     target: taskFlowWriteTarget(input.row.project, d),
     client: input.context.taskFlowClient,
-    database: d,
   })
   return {
     cursor: input.row.id,

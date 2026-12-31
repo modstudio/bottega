@@ -215,7 +215,6 @@ export async function clearOpenCursorWorktreesAtPath(
     await saveTaskFlow('stage-update', payload, {
       target: taskFlowWriteTarget(row.project, database),
       client,
-      database,
     })
     cleared += 1
   }

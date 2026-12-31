@@ -303,7 +303,6 @@ async function handoffKeyedWorkflow(input: HandoffInput, d: Database) {
   const applied = await saveTaskFlow('handoff', payload, {
     target: taskFlowWriteTarget(row.project, d),
     client: input.context.taskFlowClient,
-    database: d,
   })
   let claimWarning: string | undefined
   try {

@@ -68,7 +68,6 @@ export async function linkWorkflowTaskLabel(
   const linkedCursors = await saveTaskFlow('adopt', payloads(), {
     target: taskFlowWriteTarget(input.project, database),
     client,
-    database,
     after: (_store, results) => results.length,
   })
   const linkedQuestions = await linkWorkflowQuestionsTaskReference(input, database)

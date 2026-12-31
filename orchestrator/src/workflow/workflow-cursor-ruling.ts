@@ -148,7 +148,6 @@ async function applyWorkflowRulingLocally(input: {
   const result = await saveTaskFlow('stage-update', input.payload, {
     target: taskFlowWriteTarget(row.project, database),
     client: input.context.taskFlowClient,
-    database,
     between: () =>
       answerWorkflowQuestion(
         {

@@ -86,17 +86,6 @@ interface TaskFlowQueries {
     exceptRecordId: string | null
   }): void
   openStageForTask(taskRecordId: string): TaskFlowStageCursorRow | null
-  cacheAdoptedFlow(input: {
-    project: string
-    taskRecordId: string
-    cursorRecordId: string
-    flowRecordId: string
-    flowRevision: number
-    stageRevision: number
-    state: string | null
-    at: string
-    machineId: string
-  }): void
   flowProjectionForTask(taskRecordId: string): TaskFlowProjectionRow | null
   stageByHandle(project: string | undefined, cursor: number): TaskFlowStageCursorRow | null
   stageByRecordId(recordId: string): TaskFlowStageCursorRow | null

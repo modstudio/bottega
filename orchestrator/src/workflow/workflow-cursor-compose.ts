@@ -561,7 +561,6 @@ export async function insertWorkflowCursor(
     return await saveTaskFlow('compose', payload, {
       target,
       client: context.taskFlowClient,
-      database,
       settled: (hosted) => settledCompose(hosted, facts, boundComposition),
       after: (_store, result) =>
         sqliteTaskFlowLocalStore(database).stageByRecordId(result.stage!.id) as SelectableCursorRow,

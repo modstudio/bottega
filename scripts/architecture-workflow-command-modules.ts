@@ -20,6 +20,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-api-client-lifecycle.ts',
     './flow-cursor-row.ts',
     './flow-cursor-store.ts',
+    './task-flow-local-write.ts',
     './task-flow-store-sqlite.ts',
     './task-flow-store-types.ts',
     './workflow-cursor-trail.ts',

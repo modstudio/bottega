@@ -235,7 +235,6 @@ export async function bindCursorArguments(
       await saveTaskFlow('stage-update', payload, {
         target: taskFlowWriteTarget(row.project, database),
         client,
-        database,
       })
       return { action: 'updated' }
     }
@@ -263,7 +262,6 @@ export async function bindCursorArguments(
     await saveTaskFlow('stage-update', payload, {
       target: taskFlowWriteTarget(row.project, database),
       client,
-      database,
     })
     return { action: 'updated' }
   } catch (error) {

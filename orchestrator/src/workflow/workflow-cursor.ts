@@ -502,7 +502,6 @@ async function persistWorkflowAdvance(
   await saveTaskFlow('advance', payload, {
     target: taskFlowWriteTarget(row.project, d),
     client: context.taskFlowClient,
-    database: d,
     between: () => closeQuestionBeforeAdvance(row, at, d),
   })
   return null
@@ -568,7 +567,6 @@ export async function writeFinishingWorkflowAdvance(input: {
   await saveTaskFlow('advance', payload, {
     target: taskFlowWriteTarget(row.project, database),
     client: input.taskFlowClient,
-    database,
     between: () => closeQuestionBeforeAdvance(row, at, database),
   })
   return releaseClosedCursor(row, input.callerSession, 'finish', database)
@@ -936,7 +934,6 @@ async function awaitWorkflowRulingImpl(
   await saveTaskFlow('await-ruling', payload, {
     target: taskFlowWriteTarget(row.project, d),
     client: context.taskFlowClient,
-    database: d,
   })
   const result = {
     summary: {
