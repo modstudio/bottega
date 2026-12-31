@@ -46,10 +46,9 @@ jobs:
         timeout-minutes: 3
       - name: Refuse AI and test commit identities
         if: matrix.part == 'rest' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-        run: bun --no-env-file scripts/check-commit-identity.ts "$BASE_SHA..$HEAD_SHA"
+        run: |
+          base="$(bun --no-env-file scripts/pull-request-change-base.ts)"
+          bun --no-env-file scripts/check-commit-identity.ts "$base..HEAD"
 
   static:
     runs-on: ubuntu-24.04

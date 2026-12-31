@@ -179,7 +179,7 @@ function gitFixture(argv: string[], cwd: string): string {
 function initializeProbeGitFixture(ownPath: string, worktree: string): void {
   mkdirSync(ownPath, { recursive: true })
   gitFixture(['init', '--initial-branch=main'], ownPath)
-  gitFixture(['config', 'user.email', 'confinement-probe@example.invalid'], ownPath)
+  gitFixture(['config', 'user.email', 'confinement-probe@bottega.local'], ownPath)
   gitFixture(['config', 'user.name', 'Confinement Probe'], ownPath)
   writeFileSync(join(ownPath, 'fixture.txt'), 'fixture')
   gitFixture(['add', 'fixture.txt'], ownPath)
@@ -637,9 +637,9 @@ async function launchExtractedRefGuardProbe(
         environment: {
           ...guardEnvironment,
           GIT_AUTHOR_NAME: 'Confinement Probe',
-          GIT_AUTHOR_EMAIL: 'confinement-probe@example.invalid',
+          GIT_AUTHOR_EMAIL: 'confinement-probe@bottega.local',
           GIT_COMMITTER_NAME: 'Confinement Probe',
-          GIT_COMMITTER_EMAIL: 'confinement-probe@example.invalid',
+          GIT_COMMITTER_EMAIL: 'confinement-probe@bottega.local',
           TMPDIR: scratchDir,
         },
       },
