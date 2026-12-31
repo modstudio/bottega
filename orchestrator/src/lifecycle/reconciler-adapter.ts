@@ -41,7 +41,7 @@ import { undoChangeTree } from './change-tree-undo.ts'
 import { leasedChangeTreeReleaseResult } from './leased-change-tree-release-result.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, runTreeHolderDecision } from './may-release.ts'
-import { reconcileMaintenance } from './reconcile-maintenance.ts'
+import { readOrphanWorktreeInventory, reconcileMaintenance } from './reconcile-maintenance.ts'
 import {
   type ReadTreeHolders,
   type ReconcilePassResult,
@@ -157,6 +157,7 @@ type ProjectOrphanAdoption = {
   selector?: string
   project: Project
   destination: Destination
+  maintenance: ReconcilePassResult['maintenance']
   unkeyedReports: Map<string, OrphanReport>
 }
 
@@ -183,8 +184,9 @@ async function adoptProjectOrphans(input: ProjectOrphanAdoption): Promise<Orphan
     input.destination,
   )
   const byId = new Map(changes.map((change) => [change.id, change]))
-  const findings = observedChangeWorktrees(worktreeListPorcelainZ(input.project.path))
-  for (const found of findings) {
+  const inventory = readOrphanWorktreeInventory(input.project, input.maintenance)
+  if (inventory === null) return reports
+  for (const found of observedChangeWorktrees(inventory)) {
     const owner = found.locked && parseChangeTreeLockReason(found.lockReason)
     if (!owner) continue
     const change = byId.get(owner.changeId)
@@ -219,6 +221,7 @@ async function adoptOrphanFindings(input: {
   session: string
   machine: string
   selector?: string
+  maintenance: ReconcilePassResult['maintenance']
   unkeyedReports: Map<string, OrphanReport>
 }): Promise<OrphanReport[]> {
   const reports: OrphanReport[] = []
@@ -616,14 +619,16 @@ export async function reconcileMachineChangeTrees(input: {
   const ownerSession = sessionId()
   if (!ownerSession) throw new Error('change reconciliation requires an active session identity')
   const unkeyedReports = new Map<string, OrphanReport>()
+  const maintenance: ReconcilePassResult['maintenance'] = []
   const orphanReports = await adoptOrphanFindings({
     service,
     session: ownerSession,
     machine,
     selector,
+    maintenance,
     unkeyedReports,
   })
-  const maintenance = reconcileMaintenance()
+  maintenance.push(...reconcileMaintenance())
   const unkeyedTrees: Pick<Row, 'tree' | 'children'>[] = []
   const inventoryRows = await changeRows({ machine, maintenance, unkeyedTrees })
   orphanReports.push(...childOrphanReports([...inventoryRows, ...unkeyedTrees]))
