@@ -166,7 +166,7 @@ function serviceSnapshot(row: RunTreeRow): ReadyServiceSnapshot {
   return snapshot as ReadyServiceSnapshot
 }
 
-async function activeHostedTree(input: {
+async function activeRecordedTree(input: {
   row: RunTreeRow & { worktree: string }
   project: NonNullable<ReturnType<typeof projectByName>>
   lifecycle: ReturnType<typeof lifecycleService>
@@ -217,7 +217,7 @@ async function startResolvedRunTree(
   if (!project) throw treeServiceUnregisteredProjectError(projectName)
   const { client, destination } = await lifecycleProjectClient(project)
   const lifecycle = lifecycleService(client)
-  const matched = await activeHostedTree({
+  const matched = await activeRecordedTree({
     row: { ...row, worktree },
     project,
     lifecycle,

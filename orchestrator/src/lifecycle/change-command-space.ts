@@ -25,7 +25,7 @@ export function checkedChangeTaskProject(key: string) {
   return checkedChangeProject(() => projectForTaskKey(key.toUpperCase(), projects()))
 }
 
-function refuseLocalSpace() {
+export function refuseLocalSpace() {
   if (requestedSpace() !== undefined && selectLifecycleClient().local)
     throw new Error('a typed --space requires a hosted record; retry without --space')
 }

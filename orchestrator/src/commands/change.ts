@@ -3,7 +3,6 @@
 
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { requestedSpace } from '../../../shared/command-space.ts'
 import { LIFECYCLE_LEASE_MAX_SECONDS } from '../../../shared/lifecycle-contract.ts'
 import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import { hasRecordIdShape } from '../../../shared/record-id.ts'
@@ -13,6 +12,7 @@ import {
   checkChangeSelection,
   checkedChangeProject,
   checkedChangeTaskProject,
+  refuseLocalSpace,
   resolveChangeById,
 } from '../lifecycle/change-command-space.ts'
 import { resumeChange } from '../lifecycle/change-resume.ts'
@@ -287,8 +287,7 @@ async function resumeChangeCommand(taskKey: string): Promise<string> {
 
 async function changeInspectionPorts(): Promise<ChangeShowPorts> {
   const { local, client } = selectLifecycleClient()
-  if (local && requestedSpace() !== undefined)
-    throw new Error('a typed --space requires a hosted record; retry without --space')
+  refuseLocalSpace()
   return {
     project: async (name) =>
       local

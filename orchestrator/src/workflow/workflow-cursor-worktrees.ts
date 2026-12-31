@@ -57,7 +57,7 @@ export type WorkflowChangeTreeResolver = (
   changeId: string,
 ) => Promise<ChangeTreeHandles | null>
 
-export async function hostedChangeTreeResolver(
+export async function recordedChangeTreeResolver(
   projectName: string,
   changeId: string,
   database: Database,
@@ -82,7 +82,7 @@ export async function resolveWorkflowCursorBranchAndWorktree(
   project: string,
   database: Database = db(),
   resolveChange: WorkflowChangeTreeResolver = (name, change) =>
-    hostedChangeTreeResolver(name, change, database),
+    recordedChangeTreeResolver(name, change, database),
 ): Promise<ChangeTreeHandles> {
   const parsed = workflowCursorStoredArgs(args)
   const change = typeof parsed?.change === 'string' ? parsed.change.trim() : ''

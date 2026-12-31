@@ -683,7 +683,6 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/workflow/workflow-change-close.ts',
       'orchestrator/src/workflow/workflow-cursor-format.ts',
       'shared/lifecycle-contract.ts',
-      'shared/command-space.ts',
     ],
   },
 ]

@@ -71,7 +71,7 @@ function readLocalRuns(database: Database, projectId?: string): LocalRun[] {
     .all(...(projectId === undefined ? [] : [projectId]))
 }
 
-/** Every project with a hosted record: closing an existing change never depends on the creation switch. */
+/** Every project a lifecycle store covers, which on a hosted install means a declared space: closing an existing change never depends on the creation switch. */
 function selectedProjects(options: CloseSelection, database: Database, local: boolean): Project[] {
   if (options.project) {
     const project = projectByName(options.project, database)

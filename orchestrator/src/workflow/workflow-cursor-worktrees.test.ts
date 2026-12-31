@@ -16,9 +16,9 @@ import { openKeylessCursorsForSession } from './workflow-cursor-list.ts'
 import { database } from './workflow-cursor-test.fixture.ts'
 import {
   clearOpenCursorWorktreesAtPath,
-  hostedChangeTreeResolver,
   openCursorWorktrees,
   openCursorWorktreesAtSpellings,
+  recordedChangeTreeResolver,
   resolveWorkflowCursorBranchAndWorktree,
   workflowCursorBranchAndWorktree,
   workflowCursorClaimHandles,
@@ -153,7 +153,7 @@ test.each([
     const restoreAuthority = useHostedRecordFixture()
     try {
       const resolve = (project: string, change: string) =>
-        hostedChangeTreeResolver(project, change, d, client)
+        recordedChangeTreeResolver(project, change, d, client)
       const args = JSON.stringify({ key: 'DEV-2908', change: changeId })
       expect(await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', d, resolve)).toEqual({
         branch: 'DEV-2908-work',
