@@ -3,7 +3,7 @@ import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { commandSpaces, withRequestedSpace } from '../../../shared/command-space.ts'
 import { gitToplevel } from '../../../shared/git.ts'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type { LifecycleFlowPosition } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   git,
@@ -71,7 +71,7 @@ test('change commands compare project ownership before acting and read a non-act
     },
     async getLifecycleChange(id, destination) {
       if (id === changeId && destination.destinationSpaceId === home)
-        return { id, projectId: homeProject } as LifecycleChangeRecord
+        return { id, projectId: homeProject } as LifecycleFlowPosition['change']
       if (id === teamChangeId && destination.destinationSpaceId === team)
         return {
           id,
@@ -82,7 +82,7 @@ test('change commands compare project ownership before acting and read a non-act
           currentStage: 'explore',
           attempt: 1,
           mode: 'default',
-        } as LifecycleChangeRecord
+        } as LifecycleFlowPosition['change']
       throw new RecordApiRequestError('lifecycle change not found', 'refused', 404)
     },
     async listLifecycleAttempts() {

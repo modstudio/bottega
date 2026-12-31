@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type { LifecycleFlowPosition } from '../../../shared/lifecycle-contract.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
 import { projectLifecycleChangeRecorded } from './project-lifecycle-change-recorded.ts'
 
@@ -11,8 +11,8 @@ const project = {
 } as Parameters<typeof projectLifecycleChangeRecorded>[0]
 const destination = { destinationSpaceId: 'space-a' }
 
-function change(projectId = project.recordId): LifecycleChangeRecord {
-  return { id: 'change-a', projectId } as LifecycleChangeRecord
+function change(projectId = project.recordId): LifecycleFlowPosition['change'] {
+  return { id: 'change-a', projectId } as LifecycleFlowPosition['change']
 }
 
 test('a bounded lifecycle lookup records a change from this project', async () => {

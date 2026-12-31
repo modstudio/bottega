@@ -24,6 +24,7 @@ import { localLifecycleChildWrites } from './record-lifecycle-local-children.ts'
 import { localLifecycleMoves } from './record-lifecycle-local-move.ts'
 import {
   localLifecycleChange,
+  localLifecycleFlowChange,
   localLifecycleId,
   localLifecycleRefusal,
   parseLifecycleInput as parse,
@@ -160,6 +161,13 @@ function localLifecycleFlowWrites(
   }
 }
 
+async function readLocalFlowChange(database: Database, id: string) {
+  return (
+    localLifecycleFlowChange(database, localLifecycleId(id, invalid.id)) ??
+    localLifecycleRefusal(refusal.notFound)
+  )
+}
+
 function localLifecycleReads(
   database: Database,
 ): Pick<
@@ -171,7 +179,6 @@ function localLifecycleReads(
   | 'listLifecycleClaims'
   | 'listLifecycleStageFailures'
 > {
-  const change = (id: string) => localLifecycleChange(database, id)
   const readPage = <T extends { id: string }>(items: T[], limit: number) =>
     pageRecordItems(
       items,
@@ -181,9 +188,7 @@ function localLifecycleReads(
       (cursor) => cursor,
     )
   return {
-    async getLifecycleChange(id) {
-      return change(localLifecycleId(id, invalid.id)) ?? localLifecycleRefusal(refusal.notFound)
-    },
+    getLifecycleChange: (id) => readLocalFlowChange(database, id),
     async listLifecycleChanges(input) {
       const { projectId, limit, taskKey, after, open, failedAfterLand } = parse(
         schema.changes,

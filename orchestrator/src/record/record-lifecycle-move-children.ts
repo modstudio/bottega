@@ -131,12 +131,10 @@ function* add(
 ) {
   const body = { ...values, stage_attempt_id: yield* attemptTarget(context, target) }
   const masked = table === 'workflow_step_text' ? maskHostedTableWrite(table, body) : body
-  if (
-    !(yield* existingInsert(context, table, id, masked)) &&
-    !(yield* insert(context, table, id, masked)) &&
-    !(yield* existingInsert(context, table, id, masked))
-  )
-    different(context, id)
+  if (yield* existingInsert(context, table, id, masked)) return false
+  if (yield* insert(context, table, id, masked)) return true
+  if (yield* existingInsert(context, table, id, masked)) return false
+  different(context, id)
 }
 
 function* copy(context: Context, row: NonNullable<LifecycleFlowMove['copies']>[number]) {
@@ -147,16 +145,17 @@ function* copy(context: Context, row: NonNullable<LifecycleFlowMove['copies']>[n
     copied_at: values.copiedAt,
     stage_attempt_id: yield* attemptTarget(context, target),
   })
-  if (yield* existingInsert(context, 'workflow_text_copy', id, body)) return
+  if (yield* existingInsert(context, 'workflow_text_copy', id, body)) return false
   yield* ownedChild(context, 'workflow_step_text', row.workflowTextRecordId)
-  if (yield* insert(context, 'workflow_text_copy', id, body)) return
-  if (yield* existingInsert(context, 'workflow_text_copy', id, body)) return
+  if (yield* insert(context, 'workflow_text_copy', id, body)) return true
+  if (yield* existingInsert(context, 'workflow_text_copy', id, body)) return false
   const winner = yield* one(
     'SELECT task_document_reference FROM workflow_text_copy WHERE workflow_text_record_id=?',
     row.workflowTextRecordId,
   )
   if (!winner || winner.task_document_reference !== body.task_document_reference)
     different(context, row.workflowTextRecordId)
+  return false
 }
 
 function sameEvidence(stored: unknown, expected: unknown) {
@@ -169,7 +168,7 @@ function* updateObligation(context: Context, id: string, data: Child, evidence?:
     const repeat = Object.entries(data).every(([column, value]) =>
       equalValue(stored[column], value, column),
     )
-    if (repeat && sameEvidence(stored.satisfied_evidence, evidence)) return
+    if (repeat && sameEvidence(stored.satisfied_evidence, evidence)) return false
     stale(context)
   }
   const set = Object.keys(data).map((column) => `${column}=?`)
@@ -183,6 +182,7 @@ function* updateObligation(context: Context, id: string, data: Child, evidence?:
     ...values,
     id,
   )
+  return true
 }
 
 export function* writeMoveChildren(
@@ -199,31 +199,51 @@ export function* writeMoveChildren(
   }
   const { obligations, texts, copies } = input
   if (!change.workflowVersionId && (obligations || texts || copies)) stale(context)
+  const obligationChanged = yield* writeObligations(context, obligations)
+  const textChanged = yield* writeTexts(context, texts, copies)
+  return obligationChanged || textChanged
+}
+
+function* writeObligations(context: Context, obligations: LifecycleFlowMove['obligations']) {
+  let changed = false
   for (const row of obligations?.add ?? [])
-    yield* add(context, 'workflow_obligation', row, obligationColumns(row))
+    changed = (yield* add(context, 'workflow_obligation', row, obligationColumns(row))) || changed
   for (const { id, satisfiedEvidence, ...data } of obligations?.satisfy ?? [])
-    yield* updateObligation(
-      context,
-      id,
-      {
-        satisfied_at: data.satisfiedAt,
-        satisfied_step_ordinal: data.satisfiedStepOrdinal,
-        satisfied_step_slug: data.satisfiedStepSlug,
-      },
-      satisfiedEvidence,
-    )
+    changed =
+      (yield* updateObligation(
+        context,
+        id,
+        {
+          satisfied_at: data.satisfiedAt,
+          satisfied_step_ordinal: data.satisfiedStepOrdinal,
+          satisfied_step_slug: data.satisfiedStepSlug,
+        },
+        satisfiedEvidence,
+      )) || changed
   for (const { id, ...data } of obligations?.abandon ?? [])
-    yield* updateObligation(context, id, {
-      abandoned_at: data.abandonedAt,
-      abandoned_reason: data.abandonedReason,
-    })
+    changed =
+      (yield* updateObligation(context, id, {
+        abandoned_at: data.abandonedAt,
+        abandoned_reason: data.abandonedReason,
+      })) || changed
+  return changed
+}
+
+function* writeTexts(
+  context: Context,
+  texts: LifecycleFlowMove['texts'],
+  copies: LifecycleFlowMove['copies'],
+) {
+  let changed = false
   for (const row of texts?.add ?? [])
     if (!(yield* removedAfterCopy(context, row.id)))
-      yield* add(context, 'workflow_step_text', row, textColumns(row))
-  for (const row of copies ?? []) yield* copy(context, row)
+      changed = (yield* add(context, 'workflow_step_text', row, textColumns(row))) || changed
+  for (const row of copies ?? []) changed = (yield* copy(context, row)) || changed
   for (const id of texts?.remove ?? []) {
     if (yield* removedAfterCopy(context, id)) continue
     yield* ownedChild(context, 'workflow_step_text', id)
     yield* rows(`DELETE FROM workflow_step_text WHERE ${context.idColumn}=?`, id)
+    changed = true
   }
+  return changed
 }

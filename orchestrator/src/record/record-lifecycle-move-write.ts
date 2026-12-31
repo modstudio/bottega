@@ -1,5 +1,4 @@
 // concern: transactional writes for the lifecycle move
-import { isDeepStrictEqual } from 'node:util'
 import type {
   LifecycleFlowMove,
   LifecycleFlowPosition,
@@ -8,7 +7,7 @@ import { furthestLifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { writeMoveChildren } from './record-lifecycle-move-children.ts'
-import { decideLifecycleMove } from './record-lifecycle-move-decision.ts'
+import { decideLifecycleMove, pinChanges } from './record-lifecycle-move-decision.ts'
 import { type MoveRow, type MoveStatements, one } from './record-lifecycle-move-sql.ts'
 import { LifecycleMoveRefusal, lifecycleRefusal } from './record-lifecycle-refusal.ts'
 import { attemptRow, flowChangeRow } from './record-lifecycle-rows.ts'
@@ -28,7 +27,11 @@ function* selectAttempts(id: string, input: LifecycleFlowMove, sqlite: boolean) 
         key,
       )
     : undefined
-  const namedId = input.close?.attemptId ?? input.resume?.attemptId ?? input.wait?.attemptId
+  const namedId =
+    input.close?.attemptId ??
+    input.resume?.attemptId ??
+    input.wait?.attemptId ??
+    input.record?.attemptId
   const named = namedId
     ? yield* one('SELECT * FROM lifecycle_stage_attempt WHERE change_id=? AND id=?', id, namedId)
     : undefined
@@ -46,15 +49,7 @@ function* writeChange(
   const stage = input.open?.stage
   const oldStage = change.currentStage
   const currentStage = stage ? furthestLifecycleStage(oldStage, stage) : oldStage
-  if (
-    pin &&
-    !isDeepStrictEqual(pin, {
-      workflowVersionId: change.workflowVersionId,
-      catalogueVersionId: change.catalogueVersionId,
-      arguments: change.arguments,
-      stepPlan: change.stepPlan,
-    })
-  ) {
+  if (pin && pinChanges(change, pin)) {
     const row = yield* one(
       'UPDATE lifecycle_change SET workflow_version_id=?, catalogue_version_id=?, arguments=?::jsonb, step_plan=?::jsonb, current_stage=?, updated_at=? WHERE id=? RETURNING *',
       pin.workflowVersionId,
@@ -139,25 +134,62 @@ export function* moveFlowStatements(
   if (ruling.repeat) return { change, attempt: ruling.open }
 
   const saved = yield* writeChange(change, input, clock, store.sqlite)
-  let attempt = ruling.open
-  if (ruling.patch && attempt) {
-    const patch = ruling.patch
-    const row = yield* one(
-      'UPDATE lifecycle_stage_attempt SET status=?, outputs=?::jsonb, wait_name=?, wait_payload=?::jsonb, ended_at=?, epoch=?, updated_at=? WHERE id=? RETURNING *',
-      patch.status,
-      JSON.stringify(patch.outputs),
-      patch.waitName,
-      JSON.stringify(patch.waitPayload),
-      input.close?.endedAt ?? null,
-      input.epoch,
-      clock,
-      attempt.id,
-    )
-    attempt = input.close ? null : attemptRow(row!, store.sqlite)
-  }
-  const opened = input.open
-    ? yield* openAttempt(saved, input.open, input.epoch, clock, store)
-    : null
-  yield* writeMoveChildren(saved, input, store, opened?.id)
-  return { change: saved, attempt: opened ?? attempt }
+  const { open, patch } = ruling
+  const stamp = open ? laterThanAttempt(clock, open.updatedAt) : clock
+  const opened = input.open ? yield* replaceAttempt(saved, input, store, ruling, stamp) : null
+  const updated =
+    !opened && open && patch ? yield* writeAttempt(open, input, store, stamp, patch) : open
+  const childrenChanged = yield* writeMoveChildren(saved, input, store, opened?.id)
+  if (opened) return { change: saved, attempt: opened }
+  const attempt =
+    open && !patch && (saved !== change || childrenChanged)
+      ? yield* writeAttempt(open, input, store, stamp, undefined)
+      : updated
+  return { change: saved, attempt: input.close ? null : attempt }
+}
+
+type Ruling = ReturnType<typeof decideLifecycleMove>
+type Patch = Extract<Ruling, { repeat: false }>['patch']
+
+function laterThanAttempt(clock: string, updatedAt: string) {
+  return new Date(Math.max(Date.parse(clock), Date.parse(updatedAt) + 1)).toISOString()
+}
+
+function* replaceAttempt(
+  change: LifecycleFlowPosition['change'],
+  input: LifecycleFlowMove,
+  store: Store,
+  ruling: Ruling,
+  stamp: string,
+) {
+  if (ruling.open && ruling.patch)
+    yield* writeAttempt(ruling.open, input, store, stamp, ruling.patch)
+  return yield* openAttempt(change, input.open!, input.epoch, stamp, store)
+}
+
+function* writeAttempt(
+  attempt: NonNullable<Ruling['open']>,
+  input: LifecycleFlowMove,
+  store: Store,
+  stamp: string,
+  patch: Patch,
+) {
+  const row = patch
+    ? yield* one(
+        'UPDATE lifecycle_stage_attempt SET status=?, outputs=?::jsonb, wait_name=?, wait_payload=?::jsonb, ended_at=?, epoch=?, updated_at=? WHERE id=? RETURNING *',
+        patch.status,
+        JSON.stringify(patch.outputs),
+        patch.waitName,
+        JSON.stringify(patch.waitPayload),
+        input.close?.endedAt ?? null,
+        input.epoch,
+        stamp,
+        attempt.id,
+      )
+    : yield* one(
+        'UPDATE lifecycle_stage_attempt SET updated_at=? WHERE id=? RETURNING *',
+        stamp,
+        attempt.id,
+      )
+  return attemptRow(row!, store.sqlite)
 }

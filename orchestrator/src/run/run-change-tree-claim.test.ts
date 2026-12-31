@@ -18,6 +18,7 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { unpinnedFlow } from '../../test/fixtures/record-api-lifecycle.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import * as changeTreeRelease from '../close/change-tree-release.ts'
 import { db } from '../database/db.ts'
@@ -200,6 +201,7 @@ async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[num
       },
       getLifecycleChange: async () => ({
         ...first,
+        ...unpinnedFlow,
         ownerSession: 'fresh-change-attempt-session',
         ownerMachine: machineId(),
         leaseUntil,

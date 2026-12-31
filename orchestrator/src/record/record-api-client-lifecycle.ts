@@ -107,7 +107,7 @@ export type RecordLifecycleClient = {
   getLifecycleChange(
     id: string,
     destination: RecordWriteDestination,
-  ): Promise<LifecycleChangeRecord>
+  ): Promise<LifecycleFlowPosition['change']>
   listLifecycleAttempts(
     input: { changeId: string; after?: string },
     destination: RecordWriteDestination,

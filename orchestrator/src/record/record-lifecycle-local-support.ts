@@ -6,7 +6,7 @@ import { writeTransaction } from '../database/db.ts'
 import { recordApiError } from './record-api-client-error.ts'
 import { lifecycleInput } from './record-lifecycle-input.ts'
 import type { LifecycleRefusal } from './record-lifecycle-refusal.ts'
-import { changeRow } from './record-lifecycle-rows.ts'
+import { changeRow, flowChangeRow } from './record-lifecycle-rows.ts'
 
 export function localLifecycleRefusal([body, status]: LifecycleRefusal): never {
   throw recordApiError(body, status)
@@ -25,9 +25,20 @@ export function localLifecycleId(value: string, refusal: LifecycleRefusal): stri
   return parseLifecycleInput(lifecycleInput.id, value, refusal).toLowerCase()
 }
 
+function localChangeRow(database: Database, id: string) {
+  return database
+    .query<Record<string, unknown>, [string]>('SELECT * FROM lifecycle_change WHERE id=?')
+    .get(id)
+}
+
 export function localLifecycleChange(database: Database, id: string) {
-  const row = database.query('SELECT * FROM lifecycle_change WHERE id=?').get(id)
-  return row ? changeRow(row as Record<string, unknown>) : null
+  const row = localChangeRow(database, id)
+  return row ? changeRow(row) : null
+}
+
+export function localLifecycleFlowChange(database: Database, id: string) {
+  const row = localChangeRow(database, id)
+  return row ? flowChangeRow(row, true) : null
 }
 
 export function writeLocalLifecycle<T extends object>(
