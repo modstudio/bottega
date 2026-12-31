@@ -23,7 +23,7 @@ function accepted({ kind, input }: TaskShapeExample): boolean {
   return taskDocumentViolations({ ...input, type, tracker: true }).length === 0
 }
 
-/** Whether Bottega's writer accepts a body-only update of the stored document, in the tracker form. */
+/** Whether the platform writer accepts a body-only update of the stored document, in the tracker form. */
 function acceptedUpdate(storedTitle: string, body: string | undefined): boolean {
   const write = changedDocumentWrite({ title: storedTitle, role: null, body: '' }, { body })
   return taskDocumentViolations({ ...write, tracker: true }).length === 0
@@ -48,7 +48,7 @@ describe('task shape contract', () => {
       ).toBe(2)
   })
 
-  test("Bottega's writer judges every stored-title example as marked", () => {
+  test('the platform writer judges every stored-title example as marked', () => {
     const stored = contract.examples.flatMap((example) => {
       const title = storedTitleOf(example)
       return example.kind === 'document' && title !== undefined ? [{ example, title }] : []
