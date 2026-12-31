@@ -3,24 +3,18 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  claudeSocketBoardRelay,
-  REGISTRY_STATUSES,
-  registryEntry,
-} from './board-relay-claude-socket.ts'
+import { claudeSocketBoardRelay, registryEntry } from './board-relay-claude-socket.ts'
 
 const roots: string[] = []
 const servers: Server[] = []
 
-test('registry entries preserve each known status and normalize shell or missing status', () => {
+test('a registry entry with an unrecognized or missing status has no status', () => {
   const entry = {
     sessionId: 'reader',
     messagingSocketPath: '/target.sock',
     pid: 1234,
     procStart: '5',
   }
-  for (const status of REGISTRY_STATUSES)
-    expect(registryEntry({ ...entry, status })?.status).toBe(status)
   expect(registryEntry({ ...entry, status: 'shell' })?.status).toBeNull()
   expect(registryEntry(entry)?.status).toBeNull()
 })

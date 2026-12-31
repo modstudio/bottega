@@ -109,4 +109,12 @@ describe('sessionsKeepingAwake', () => {
     expect(count([{ sessionId: 'a', status: 'waiting', statusUpdatedAt: cutoff - 1 }])).toEqual([])
     expect(count([{ sessionId: 'a', status: 'waiting', statusUpdatedAt: null }])).toEqual(['a'])
   })
+
+  test('a leftover entry from a closed process does not hide a busy session in either order', () => {
+    const busy: SleepRegistryEntry = { sessionId: 'a', status: 'busy', statusUpdatedAt: nowMs }
+    const leftover: SleepRegistryEntry = { sessionId: 'a', status: 'waiting', statusUpdatedAt: 0 }
+    expect(count([busy, leftover])).toEqual(['a'])
+    expect(count([leftover, busy])).toEqual(['a'])
+    expect(count([leftover, leftover])).toEqual([])
+  })
 })

@@ -10,7 +10,7 @@ import { pidAlive } from '../../../shared/process-identity.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import type { BoardRelayDeliveryPort, BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 
-export const REGISTRY_STATUSES = ['busy', 'waiting', 'idle'] as const
+const REGISTRY_STATUSES = ['busy', 'waiting', 'idle'] as const
 export type RegistryStatus = (typeof REGISTRY_STATUSES)[number]
 
 export type RegistryEntry = {
