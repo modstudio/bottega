@@ -59,6 +59,7 @@ export function lifecycleClientContract(
   lifecycleInputContract(client, project, open, setFailureTime)
   lifecycleFenceContract(client, open, expire)
   lifecycleChildrenContract(client, project, open, expire)
+  lifecycleConflictContract(client, open)
 }
 
 function lifecycleInputContract(
@@ -290,5 +291,69 @@ function lifecycleChildrenContract(
       null,
       'invalid lifecycle change list query',
     )
+  })
+}
+
+function lifecycleConflictContract(
+  client: () => RecordLifecycleClient,
+  open: () => ReturnType<RecordLifecycleClient['openLifecycleFlow']>,
+) {
+  test('an attempt can reuse its own key, and another attempt receives a named refusal', async () => {
+    const flow = await open()
+    const write = {
+      session,
+      epoch: flow.epoch,
+      stage: 'explore',
+      attempt: 1,
+      status: 'running',
+      idempotencyKey: 'contract-attempt-key',
+    } as const
+    const first = await client().writeLifecycleAttempt(flow.id, write, target)
+    expect(
+      await client().writeLifecycleAttempt(flow.id, { ...write, status: 'done' }, target),
+    ).toMatchObject({
+      id: first.id,
+      idempotencyKey: write.idempotencyKey,
+    })
+    await expectRefusal(
+      client().writeLifecycleAttempt(flow.id, { ...write, attempt: 2 }, target),
+      409,
+      'lifecycle_idempotency_key_used',
+      `lifecycle idempotency key is held by explore attempt 1\n${PLATFORM_SLUG} change show ${flow.id}`,
+    )
+    expect(
+      (await client().listLifecycleAttempts({ changeId: flow.id }, target)).items,
+    ).toHaveLength(1)
+  })
+
+  test('a child cannot reference a missing parent or a parent from another change', async () => {
+    const flow = await open()
+    const other = await open()
+    const fence = { session, machine, epoch: flow.epoch }
+    const tree = await client().writeLifecycleResourceIntent(
+      other.id,
+      { ...fence, epoch: other.epoch, kind: 'tree', desired: 'present', observed: 'present' },
+      target,
+    )
+    for (const parentId of [tree.id, flow.id]) {
+      await expectRefusal(
+        client().writeLifecycleResourceIntent(
+          flow.id,
+          {
+            ...fence,
+            kind: 'ports',
+            name: 'ports',
+            parentId,
+            desired: 'present',
+            observed: 'unknown',
+          },
+          target,
+        ),
+        409,
+        'lifecycle_resource_parent_missing',
+        `lifecycle resource parent does not belong to this change\n${PLATFORM_SLUG} change show ${flow.id}`,
+      )
+    }
+    expect((await client().listLifecycleResources({ changeId: flow.id }, target)).items).toEqual([])
   })
 }

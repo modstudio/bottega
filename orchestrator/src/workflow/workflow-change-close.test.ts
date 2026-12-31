@@ -6,6 +6,7 @@ import {
   type LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
@@ -97,6 +98,7 @@ type Fixture = {
 }
 
 async function withCloseFixture(scenario: Scenario, check: (fixture: Fixture) => Promise<void>) {
+  const restoreAuthority = useHostedRecordFixture()
   const d = database()
   const state: LifecycleChangeRecord = {
     id: newRecordId(),
@@ -218,6 +220,7 @@ async function withCloseFixture(scenario: Scenario, check: (fixture: Fixture) =>
     }
     await check({ d, state, lines, options })
   } finally {
+    restoreAuthority()
     git.mockRestore()
     revertTaskReader()
     installRecordApiClient(null)

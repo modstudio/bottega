@@ -3,6 +3,7 @@
 
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { LIFECYCLE_LEASE_MAX_SECONDS } from '../../../shared/lifecycle-contract.ts'
 import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import { hasRecordIdShape } from '../../../shared/record-id.ts'
 import { projectRecordIdentityRefusal, runtimeConfigProject } from '../config-store/runtime.ts'
@@ -11,18 +12,20 @@ import {
   checkChangeSelection,
   checkedChangeProject,
   checkedChangeTaskProject,
+  refuseLocalSpace,
   resolveChangeById,
 } from '../lifecycle/change-command-space.ts'
 import { resumeChange } from '../lifecycle/change-resume.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import { type LifecycleShowResult, lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
-import { selectLifecycleClient } from '../record/lifecycle-client-selection.ts'
+import {
+  LOCAL_LIFECYCLE_DESTINATION,
+  lifecycleProjectClient,
+  selectLifecycleClient,
+} from '../record/lifecycle-client-selection.ts'
 import { machineId } from '../record/machine-identity.ts'
-import { recordApiClient } from '../record/record-api-client.ts'
 import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
-import { explicitCommandSpace } from '../record/record-command-space.ts'
-import { LIFECYCLE_LEASE_MAX_SECONDS } from '../record/record-lifecycle.ts'
 import { rebindChangeWorkflowCursor } from '../workflow/workflow-change-resume.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import { log } from './support.ts'
@@ -30,7 +33,6 @@ import { log } from './support.ts'
 type ChangeShowPorts = {
   project(name: string): ReturnType<typeof runtimeConfigProject>
   service: ReturnType<typeof lifecycleService>
-  localClient?: ReturnType<typeof selectLifecycleClient>['client']
   present(value: string): void
 }
 
@@ -196,7 +198,7 @@ async function showChangeById(
   options: { json?: boolean },
   ports: ChangeShowPorts,
 ): Promise<void> {
-  const { change, destination } = await resolveChangeById(selector, ports.localClient)
+  const { change, destination } = await resolveChangeById(selector)
   if (requested !== null && change.attempt !== requested)
     throw new Error(`change ${selector} is attempt ${change.attempt}, not attempt ${requested}`)
   const result = await ports.service.showRecordedChange(change, destination)
@@ -240,27 +242,30 @@ async function resumeChangeCommand(taskKey: string): Promise<string> {
     throw new Error(
       `the current directory is not inside a registered project; run ${PLATFORM_SLUG} project add <path> and retry`,
     )
-  const project = selected ?? (await runtimeConfigProject({ project: projectName }))
-  if (!project.id) throw new Error(projectRecordIdentityRefusal(projectName))
+  const project = projectByName(projectName)
+  if (!project?.recordId) throw new Error(projectRecordIdentityRefusal(projectName))
+  const store = await lifecycleProjectClient(project, {
+    hostedDestination: async () =>
+      (selected ?? (await runtimeConfigProject({ project: projectName }))).destinationSpaceId,
+  })
   const session = sessionId()
   if (!session) throw new Error('change resume requires an active session identity')
-  const client = recordApiClient()
   try {
     const result = await resumeChange({
-      projectId: project.id,
+      projectId: project.recordId,
       taskKey,
       session,
       machine: machineId(),
       ttlSeconds: LIFECYCLE_LEASE_MAX_SECONDS,
       now: nowIso(),
-      destination: { destinationSpaceId: project.destinationSpaceId },
-      lifecycle: lifecycleService(client),
+      destination: store.destination,
+      lifecycle: lifecycleService(store.client),
       rebind: (changeId) =>
         rebindChangeWorkflowCursor({
           project: projectName,
           changeId,
           session,
-          taskFlowClient: client,
+          taskFlowClient: store.local ? undefined : store.client,
         }),
     })
     const lines = [
@@ -283,14 +288,13 @@ async function resumeChangeCommand(taskKey: string): Promise<string> {
 
 async function changeInspectionPorts(): Promise<ChangeShowPorts> {
   const { local, client } = selectLifecycleClient()
-  if (local) await explicitCommandSpace()
+  refuseLocalSpace()
   return {
     project: async (name) =>
       local
-        ? { id: projectByName(name)?.recordId ?? null, spaceId: '', destinationSpaceId: '' }
+        ? { id: projectByName(name)?.recordId ?? null, spaceId: '', ...LOCAL_LIFECYCLE_DESTINATION }
         : runtimeConfigProject({ project: name }),
     service: lifecycleService(client),
-    localClient: local ? client : undefined,
     present: log,
   }
 }

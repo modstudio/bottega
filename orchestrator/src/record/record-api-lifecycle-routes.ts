@@ -10,6 +10,7 @@ import type {
   LifecycleClaimClear,
   LifecycleClaimRecord,
   LifecycleClaimTake,
+  LifecycleClaimWriteResult,
   LifecycleCloseResult,
   LifecycleCloseWrite,
   LifecycleFlowAssign,
@@ -19,13 +20,16 @@ import type {
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
+  LifecycleResourceWriteResult,
   LifecycleStageFailureCount,
   LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { pageRecordItems } from './record-cursor.ts'
-import type { LifecycleClaimWriteResult, LifecycleResourceWriteResult } from './record-lifecycle.ts'
-import { LifecycleAttemptTaskRequiredError } from './record-lifecycle.ts'
+import {
+  LifecycleAttemptTaskRequiredError,
+  LifecycleIdempotencyKeyUsedError,
+} from './record-lifecycle.ts'
 import { lifecycleInput as input, missingChildResourceName } from './record-lifecycle-input.ts'
 import {
   lifecycleInvalid as invalid,
@@ -313,6 +317,8 @@ function registerLifecycleMutationRoutes(
         return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
       return context.json(result)
     } catch (error) {
+      if (error instanceof LifecycleIdempotencyKeyUsedError)
+        return context.json(...refusal.idempotencyKeyUsed(changeId.data, error.holder))
       if (error instanceof LifecycleAttemptTaskRequiredError)
         return context.json(...refusal.taskRequired(changeId.data))
       return helpers.writeError(context, error)
@@ -340,6 +346,8 @@ function registerLifecycleResourceMutationRoutes(
         ...body.data,
       })
       if (result.kind === 'ok') return context.json(result.resource)
+      if (result.kind === 'parent-missing')
+        return context.json(...refusal.resource(result.kind, changeId.data))
       const change = await deps.getLifecycleChange({ ...tenant, id: changeId.data })
       return context.json(...refusal.resource(result.kind, change?.taskKey ?? change?.id))
     } catch (error) {

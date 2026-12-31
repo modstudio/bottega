@@ -24,12 +24,14 @@ import { unkeyedFlowReport } from '../lifecycle/unkeyed-flow-report.ts'
 import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { type Project, projectByName, projects } from '../project/project-read.ts'
 import { projectForTaskKey } from '../project/projects.ts'
+import {
+  lifecycleProjectClient,
+  selectLifecycleClient,
+} from '../record/lifecycle-client-selection.ts'
 import { machineId } from '../record/machine-identity.ts'
-import { recordApiClient } from '../record/record-api-client.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
-import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
-import { readProjectTaskList } from './project-task-list.ts'
+import { readLocalProjectTasks, readProjectTaskList } from './project-task-list.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import { taskKeyMap, taskReferenceForProjectKey } from './workflow-task-reference.ts'
@@ -69,12 +71,12 @@ function readLocalRuns(database: Database, projectId?: string): LocalRun[] {
     .all(...(projectId === undefined ? [] : [projectId]))
 }
 
-/** Every project with a hosted record: closing an existing change never depends on the creation switch. */
-function selectedProjects(options: CloseSelection, database: Database): Project[] {
+/** Every project a lifecycle store covers, which on a hosted install means a declared space: closing an existing change never depends on the creation switch. */
+function selectedProjects(options: CloseSelection, database: Database, local: boolean): Project[] {
   if (options.project) {
     const project = projectByName(options.project, database)
     if (!project) throw new Error(`unknown project ${options.project}`)
-    return declaredRecordSpace(project.settings) ? [project] : []
+    return local || declaredRecordSpace(project.settings) ? [project] : []
   }
   const registered = projects(undefined, database)
   if (options.taskKey) {
@@ -85,7 +87,7 @@ function selectedProjects(options: CloseSelection, database: Database): Project[
       )
     return [project]
   }
-  return registered.filter((project) => declaredRecordSpace(project.settings))
+  return local ? registered : registered.filter((project) => declaredRecordSpace(project.settings))
 }
 
 async function projectEvidence(
@@ -94,14 +96,10 @@ async function projectEvidence(
   options: CloseOptions,
   counts: Counts,
 ) {
-  const client = recordApiClient()
-  const destinationSpaceId = await requireProjectRecordDestination(
-    project.name,
-    project.settings,
-    client,
-  )
+  const selected = await lifecycleProjectClient(project, { database })
+  const { client, destination } = selected
   const [tasks, cursors] = await Promise.all([
-    readProjectTaskList(project.name).catch((cause) => {
+    (selected.local ? readLocalProjectTasks : readProjectTaskList)(project.name).catch((cause) => {
       counts.failed++
       const detail = cause instanceof Error ? cause.message : String(cause)
       options.print(
@@ -109,13 +107,16 @@ async function projectEvidence(
       )
       return []
     }),
-    taskFlowReadStore(database, options.taskFlowClient ?? client).listOpenStages({
+    taskFlowReadStore(
+      database,
+      options.taskFlowClient ?? (selected.local ? undefined : selected.client),
+    ).listOpenStages({
       project: project.name,
     }),
   ])
   return {
     service: lifecycleService(client),
-    destination: { destinationSpaceId },
+    destination,
     tasks: taskKeyMap(tasks),
     cursors: Map.groupBy(cursors, (cursor) => workflowCursorBoundChange(cursor.args)),
     disposals: readBranchDisposals(database, project.recordId),
@@ -304,7 +305,7 @@ export async function closeFinishedChanges(options: CloseOptions): Promise<Count
   const counts = { done: 0, abandoned: 0, keep: 0, failed: 0 }
   try {
     const database = options.database ?? db()
-    const selected = selectedProjects(options, database)
+    const selected = selectedProjects(options, database, selectLifecycleClient(database).local)
     if (!selected.length) return counts
     const context = {
       counts,

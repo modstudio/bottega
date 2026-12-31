@@ -206,3 +206,19 @@ export function attemptTransitionAllowed(
 export function lifecycleAttemptHasRequiredTask(taskKey: string | null, stage: LifecycleStage) {
   return taskKey !== null || stage === 'explore'
 }
+
+export const LIFECYCLE_LEASE_MAX_SECONDS = 900
+
+export type LifecycleResourceWriteResult =
+  | { kind: 'ok'; resource: LifecycleResourceRecord }
+  | { kind: 'not-found' }
+  | { kind: 'fenced' }
+  | { kind: 'wrong-machine' }
+  | { kind: 'conflict' }
+  | { kind: 'closed' }
+  | { kind: 'parent-missing' }
+
+export type LifecycleClaimWriteResult =
+  | { kind: 'ok'; claim: LifecycleClaimRecord }
+  | { kind: 'not-found'; changeId: null; machine: null }
+  | { kind: 'wrong-machine'; changeId: string; machine: string }

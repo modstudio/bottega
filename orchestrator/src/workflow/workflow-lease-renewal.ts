@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import { LIFECYCLE_LEASE_MAX_SECONDS } from '../../../shared/lifecycle-contract.ts'
 import { renderRefusalLine } from '../../../shared/refusal.ts'
 import { foreignChangeLeaseHeld } from '../lifecycle/change-lease.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
@@ -13,7 +14,6 @@ import type { RecordLifecycleClient } from '../record/record-api-client-lifecycl
 import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
 import type { RecordWriteDestination } from '../record/record-api-client-paths.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
-import { LIFECYCLE_LEASE_MAX_SECONDS } from '../record/record-lifecycle.ts'
 import {
   resolveTaskFlowDestination,
   taskFlowWriteTarget,

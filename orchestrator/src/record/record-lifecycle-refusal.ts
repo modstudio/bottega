@@ -1,11 +1,13 @@
 // concern: lifecycle refusals
 /** Defines the refusal bodies and statuses for the hosted route and local client. */
+
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
+  LifecycleClaimWriteResult,
   LifecycleCloseResult,
+  LifecycleResourceWriteResult,
 } from '../../../shared/lifecycle-contract.ts'
-import type { LifecycleClaimWriteResult, LifecycleResourceWriteResult } from './record-lifecycle.ts'
 
 const show = (selector: string) => `${PLATFORM_SLUG} change show ${selector}`
 export const LIFECYCLE_CHANGE_NOT_FOUND = 'lifecycle change not found'
@@ -54,6 +56,7 @@ const resourceErrors = {
   closed: 'lifecycle change is closed and cannot take a wanted resource',
   fenced: 'lifecycle resource write lost its lease',
   conflict: 'lifecycle resource identity conflicts with the recorded intent',
+  'parent-missing': 'lifecycle resource parent does not belong to this change',
 }
 
 const closeErrors = {
@@ -68,6 +71,12 @@ export const lifecycleRefusal = {
       error: 'lifecycle write lost its lease or requested a disallowed transition',
       code: 'lifecycle_write_fenced',
       remedy: show(change?.taskKey ?? change?.id ?? '<task-key>'),
+    }),
+  idempotencyKeyUsed: (changeId: string, holder: { stage: string; attempt: number }) =>
+    reply(409, {
+      code: 'lifecycle_idempotency_key_used',
+      error: `lifecycle idempotency key is held by ${holder.stage} attempt ${holder.attempt}`,
+      remedy: show(changeId),
     }),
   leaseHeld: (change: LifecycleChangeRecord | null) =>
     reply(409, {

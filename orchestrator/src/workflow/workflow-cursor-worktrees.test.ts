@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { newRecordId } from '../../../shared/record/schema.ts'
+import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
 import {
   catalogueVersionRecordId,
@@ -15,9 +16,9 @@ import { openKeylessCursorsForSession } from './workflow-cursor-list.ts'
 import { database } from './workflow-cursor-test.fixture.ts'
 import {
   clearOpenCursorWorktreesAtPath,
-  hostedChangeTreeResolver,
   openCursorWorktrees,
   openCursorWorktreesAtSpellings,
+  recordedChangeTreeResolver,
   resolveWorkflowCursorBranchAndWorktree,
   workflowCursorBranchAndWorktree,
   workflowCursorClaimHandles,
@@ -149,22 +150,27 @@ test.each([
             }
           : { items: [], nextCursor: secondPage },
     }
-    const resolve = (project: string, change: string) =>
-      hostedChangeTreeResolver(project, change, d, client)
-    const args = JSON.stringify({ key: 'DEV-2908', change: changeId })
-    expect(await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', d, resolve)).toEqual({
-      branch: 'DEV-2908-work',
-      worktree: claimsWorktree ? '/trees/first' : null,
-    })
-    path = '/trees/rebound'
-    expect(await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', d, resolve)).toEqual({
-      branch: 'DEV-2908-work',
-      worktree: claimsWorktree ? '/trees/rebound' : null,
-    })
-    expect(await workflowCursorClaimHandles(args, 'fixture', d, resolve)).toEqual([
-      ...(claimsWorktree ? ['/trees/rebound'] : []),
-      'DEV-2908-work',
-    ])
+    const restoreAuthority = useHostedRecordFixture()
+    try {
+      const resolve = (project: string, change: string) =>
+        recordedChangeTreeResolver(project, change, d, client)
+      const args = JSON.stringify({ key: 'DEV-2908', change: changeId })
+      expect(await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', d, resolve)).toEqual({
+        branch: 'DEV-2908-work',
+        worktree: claimsWorktree ? '/trees/first' : null,
+      })
+      path = '/trees/rebound'
+      expect(await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', d, resolve)).toEqual({
+        branch: 'DEV-2908-work',
+        worktree: claimsWorktree ? '/trees/rebound' : null,
+      })
+      expect(await workflowCursorClaimHandles(args, 'fixture', d, resolve)).toEqual([
+        ...(claimsWorktree ? ['/trees/rebound'] : []),
+        'DEV-2908-work',
+      ])
+    } finally {
+      restoreAuthority()
+    }
   },
 )
 

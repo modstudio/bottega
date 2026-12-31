@@ -2,6 +2,7 @@
 /** Opens the hosted lifecycle change that feature and fix plan-task cursors carry. */
 
 import type { Database } from 'bun:sqlite'
+import { LIFECYCLE_LEASE_MAX_SECONDS } from '../../../shared/lifecycle-contract.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import { lifecycleService, selectLatestOpenChange } from '../lifecycle/lifecycle-service.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -9,7 +10,6 @@ import { recordApiClient } from '../record/record-api-client.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
 import type { RecordWriteDestination } from '../record/record-api-client-paths.ts'
-import { LIFECYCLE_LEASE_MAX_SECONDS } from '../record/record-lifecycle.ts'
 import {
   resolveTaskFlowDestination,
   taskFlowWriteTarget,

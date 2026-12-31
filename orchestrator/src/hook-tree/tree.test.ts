@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import {
   addProject,
   git,
@@ -419,11 +420,13 @@ describe('tree create through a change', () => {
       facts: [],
       error: null,
     })
+    const restoreAuthority = useHostedRecordFixture()
     try {
       await expect(removeHookTreeResult(path, 'operator-removal')).resolves.toMatchObject({
         outcome: 'absent',
       })
     } finally {
+      restoreAuthority()
       processTable.mockRestore()
       processes.mockRestore()
     }

@@ -718,10 +718,7 @@ export function recordTaskFlowReadStore(
   return new RecordTaskFlowReadStore(database, client)
 }
 
-export function resolveTaskFlowReadStore(
-  database: Database,
-  client: RecordTaskFlowClient = recordApiClient(),
-) {
+export function resolveTaskFlowReadStore(database: Database, client?: RecordTaskFlowClient) {
   const decision = currentRecordWriteDecision(database)
   throwIfRecordRefused(decision)
   return decision.verdict === 'hosted'

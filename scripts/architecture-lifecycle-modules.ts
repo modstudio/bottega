@@ -315,9 +315,9 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'orchestrator/src/project/project-read.ts',
       'orchestrator/src/record/record-api-client.ts',
-      'orchestrator/src/record/record-project-destination-client.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/record/record-lifecycle-refusal.ts',
+      'orchestrator/src/record/lifecycle-client-selection.ts',
     ],
   },
   {
@@ -360,6 +360,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/reconcile-maintenance.ts',
       'orchestrator/src/lifecycle/reconciler-teardown-keep.ts',
       'orchestrator/src/lifecycle/reconciler-tree-observation.ts',
+      'orchestrator/src/record/lifecycle-client-selection.ts',
     ],
   },
   {
@@ -400,6 +401,10 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/reconcile-maintenance.ts',
     allowed: [
+      'shared/brand.ts',
+      'orchestrator/src/database/project-register-store.ts',
+      'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/project/project-read.ts',
       'orchestrator/src/recipe/database-template-reclamation.ts',
       'orchestrator/src/lifecycle/prepare-cache-reclamation.ts',
@@ -577,10 +582,10 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/recipe/tracked-recipe-types.ts',
       'orchestrator/src/record/machine-identity.ts',
       'orchestrator/src/record/record-api-client.ts',
-      'orchestrator/src/record/record-project-destination-client.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/lifecycle/tree-service-confinement.ts',
       'orchestrator/src/lifecycle/tree-services.ts',
+      'orchestrator/src/record/lifecycle-client-selection.ts',
     ],
   },
   {
@@ -652,13 +657,13 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/record/record-api-client.ts',
       'orchestrator/src/record/record-command-space.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',
+      'orchestrator/src/record/lifecycle-client-selection.ts',
     ],
   },
   {
     file: 'orchestrator/src/commands/change.ts',
     allowed: [
       'orchestrator/src/record/lifecycle-client-selection.ts',
-      'orchestrator/src/record/record-command-space.ts',
       'commander',
       'orchestrator/src/lifecycle/change-command-space.ts',
       'shared/brand.ts',
@@ -672,14 +677,13 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/project/projects.ts',
-      'orchestrator/src/record/record-api-client.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',
       'orchestrator/src/record/machine-identity.ts',
-      'orchestrator/src/record/record-lifecycle.ts',
       'orchestrator/src/commands/support.ts',
       'orchestrator/src/workflow/workflow-change-resume.ts',
       'orchestrator/src/workflow/workflow-change-close.ts',
       'orchestrator/src/workflow/workflow-cursor-format.ts',
+      'shared/lifecycle-contract.ts',
     ],
   },
 ]

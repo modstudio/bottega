@@ -17,6 +17,7 @@ import type {
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import {
   addProject,
   git,
@@ -501,7 +502,12 @@ test('tree open reuses the override change and releases its port block on remova
       },
     ])
     unlinkSync(join(first.path, 'launch-seed'))
-    await removeHookTree(first.path)
+    const restoreAuthority = useHostedRecordFixture()
+    try {
+      await removeHookTree(first.path)
+    } finally {
+      restoreAuthority()
+    }
     expect(existsSync(first.path)).toBeFalse()
     expect(portClaim()).toEqual([])
   } finally {

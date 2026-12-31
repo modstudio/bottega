@@ -7,7 +7,7 @@ import type { WorkflowAutonomyResolution } from './autonomy.ts'
 import type { CursorChangeBinding } from './workflow-cursor-format.ts'
 import {
   type ChangeTreeHandles,
-  hostedChangeTreeResolver,
+  recordedChangeTreeResolver,
   type WorkflowChangeTreeResolver,
   workflowCursorStoredArgs,
 } from './workflow-cursor-worktrees.ts'
@@ -69,7 +69,7 @@ export async function expandedCursorArguments(input: {
   const declared = new Set(shape.declaredArguments.map(({ name }) => name))
   const resolveChange =
     input.resolveChange ??
-    ((project: string, change: string) => hostedChangeTreeResolver(project, change, database))
+    ((project: string, change: string) => recordedChangeTreeResolver(project, change, database))
   let handles: ChangeTreeHandles | null
   try {
     handles = await resolveChange(input.project, boundChange)

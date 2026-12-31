@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -7,6 +7,7 @@ import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import {
   addProject,
   git,
@@ -50,6 +51,12 @@ import {
 import { keepAttemptNumber, recordTeardownKeep } from './reconciler-teardown-keep.ts'
 import type { RunTreeHolderFact } from './run-tree-holder.ts'
 import { filterProcessClaims } from './tree-services.ts'
+
+let restoreAuthority: () => void
+beforeEach(() => {
+  restoreAuthority = useHostedRecordFixture()
+})
+afterEach(() => restoreAuthority())
 
 test('process claims drop own groups and exclusions while retaining foreign holders', () => {
   expect(
@@ -752,9 +759,14 @@ test.each([true, false])(
           .query('UPDATE project SET settings=? WHERE record_id=?')
           .run(JSON.stringify({ trunk: 'main', space: 'lost-space' }), projectId)
         if (!locked) git(repository, 'worktree', 'unlock', path)
-        await expect(
-          closeOutRun(id, { intent: 'requested', releaseChangeTree: closeOutRelease }),
-        ).rejects.toThrow(ProjectRecordDestinationRefusal)
+        const closed = await closeOutRun(id, {
+          intent: 'requested',
+          releaseChangeTree: closeOutRelease,
+        })
+        expect(closed).toMatchObject({
+          outcome: 'held',
+          detail: expect.stringContaining('lost-space'),
+        })
         expect(existsSync(path)).toBeTrue()
         expect(git(repository, 'rev-parse', `refs/heads/${branch}`)).toBe(
           git(path, 'rev-parse', 'HEAD'),

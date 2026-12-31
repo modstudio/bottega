@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { prepareCacheDirectory } from '../../../shared/state-directory.ts'
 import { db } from '../database/db.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
-import { type Project, projectsIncludingRetired } from '../project/project-read.ts'
+import type { Project } from '../project/project-read.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
 import { prepareKey, prepareKeyPaths, reclaimPrepareCache } from '../recipe/prepare-cache.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
@@ -96,7 +96,7 @@ function reclaimProjectPrepareCache(input: {
 
 /** Run prepare-cache reclamation for every registered project in one reconciler pass. */
 function prepareCacheReclamationReports(input: {
-  projects: Project[]
+  projects: readonly Project[]
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
   arch: string
@@ -126,9 +126,11 @@ function prepareCacheReclamationReports(input: {
 }
 
 /** Gather machine facts for the reconciler's ordinary prepare-cache pass. */
-export function reconcilePrepareCaches(): PrepareCacheReclamationReport[] {
+export function reconcilePrepareCaches(
+  projects: readonly Project[],
+): PrepareCacheReclamationReport[] {
   return prepareCacheReclamationReports({
-    projects: projectsIncludingRetired(),
+    projects,
     env: process.env,
     platform: process.platform,
     arch: process.arch,

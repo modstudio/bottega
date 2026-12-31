@@ -6,15 +6,22 @@ import { gitToplevel } from '../../../shared/git.ts'
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
+  git,
+  gitRepository,
+  removeGitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
+import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { installTaskListReaders } from '../../test/fixtures/task-reader.ts'
 import { db } from '../database/db.ts'
 import {
   checkChangeSelection,
   checkedChangeTaskProject,
 } from '../lifecycle/change-command-space.ts'
 import { projectAt, upsertProject } from '../project/projects.ts'
+import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
 import { registerChangeCommands } from './change.ts'
@@ -191,5 +198,108 @@ test('change list and show read the local store and refuse an explicit space', a
     }
   } finally {
     stdout.mockRestore()
+  }
+})
+
+test('change reconcile and close finish using only the local lifecycle store', async () => {
+  const projectId = newRecordId()
+  const project = 'local-lifecycle-commands'
+  const taskKey = 'LOCFLOW-1'
+  const repository = gitRepository(project)
+  const branch = 'LOCFLOW-1-work'
+  git(repository, 'branch', branch)
+  git(repository, 'update-ref', 'refs/remotes/origin/main', git(repository, 'rev-parse', 'HEAD'))
+  const caller = 'local-lifecycle-caller'
+  const oldSession = process.env.CLAUDE_CODE_SESSION_ID
+  const oldExitCode = process.exitCode
+  process.env.CLAUDE_CODE_SESSION_ID = caller
+  const priorClient = recordApiClient()
+  const hostedCall = () => {
+    throw new Error('local commands must not call the hosted record')
+  }
+  const hostedCalls: string[] = []
+  installRecordApiClient(
+    new Proxy(priorClient, {
+      get: (_client, key) => () => {
+        hostedCalls.push(String(key))
+        return hostedCall()
+      },
+    }),
+  )
+  const tasks = async () => [
+    {
+      key: taskKey,
+      record_id: newRecordId(),
+      project,
+      status: 'done',
+      status_category: 'done',
+      title: null,
+      parent_key: null,
+      source: 'local',
+      last_seen: null,
+      body: null,
+      opened_at: null,
+    },
+  ]
+  const restoreTasks = installTaskListReaders({
+    list: async () => hostedCall(),
+    listLocal: tasks,
+  })
+  try {
+    upsertProject({
+      recordId: projectId,
+      name: project,
+      path: repository,
+      settings: { keyPrefixes: ['LOCFLOW'], trunk: 'main' },
+    })
+    const client = localLifecycleClient(db(true))
+    const destination = { destinationSpaceId: '' }
+    const change = await client.openLifecycleChange(
+      { projectId, taskKey, mode: 'default' },
+      destination,
+    )
+    const machine = machineId()
+    const lease = await client.takeLifecycleLease(
+      change.id,
+      { session: caller, machine, ttlSeconds: 60 },
+      destination,
+    )
+    await client.writeLifecycleResourceIntent(
+      change.id,
+      {
+        session: caller,
+        machine,
+        epoch: lease.epoch,
+        kind: 'tree',
+        path: `${repository}-missing-tree`,
+        branch,
+        desired: 'released',
+        observed: 'present',
+      },
+      destination,
+    )
+    const run = (...args: string[]) => {
+      const program = new Command().exitOverride()
+      registerChangeCommands(program)
+      return program.parseAsync(['change', ...args], { from: 'user' })
+    }
+
+    await run('reconcile', change.id)
+    expect(
+      (await client.listLifecycleResources({ changeId: change.id }, destination)).items,
+    ).toEqual([expect.objectContaining({ observed: 'absent', observedAt: expect.any(String) })])
+    await run('close', taskKey)
+    expect(await client.getLifecycleChange(change.id, destination)).toMatchObject({
+      outcome: 'done',
+    })
+    expect(hostedCalls).toEqual([])
+  } finally {
+    await drainStdout()
+    process.exitCode = oldExitCode
+    restoreTasks()
+    installRecordApiClient(priorClient)
+    if (oldSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = oldSession
+    removeGitRepository(repository)
   }
 })
