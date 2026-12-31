@@ -344,6 +344,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/project/project-read.ts',
       'orchestrator/src/record/machine-identity.ts',
       'orchestrator/src/record/record-api-client.ts',
+      'orchestrator/src/record/record-project-destination-client.ts',
       'orchestrator/src/worktree/worktree-inventory.ts',
       'orchestrator/src/worktree/worktree-remove.ts',
       'orchestrator/src/worktree/worktree-types.ts',

@@ -309,7 +309,9 @@ function lifecycleConflictContract(
       idempotencyKey: 'contract-attempt-key',
     } as const
     const first = await client().writeLifecycleAttempt(flow.id, write, target)
-    expect(await client().writeLifecycleAttempt(flow.id, write, target)).toMatchObject({
+    expect(
+      await client().writeLifecycleAttempt(flow.id, { ...write, status: 'done' }, target),
+    ).toMatchObject({
       id: first.id,
       idempotencyKey: write.idempotencyKey,
     })
@@ -319,7 +321,9 @@ function lifecycleConflictContract(
       'lifecycle_idempotency_key_used',
       `lifecycle idempotency key is held by explore attempt 1\n${PLATFORM_SLUG} change show ${flow.id}`,
     )
-    expect((await client().listLifecycleAttempts({ changeId: flow.id }, target)).items).toHaveLength(1)
+    expect(
+      (await client().listLifecycleAttempts({ changeId: flow.id }, target)).items,
+    ).toHaveLength(1)
   })
 
   test('a child cannot reference a missing parent or a parent from another change', async () => {
@@ -335,7 +339,14 @@ function lifecycleConflictContract(
       await expectRefusal(
         client().writeLifecycleResourceIntent(
           flow.id,
-          { ...fence, kind: 'ports', name: 'ports', parentId, desired: 'present', observed: 'unknown' },
+          {
+            ...fence,
+            kind: 'ports',
+            name: 'ports',
+            parentId,
+            desired: 'present',
+            observed: 'unknown',
+          },
           target,
         ),
         409,

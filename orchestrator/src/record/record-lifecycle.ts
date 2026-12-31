@@ -524,23 +524,26 @@ async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite): Promise
   return true
 }
 
+async function refuseAttemptKeyCollision(tx: SQL, input: LifecycleAttemptWrite) {
+  if (input.idempotencyKey == null) return
+  const [holder] = await tx`
+      SELECT stage, attempt FROM lifecycle_stage_attempt
+      WHERE change_id=${input.changeId}::uuid AND idempotency_key=${input.idempotencyKey}
+        AND (stage <> ${input.stage} OR attempt <> ${input.attempt})
+    `
+  if (holder)
+    throw new LifecycleIdempotencyKeyUsedError({
+      stage: String(holder.stage),
+      attempt: Number(holder.attempt),
+    })
+}
+
 export async function writeLifecycleAttempt(
   input: LifecycleTenant & LifecycleAttemptWrite,
 ): Promise<LifecycleAttemptRecord | null> {
   return tenant(input, async (tx) => {
     if (!(await lockAttemptWriter(tx, input))) return null
-    if (input.idempotencyKey != null) {
-      const [holder] = await tx`
-        SELECT stage, attempt FROM lifecycle_stage_attempt
-        WHERE change_id=${input.changeId}::uuid AND idempotency_key=${input.idempotencyKey}
-          AND (stage <> ${input.stage} OR attempt <> ${input.attempt})
-      `
-      if (holder)
-        throw new LifecycleIdempotencyKeyUsedError({
-          stage: String(holder.stage),
-          attempt: Number(holder.attempt),
-        })
-    }
+    await refuseAttemptKeyCollision(tx, input)
     const existing = await tx`
       SELECT * FROM lifecycle_stage_attempt
       WHERE change_id=${input.changeId}::uuid AND stage=${input.stage} AND attempt=${input.attempt}

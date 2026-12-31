@@ -7,6 +7,7 @@ import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import {
   addProject,
   git,
@@ -17,7 +18,6 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
-import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import {
   releaseChangeTreeByPath as closeOutRelease,
@@ -759,9 +759,14 @@ test.each([true, false])(
           .query('UPDATE project SET settings=? WHERE record_id=?')
           .run(JSON.stringify({ trunk: 'main', space: 'lost-space' }), projectId)
         if (!locked) git(repository, 'worktree', 'unlock', path)
-        await expect(
-          closeOutRun(id, { intent: 'requested', releaseChangeTree: closeOutRelease }),
-        ).rejects.toThrow(ProjectRecordDestinationRefusal)
+        const closed = await closeOutRun(id, {
+          intent: 'requested',
+          releaseChangeTree: closeOutRelease,
+        })
+        expect(closed).toMatchObject({
+          outcome: 'held',
+          detail: expect.stringContaining('lost-space'),
+        })
         expect(existsSync(path)).toBeTrue()
         expect(git(repository, 'rev-parse', `refs/heads/${branch}`)).toBe(
           git(path, 'rev-parse', 'HEAD'),

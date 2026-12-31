@@ -6,11 +6,11 @@ import {
   type LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
-import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import { installTaskListReaders } from '../../test/fixtures/task-reader.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import * as gitEnvironment from '../git/git-environment.ts'
