@@ -111,6 +111,18 @@ for (const protocol of Object.keys(replies)) {
   })
 }
 
+test('a task deleted in its tracker is neither read nor counted, and a canceled one is', async () => {
+  const found = await run(
+    [
+      row('A-1', { status: 'deleted', status_category: 'dropped' }),
+      row('A-2', { status: 'canceled', status_category: 'dropped' }),
+    ],
+    { list: true },
+  )
+  expect(found.calls).toHaveLength(1)
+  expect(found.report.closed).toMatchObject({ tasks: 1, unread: 0 })
+})
+
 test('a local task makes no tracker call', async () => {
   const found = await run([row('A-1', { source: 'local', body })])
   expect(found.calls).toEqual([])

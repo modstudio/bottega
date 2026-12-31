@@ -42,7 +42,10 @@ export async function countTaskShape(
   const env = dependencies.env ?? process.env
   const now = (dependencies.now ?? (() => new Date()))()
   const reads = readCompleteReads(env)
-  const listed = await (dependencies.tasks ?? listCommandTasks)({ project: options.project })
+  // A task its tracker no longer has cannot be read, and there is nothing left to judge.
+  const listed = (
+    await (dependencies.tasks ?? listCommandTasks)({ project: options.project })
+  ).filter((task) => !(task.status === 'deleted' && task.status_category === 'dropped'))
   const readClosed = readsClosedDescriptions(options.list, options.closed)
   const plan = planShapeRange({
     requested,
