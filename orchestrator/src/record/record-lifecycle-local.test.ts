@@ -7,6 +7,7 @@ import { projectReferenceCounts } from '../project/project-reference-counts.ts'
 import { relinkProjectIdentity } from '../project/project-relink.ts'
 import { STANDARD_OPEN_HOOKS } from '../runtime/store-hooks.ts'
 import { lifecycleClientContract } from './lifecycle-client-contract.fixture.ts'
+import { selectLifecycleClient } from './lifecycle-client-selection.ts'
 import { localLifecycleClient } from './record-lifecycle-local.ts'
 
 describe('SQLite lifecycle client', () => {
@@ -120,6 +121,49 @@ describe('SQLite lifecycle client', () => {
     expect(
       database.query('SELECT live_until FROM lifecycle_claim WHERE id=?').get(claim.id),
     ).toEqual({ live_until: '2026-12-30T12:00:01.000Z' })
+  })
+
+  test('a claim is cleared by its own machine after its resource names another', async () => {
+    const client = localLifecycleClient(database)
+    const target = { destinationSpaceId: '' }
+    const owner = { session: 'claim-owner', machine: 'claim-machine' }
+    const flow = await client.openLifecycleFlow({ projectId: project, ...owner }, target)
+    const resource = await client.writeLifecycleResourceIntent(
+      flow.id,
+      { ...owner, epoch: flow.epoch, kind: 'tree', desired: 'present', observed: 'present' },
+      target,
+    )
+    const claim = await client.takeLifecycleClaim(
+      resource.id,
+      { machine: owner.machine, holderKind: 'attempt', holderId: 'claim-holder' },
+      target,
+    )
+    database
+      .query('UPDATE lifecycle_resource SET machine=? WHERE id=?')
+      .run('other-machine', resource.id)
+
+    await expect(
+      client.clearLifecycleClaim(claim.id, { machine: 'other-machine' }, target),
+    ).rejects.toMatchObject({ code: 'lifecycle_claim_wrong_machine' })
+    expect(
+      (await client.clearLifecycleClaim(claim.id, { machine: owner.machine }, target)).clearedAt,
+    ).not.toBeNull()
+  })
+
+  test('a store with refused record authority selects no lifecycle client', () => {
+    const prior = process.env.BOTTEGA_RECORD_API_URL
+    delete process.env.BOTTEGA_RECORD_API_URL
+    try {
+      database
+        .query('INSERT INTO record_install_binding(id,bound_at,record_origin) VALUES (1,?,NULL)')
+        .run('2026-11-05')
+      expect(() => selectLifecycleClient(database)).toThrow(
+        'this install is bound to a hosted record with no recorded address',
+      )
+    } finally {
+      if (prior === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+      else process.env.BOTTEGA_RECORD_API_URL = prior
+    }
   })
 
   test('configured record authority refuses local reads and writes of every lifecycle table', () => {

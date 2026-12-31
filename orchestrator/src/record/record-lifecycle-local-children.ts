@@ -32,12 +32,16 @@ type ChildWrites = Pick<
   | 'clearLifecycleClaim'
 >
 
-function assertClaimMachine(row: { machine: string; change_id: string } | null, machine: string) {
+function assertClaimMachine(
+  row: { machine: string; change_id: string } | null,
+  machine: string,
+  holder = row?.machine,
+) {
   if (!row)
     return localLifecycleRefusal(
       refusal.claim({ kind: 'not-found', changeId: null, machine: null }),
     )
-  if (row.machine !== machine)
+  if (holder !== machine)
     return localLifecycleRefusal(
       refusal.claim({
         kind: 'wrong-machine',
@@ -302,12 +306,12 @@ function localClaimWrites(
       const { machine } = parse(schema.claimClear, body, invalid.claimClear)
       return write((now) => {
         const resource = database
-          .query<{ machine: string; change_id: string }, [string]>(`
-          SELECT resource.machine,resource.change_id FROM lifecycle_claim claim
+          .query<{ machine: string; change_id: string; claim_machine: string }, [string]>(`
+          SELECT resource.machine,resource.change_id,claim.machine claim_machine FROM lifecycle_claim claim
           JOIN lifecycle_resource resource ON resource.id=claim.resource_id WHERE claim.id=?
         `)
           .get(id)
-        assertClaimMachine(resource, machine)
+        assertClaimMachine(resource, machine, resource?.claim_machine)
         return claimRow(
           database
             .query<Record<string, unknown>, SQLQueryBindings[]>(
