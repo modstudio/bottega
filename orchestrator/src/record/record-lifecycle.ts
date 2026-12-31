@@ -184,7 +184,7 @@ async function hostedLifecycleFlowRows(
       JOIN step_catalogue_version cv ON cv.id=c.catalogue_version_id AND cv.space_id=c.space_id
       JOIN step_catalogue sc ON sc.id=cv.catalogue_id AND sc.space_id=c.space_id
       JOIN LATERAL (
-        SELECT status FROM lifecycle_stage_attempt
+        SELECT status,updated_at FROM lifecycle_stage_attempt
         WHERE change_id=c.id AND space_id=c.space_id AND step IS NOT NULL
         ORDER BY created_at DESC,id DESC LIMIT 1
       ) latest ON true
@@ -194,7 +194,7 @@ async function hostedLifecycleFlowRows(
         AND (${taskKeys === undefined} OR c.task_key=ANY(${tx.array(taskKeys ?? [], 'text')}))
         AND (NOT ${keyless ?? false} OR c.task_key IS NULL)
         AND (NOT ${open ?? false} OR (c.outcome IS NULL AND latest.status IN (${tx.unsafe(LIFECYCLE_OPEN_STEP_STATUSES_SQL)})))
-        AND (${updatedSince ?? null}::timestamptz IS NULL OR c.updated_at>=${updatedSince ?? null}::timestamptz)
+        AND (${updatedSince ?? null}::timestamptz IS NULL OR GREATEST(c.updated_at,latest.updated_at)>=${updatedSince ?? null}::timestamptz)
         AND (${after ?? null}::uuid IS NULL OR c.id>${after ?? null}::uuid)
       ORDER BY c.id LIMIT ${limit + 1}
     )

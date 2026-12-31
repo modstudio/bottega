@@ -91,6 +91,14 @@ test('hosted task claim admission and liveness follow the open flow and its owne
   const fixture = await hostedFixture()
   try {
     const project = { ...tenant, project: 'flow-project', projectId }
+    await expect(
+      takeHostedBoardClaim({
+        ...project,
+        id: newRecordId(),
+        subject: `task:${key}`,
+        holderSession: 'other-session',
+      }),
+    ).rejects.toThrow('task claims follow task cursors')
     const claim = await takeHostedBoardClaim({
       ...project,
       id: newRecordId(),

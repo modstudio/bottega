@@ -118,6 +118,20 @@ export function lifecycleFlowListContract(
     expect((await read({ session: 'another-session' })).items).toEqual([])
     expect((await read({ updatedSince: '2099-01-01T00:00:00.000Z' })).items).toEqual([])
     expect((await read({ updatedSince: at })).items.map(({ id }) => id)).toEqual(ids)
+    await Bun.sleep(5)
+    const waiting = await client.moveLifecycleFlow(
+      keyed.change.id,
+      {
+        session,
+        epoch: keyed.change.epoch,
+        wait: { attemptId: keyed.attempt!.id, name: 'ruling', payload: { question: 'q' } },
+      },
+      target,
+    )
+    expect(waiting.attempt!.updatedAt > waiting.change.updatedAt).toBeTrue()
+    expect(
+      (await read({ updatedSince: waiting.attempt!.updatedAt })).items.map(({ id }) => id),
+    ).toEqual([keyed.change.id])
     await client.moveLifecycleFlow(
       keyless.change.id,
       {

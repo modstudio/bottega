@@ -426,11 +426,8 @@ const listLocalFlows =
 
 function listLocalLifecycleFlows(database: Database, input: LifecycleFlowList) {
   const limit = input.limit ?? LIFECYCLE_CHANGES_PAGE_LIMIT
-  const pinned = database
-    .query('SELECT 1 FROM lifecycle_change WHERE workflow_version_id IS NOT NULL LIMIT 1')
-    .get()
   return pageRecordItems(
-    pinned ? localLifecycleFlowRows(database, { ...input, limit }) : [],
+    localLifecycleFlowRows(database, { ...input, limit }),
     limit,
     (row) => row.id,
     false,
@@ -451,7 +448,10 @@ function localPage(database: Database, input: Filters) {
         sc.slug AS catalogue_slug, cv.n AS catalogue_n,
         (SELECT status FROM lifecycle_stage_attempt
          WHERE change_id=c.id AND step IS NOT NULL
-         ORDER BY created_at DESC,id DESC LIMIT 1) AS latest_status
+         ORDER BY created_at DESC,id DESC LIMIT 1) AS latest_status,
+        (SELECT updated_at FROM lifecycle_stage_attempt
+         WHERE change_id=c.id AND step IS NOT NULL
+         ORDER BY created_at DESC,id DESC LIMIT 1) AS latest_updated_at
       FROM lifecycle_change c
       JOIN project p ON p.record_id=c.project_id
       JOIN workflow_version wv ON wv.record_id=c.workflow_version_id
@@ -462,11 +462,11 @@ function localPage(database: Database, input: Filters) {
         AND (? IS NULL OR c.project_id=?) AND (? IS NULL OR c.owner_session=?)
         AND (? IS NULL OR c.task_key IN (SELECT value FROM json_each(?)))
         AND (?=0 OR c.task_key IS NULL)
-        AND (? IS NULL OR julianday(c.updated_at)>=julianday(?))
     )
     , page AS (
       SELECT * FROM flows WHERE latest_status IS NOT NULL
         AND (?=0 OR (outcome IS NULL AND latest_status IN (${LIFECYCLE_OPEN_STEP_STATUSES_SQL})))
+        AND (? IS NULL OR MAX(julianday(updated_at),julianday(latest_updated_at))>=julianday(?))
       ORDER BY id LIMIT ?
     )
     SELECT page.*,
@@ -503,9 +503,9 @@ function localPage(database: Database, input: Filters) {
       taskKeys === undefined ? null : 1,
       JSON.stringify(taskKeys ?? []),
       Number(Boolean(keyless)),
-      updatedSince ?? null,
-      updatedSince ?? null,
       Number(Boolean(open)),
+      updatedSince ?? null,
+      updatedSince ?? null,
       limit + 1,
     )
 }

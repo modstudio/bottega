@@ -10,18 +10,17 @@ import type {
   ListedLifecycleFlow,
 } from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage, LifecycleStageStatus } from '../../../shared/lifecycle-stages.ts'
-import { recordIso } from '../../../shared/record-timestamp.ts'
+import { nullableRecordIso, recordIso } from '../../../shared/record-timestamp.ts'
 
 export const jsonColumn = (value: unknown, sqlite: boolean) =>
   sqlite && typeof value === 'string' ? JSON.parse(value) : value
-const nullableIso = (value: unknown) => (value == null ? null : recordIso(value))
 export const changeRow = (value: Record<string, unknown>): LifecycleChangeRecord => ({
   id: String(value.id),
   projectId: String(value.project_id),
   taskKey: value.task_key == null ? null : String(value.task_key),
   number: value.number == null ? null : Number(value.number),
   kind: (value.kind ?? null) as LifecycleChangeRecord['kind'],
-  currentAt: nullableIso(value.current_at),
+  currentAt: nullableRecordIso(value.current_at),
   attempt: Number(value.attempt),
   mode: String(value.mode),
   currentStage:
@@ -30,7 +29,7 @@ export const changeRow = (value: Record<string, unknown>): LifecycleChangeRecord
     value.outcome == null ? null : (String(value.outcome) as LifecycleChangeRecord['outcome']),
   ownerSession: value.owner_session == null ? null : String(value.owner_session),
   ownerMachine: value.owner_machine == null ? null : String(value.owner_machine),
-  leaseUntil: nullableIso(value.lease_until),
+  leaseUntil: nullableRecordIso(value.lease_until),
   epoch: Number(value.epoch),
   createdAt: recordIso(value.created_at),
   updatedAt: recordIso(value.updated_at),
@@ -64,8 +63,8 @@ export const attemptRow = (
   idempotencyKey: value.idempotency_key == null ? null : String(value.idempotency_key),
   waitName: value.wait_name == null ? null : String(value.wait_name),
   waitPayload: jsonColumn(value.wait_payload ?? null, sqlite),
-  startedAt: nullableIso(value.started_at),
-  endedAt: nullableIso(value.ended_at),
+  startedAt: nullableRecordIso(value.started_at),
+  endedAt: nullableRecordIso(value.ended_at),
   createdAt: recordIso(value.created_at),
   updatedAt: recordIso(value.updated_at),
 })
@@ -84,7 +83,7 @@ export const resourceRow = (
   branch: value.branch == null ? null : String(value.branch),
   desired: String(value.desired) as LifecycleResourceRecord['desired'],
   observed: String(value.observed) as LifecycleResourceRecord['observed'],
-  observedAt: nullableIso(value.observed_at),
+  observedAt: nullableRecordIso(value.observed_at),
   epoch: Number(value.epoch),
   undo: jsonColumn(value.undo ?? null, sqlite),
   createdAt: recordIso(value.created_at),
@@ -97,9 +96,9 @@ export const claimRow = (value: Record<string, unknown>): LifecycleClaimRecord =
   holderKind: String(value.holder_kind) as LifecycleClaimRecord['holderKind'],
   holderId: String(value.holder_id),
   machine: String(value.machine),
-  liveUntil: nullableIso(value.live_until),
+  liveUntil: nullableRecordIso(value.live_until),
   createdAt: recordIso(value.created_at),
-  clearedAt: nullableIso(value.cleared_at),
+  clearedAt: nullableRecordIso(value.cleared_at),
 })
 
 export function lifecycleObligationRow(
@@ -120,14 +119,14 @@ export function lifecycleObligationRow(
     sessionId: row.session_id as string | null,
     createdAt: recordIso(row.created_at),
     operatorRuling: Boolean(row.operator_ruling),
-    satisfiedAt: nullableIso(row.satisfied_at),
+    satisfiedAt: nullableRecordIso(row.satisfied_at),
     satisfiedStepOrdinal: row.satisfied_step_ordinal as number | null,
     satisfiedStepSlug: row.satisfied_step_slug as string | null,
     satisfiedEvidence: jsonColumn(
       row.satisfied_evidence,
       sqlite,
     ) as LifecycleObligation['satisfiedEvidence'],
-    abandonedAt: nullableIso(row.abandoned_at),
+    abandonedAt: nullableRecordIso(row.abandoned_at),
     abandonedReason: row.abandoned_reason as string | null,
   }
 }
