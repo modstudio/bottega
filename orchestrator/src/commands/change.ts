@@ -20,6 +20,7 @@ import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.
 import { type LifecycleShowResult, lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
 import {
+  LOCAL_LIFECYCLE_DESTINATION,
   lifecycleProjectClient,
   selectLifecycleClient,
 } from '../record/lifecycle-client-selection.ts'
@@ -291,7 +292,7 @@ async function changeInspectionPorts(): Promise<ChangeShowPorts> {
   return {
     project: async (name) =>
       local
-        ? { id: projectByName(name)?.recordId ?? null, spaceId: '', destinationSpaceId: '' }
+        ? { id: projectByName(name)?.recordId ?? null, spaceId: '', ...LOCAL_LIFECYCLE_DESTINATION }
         : runtimeConfigProject({ project: name }),
     service: lifecycleService(client),
     present: log,

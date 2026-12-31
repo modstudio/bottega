@@ -31,7 +31,7 @@ import {
 import { machineId } from '../record/machine-identity.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
-import { readProjectTaskList } from './project-task-list.ts'
+import { readLocalProjectTasks, readProjectTaskList } from './project-task-list.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import { taskKeyMap, taskReferenceForProjectKey } from './workflow-task-reference.ts'
@@ -99,7 +99,7 @@ async function projectEvidence(
   const selected = await lifecycleProjectClient(project, { database })
   const { client, destination } = selected
   const [tasks, cursors] = await Promise.all([
-    readProjectTaskList(project.name).catch((cause) => {
+    (selected.local ? readLocalProjectTasks : readProjectTaskList)(project.name).catch((cause) => {
       counts.failed++
       const detail = cause instanceof Error ? cause.message : String(cause)
       options.print(

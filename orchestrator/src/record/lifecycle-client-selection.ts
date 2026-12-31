@@ -8,6 +8,9 @@ import { localLifecycleClient } from './record-lifecycle-local.ts'
 import { requireProjectRecordDestination } from './record-project-destination-client.ts'
 import { currentRecordWriteDecision, throwIfRecordRefused } from './record-write-authority.ts'
 
+/** The local store has no spaces, so every local call names this destination. */
+export const LOCAL_LIFECYCLE_DESTINATION = { destinationSpaceId: '' } as const
+
 export function selectLifecycleClient(database?: Database, hostedClient?: RecordApiClient) {
   const decision = currentRecordWriteDecision(database)
   throwIfRecordRefused(decision)
@@ -22,20 +25,13 @@ export async function lifecycleProjectClient(
     database?: Database
     hostedClient?: RecordApiClient
     refuseUndeclaredLocally?: true
+    /** Change resume keeps the space its configuration binds, not the project's declared space. */
     hostedDestination?: () => Promise<string>
   } = {},
 ) {
   const selected = selectLifecycleClient(options.database, options.hostedClient)
-  const destination = {
-    destinationSpaceId: selected.local
-      ? ''
-      : await (options.hostedDestination?.() ??
-          requireProjectRecordDestination(
-            project.name,
-            project.settings,
-            selected.client,
-            options,
-          )),
-  }
-  return { ...selected, destination }
+  if (selected.local) return { ...selected, destination: LOCAL_LIFECYCLE_DESTINATION }
+  const destinationSpaceId = await (options.hostedDestination?.() ??
+    requireProjectRecordDestination(project.name, project.settings, selected.client, options))
+  return { ...selected, destination: { destinationSpaceId } }
 }

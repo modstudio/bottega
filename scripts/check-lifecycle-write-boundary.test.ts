@@ -26,9 +26,12 @@ test('refuses a direct hosted lifecycle client while allowing tree creation iden
   )
   await writeFile(
     join(root, 'orchestrator/src/workflow/workflow-cursor-worktrees.ts'),
-    'lifecycleService(recordApiClient()).resources(selector, destination)\n',
+    'lifecycleService(recordApiClient()).resources(selector, destination)\nlifecycleService(recordApiClientOver(request)).get(id, destination)\nauthenticatedRecordApiClient(token)\n',
   )
   expect(await lifecycleWriteBoundaryFindings(root)).toEqual([
-    'orchestrator/src/workflow/workflow-cursor-worktrees.ts:1: lifecycle callers must use selectLifecycleClient',
+    ...[1, 2, 3].map(
+      (line) =>
+        `orchestrator/src/workflow/workflow-cursor-worktrees.ts:${line}: lifecycle callers must not name a hosted record client; use selectLifecycleClient`,
+    ),
   ])
 })

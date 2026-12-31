@@ -241,7 +241,10 @@ test('change reconcile and close finish using only the local lifecycle store', a
       opened_at: null,
     },
   ]
-  const restoreTasks = installTaskListReaders({ list: tasks, listLocal: tasks })
+  const restoreTasks = installTaskListReaders({
+    list: async () => hostedCall(),
+    listLocal: tasks,
+  })
   try {
     upsertProject({
       recordId: projectId,

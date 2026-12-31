@@ -5,7 +5,10 @@ import { requestedSpace } from '../../../shared/command-space.ts'
 import { hasRecordIdShape } from '../../../shared/record-id.ts'
 import { requireRequestedRecordSpace } from '../../../shared/record-write-space.ts'
 import { type Project, projectForTaskKey, projects } from '../project/projects.ts'
-import { selectLifecycleClient } from '../record/lifecycle-client-selection.ts'
+import {
+  LOCAL_LIFECYCLE_DESTINATION,
+  selectLifecycleClient,
+} from '../record/lifecycle-client-selection.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { commandSpaceIdentity, explicitCommandSpace } from '../record/record-command-space.ts'
@@ -59,8 +62,12 @@ export async function resolveChangeById(selector: string) {
   const space = requestedSpace()
   if (local) {
     refuseLocalSpace()
-    const change = await readChangeById(client, selector, '')
-    if (change) return { change, destination: { destinationSpaceId: '' } }
+    const change = await readChangeById(
+      client,
+      selector,
+      LOCAL_LIFECYCLE_DESTINATION.destinationSpaceId,
+    )
+    if (change) return { change, destination: LOCAL_LIFECYCLE_DESTINATION }
   } else {
     const { memberships } = await commandSpaceIdentity()
     if (space !== undefined) requireRequestedRecordSpace(space, memberships)

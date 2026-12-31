@@ -41,7 +41,11 @@ import { undoChangeTree } from './change-tree-undo.ts'
 import { leasedChangeTreeReleaseResult } from './leased-change-tree-release-result.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, runTreeHolderDecision } from './may-release.ts'
-import { readOrphanWorktreeInventory, reconcileMaintenance } from './reconcile-maintenance.ts'
+import {
+  expectsRepository,
+  readOrphanWorktreeInventory,
+  reconcileMaintenance,
+} from './reconcile-maintenance.ts'
 import {
   type ReadTreeHolders,
   type ReconcilePassResult,
@@ -227,6 +231,7 @@ async function adoptOrphanFindings(input: {
   const reports: OrphanReport[] = []
   for (const project of projectsIncludingRetired()) {
     if (project.retiredAt && !existsSync(project.path)) continue
+    if (!expectsRepository(project)) continue
     const destination = await projectReconcileDestination(project)
     if (!(destination instanceof ProjectRecordDestinationRefusal))
       reports.push(...(await adoptProjectOrphans({ ...input, project, destination })))

@@ -7,8 +7,9 @@ import { db } from '../database/db.ts'
 import {
   DEFAULT_LOCAL_PROJECT_NAME,
   DEFAULT_LOCAL_PROJECT_SETTINGS,
-  defaultLocalProjectPath,
+  type defaultLocalProjectPath,
   deleteProjectRegisterRow,
+  isDefaultLocalProject,
 } from '../database/project-register-store.ts'
 import { type ProjectTaskListReader, readLocalProjectTasks } from '../workflow/project-task-list.ts'
 import { projectByName } from './project-read.ts'
@@ -16,9 +17,7 @@ import { projectReferenceCounts } from './project-reference-counts.ts'
 import type { StoredProjectSettings } from './project-settings.ts'
 
 type DefaultLocalProjectRetirementFacts = {
-  projectName: string
-  projectPath: string
-  defaultProjectPath: string
+  defaultLocalProject: boolean
   projectSettings: StoredProjectSettings
   referenced: boolean
   taskCount: number
@@ -28,8 +27,7 @@ type Presentation = { log(value: string): void }
 
 function shouldRetireDefaultLocalProject(facts: DefaultLocalProjectRetirementFacts): boolean {
   return (
-    facts.projectName === DEFAULT_LOCAL_PROJECT_NAME &&
-    facts.projectPath === facts.defaultProjectPath &&
+    facts.defaultLocalProject &&
     Bun.deepEquals(facts.projectSettings, DEFAULT_LOCAL_PROJECT_SETTINGS) &&
     !facts.referenced &&
     facts.taskCount === 0
@@ -68,9 +66,7 @@ export async function retireUnusedDefaultLocalProject(
     return false
   }
   const shouldRetire = shouldRetireDefaultLocalProject({
-    projectName: project.name,
-    projectPath: project.path,
-    defaultProjectPath: defaultLocalProjectPath(environment),
+    defaultLocalProject: isDefaultLocalProject(project, environment),
     projectSettings: project.settings,
     referenced: Object.values(counts).some((count) => count > 0),
     taskCount,

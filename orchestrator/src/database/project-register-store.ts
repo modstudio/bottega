@@ -20,6 +20,17 @@ export function defaultLocalProjectPath(environment: StateEnvironment = process.
   return join(resolveStateRoot(environment), 'projects', DEFAULT_LOCAL_PROJECT_DIRECTORY)
 }
 
+/** The project a fresh install creates for its own tasks. */
+export function isDefaultLocalProject(
+  project: { name: string; path: string },
+  environment: StateEnvironment = process.env,
+): boolean {
+  return (
+    project.name === DEFAULT_LOCAL_PROJECT_NAME &&
+    project.path === defaultLocalProjectPath(environment)
+  )
+}
+
 export type ProjectRegisterWrite = {
   recordId: string
   recordRevision?: number | null

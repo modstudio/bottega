@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -10,10 +10,13 @@ import {
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
 import { db } from '../database/db.ts'
-import { defaultLocalProjectPath } from '../database/project-register-store.ts'
+import {
+  DEFAULT_LOCAL_PROJECT_NAME,
+  defaultLocalProjectPath,
+} from '../database/project-register-store.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
-import { readOrphanWorktreeInventory, reconcileMaintenance } from './reconcile-maintenance.ts'
+import { expectsRepository } from './reconcile-maintenance.ts'
 import { reconcileMachineChangeTrees } from './reconciler-adapter.ts'
 
 test('reconcile holds a project with no Git inventory and releases another project’s tree', async () => {
@@ -79,15 +82,17 @@ test('reconcile holds a project with no Git inventory and releases another proje
   }
 })
 
-test('reconcile says nothing about the fresh-install project, which holds no repository', () => {
-  const name = 'fresh-install-tasks'
-  addProject(name, defaultLocalProjectPath())
+test('only the untouched fresh-install project is expected to hold no repository', () => {
+  const path = defaultLocalProjectPath()
+  const directory = mkdtempSync(join(tmpdir(), 'other-project'))
   try {
-    const held: Parameters<typeof readOrphanWorktreeInventory>[1] = []
-    expect(readOrphanWorktreeInventory({ name, path: defaultLocalProjectPath() }, held)).toBeNull()
-    expect(held).toEqual([])
-    expect(reconcileMaintenance().filter((entry) => entry.project === name)).toEqual([])
+    expect(expectsRepository({ name: DEFAULT_LOCAL_PROJECT_NAME, path })).toBeFalse()
+    expect(expectsRepository({ name: 'renamed', path })).toBeTrue()
+    expect(expectsRepository({ name: DEFAULT_LOCAL_PROJECT_NAME, path: directory })).toBeTrue()
+    mkdirSync(join(path, '.git'), { recursive: true })
+    expect(expectsRepository({ name: DEFAULT_LOCAL_PROJECT_NAME, path })).toBeTrue()
   } finally {
-    db(true).query('DELETE FROM project WHERE name=?').run(name)
+    rmSync(join(path, '.git'), { recursive: true, force: true })
+    rmSync(directory, { recursive: true, force: true })
   }
 })
