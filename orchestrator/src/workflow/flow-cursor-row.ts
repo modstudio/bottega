@@ -77,7 +77,8 @@ export function flowCursorRow(
     args: JSON.stringify(change.arguments),
     step_plan: change.stepPlan === null ? null : JSON.stringify(change.stepPlan),
     closed: JSON.stringify(steps.flatMap(({ outputs }) => (Array.isArray(outputs) ? outputs : []))),
-    question: attempt.status === 'waiting' ? (attempt.waitPayload as string) : null,
+    question:
+      attempt.status === 'waiting' ? (attempt.waitPayload as { question: string }).question : null,
     autonomy: null,
     instance_id: '',
     handed_off_from_record_id: null,

@@ -165,7 +165,11 @@ export function flowCursorMove(row: FlowCursorRow, write: FlowCursorWrite): Life
   if (write.intent === 'await-ruling')
     return {
       ...base,
-      wait: { attemptId, name: 'ruling', payload: write.payload.stage.values.question },
+      wait: {
+        attemptId,
+        name: 'ruling',
+        payload: { question: write.payload.stage.values.question },
+      },
       record,
     }
   if (state === 'running' && question === null)

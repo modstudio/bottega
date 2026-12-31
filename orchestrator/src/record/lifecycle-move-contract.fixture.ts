@@ -101,6 +101,7 @@ export function lifecycleMoveContract(
   laterPages(setup)
   rollback(setup, fault)
   recordedOutputs(setup, fault)
+  replacedQuestion(setup)
   fencing(setup, expire)
   copyOwnership(setup)
 }
@@ -455,10 +456,26 @@ function recordedOutputs(setup: Setup, fault: Fault) {
     const input = {
       expect: expectPosition,
       pin: { ...pin, arguments: { changed: true } },
-      wait: { attemptId, name: 'ruling', payload: 'Proceed?' },
+      wait: { attemptId, name: 'ruling', payload: { question: 'Proceed?' } },
       record: { attemptId, outputs: ['park-event'] },
     }
     const original = await snapshot()
+    for (const bare of [
+      { wait: { ...input.wait, payload: 'Proceed?' } },
+      { record: { attemptId, outputs: 'park-event' } },
+      { pin: { ...pin, stepPlan: 'bare' } },
+      {
+        close: {
+          attemptId,
+          status: 'done' as const,
+          outputs: 'bare',
+          endedAt: first.attempt!.updatedAt,
+        },
+      },
+      { resume: { attemptId, outputs: 'bare' } },
+    ])
+      await expect(move(bare)).rejects.toMatchObject({ kind: 'refused' })
+    expect(await snapshot()).toEqual(original)
     const restore = fault('lifecycle_stage_attempt', 'UPDATE')
     try {
       await expect(move(input)).rejects.toThrow(/forced lifecycle move failure|request failed/i)
@@ -483,5 +500,32 @@ function recordedOutputs(setup: Setup, fault: Fault) {
     })
     expect(resumed.attempt?.outputs).toEqual(record.outputs)
     expect(resumed.attempt?.status).toBe('running')
+  })
+}
+
+function replacedQuestion(setup: Setup) {
+  test('a waiting question changes only under its own name and a current expectation', async () => {
+    const { pin, move, snapshot } = await setup()
+    const first = await move({ pin, open: step('first-step') })
+    const attemptId = first.attempt!.id
+    const wait = { attemptId, name: 'ruling', payload: { question: 'First?' } }
+    const parked = await move({ wait })
+    const current = { attemptId, updatedAt: parked.attempt!.updatedAt }
+    const reworded = { ...wait, payload: { question: 'Second?' } }
+    const before = await snapshot()
+    for (const refused of [
+      { wait: reworded },
+      { expect: current, wait: { ...reworded, name: 'other' } },
+    ])
+      await expect(move(refused)).rejects.toMatchObject({ code: 'lifecycle_step_stale' })
+    const close = { attemptId, status: 'done' as const, outputs: [], endedAt: at }
+    await expect(
+      move({ close, resume: { attemptId, outputs: [] }, record: { attemptId, outputs: ['x'] } }),
+    ).rejects.toMatchObject({ kind: 'refused' })
+    expect(await snapshot()).toEqual(before)
+    const replaced = await move({ expect: current, wait: reworded })
+    expect(replaced.attempt?.waitPayload).toEqual(reworded.payload)
+    const noted = await move({ texts: { add: [{ ...text(newRecordId()), target: attemptId }] } })
+    expect(noted.attempt!.updatedAt > replaced.attempt!.updatedAt).toBe(true)
   })
 }

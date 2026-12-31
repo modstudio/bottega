@@ -35,6 +35,7 @@ const stamp = (n: number) => new Date(Date.UTC(2030, 0, 1) + n * 10).toISOString
 
 function comparable(row: TaskFlowStageCursorRow) {
   const {
+    id,
     updated_at,
     revision,
     args,
@@ -180,6 +181,7 @@ async function apply<K extends Intent>(stores: Setup, intent: K, values: Values)
   const after = (await flow.read(id))!
   const expected = (await readCursor())!
   expect(comparable(after)).toEqual(comparable(expected))
+  expect(after.id).toBe(after.position.change.number!)
   expect(after.revision).toBe(Date.parse(after.updated_at))
   expect(after.revision).toBeGreaterThan(before.revision)
   expect(expected.revision).toBe(oracle.revision + 1)
@@ -302,6 +304,147 @@ async function refuseUnsupportedWrites(stores: Setup) {
   expect(await stores.flow.read(stores.id)).toEqual(row)
 }
 
+function onePerPage(client: RecordLifecycleClient): RecordLifecycleClient {
+  return {
+    ...client,
+    async listLifecycleAttempts({ changeId, after }, target) {
+      const { items } = await client.listLifecycleAttempts({ changeId }, target)
+      const at = after ? items.findIndex(({ id }) => id === after) + 1 : 0
+      return {
+        items: items.slice(at, at + 1),
+        nextCursor: at + 1 < items.length ? items[at]!.id : null,
+      }
+    },
+  }
+}
+
+const requirement = (id: string, stageRecordId: string) => ({
+  id,
+  stageRecordId,
+  stepOrdinal: 0,
+  stepSlug: 'first',
+  floor: 'proof',
+  reason: 'required',
+  requirePullRequest: false,
+  expectedExitCode: 0,
+  expectedStatus: 'done',
+  floorDeferrable: true,
+  sessionId: session,
+  createdAt: stamp(1),
+  operatorRuling: false,
+  satisfiedAt: null,
+  satisfiedStepOrdinal: null,
+  satisfiedStepSlug: null,
+  satisfiedEvidence: null,
+  abandonedAt: null,
+  abandonedReason: null,
+})
+
+async function childrenFollowTheStep(client: RecordLifecycleClient, { flow, id }: Setup) {
+  const [met, dropped, textId] = [newRecordId(), newRecordId(), newRecordId()]
+  const obligations = async () =>
+    (await client.listLifecycleObligations({ changeId: id }, destination)).items
+  const texts = async () =>
+    (await client.listLifecycleStepTexts({ changeId: id }, destination)).items
+  const first = (await flow.read(id))!
+  const review = {
+    state: 'running' as const,
+    activeSlug: 'review',
+    activeOrdinal: 2,
+    closedStepNotes: [note(1, 'first', 1)],
+    updatedAt: stamp(1),
+  }
+  for (const [row, values, reason] of [
+    [
+      first,
+      { ...review, sessionId: cursorOwnerAfter('compose', null, 'other-session') },
+      'session',
+    ],
+    [{ ...first, revision: first.revision + 1 }, review, 'lifecycle step'],
+  ] as const)
+    expect(() =>
+      flow.write(row, {
+        intent: 'advance',
+        payload: {
+          requestId: newRecordId(),
+          stage: { id, expectedRevision: first.revision, values },
+        },
+      }),
+    ).toThrow(reason)
+  await flow.write(first, {
+    intent: 'advance',
+    payload: {
+      ...payload('advance', first, review),
+      obligationInserts: [requirement(met, id), requirement(dropped, id)],
+    },
+    texts: [{ id: textId, stepOrdinal: 2, stepSlug: 'review', body: 'kept', createdAt: stamp(1) }],
+  })
+  const second = (await flow.read(id))!
+  expect((await obligations()).map((row) => row.stageAttemptId)).toEqual([
+    second.attempt_id!,
+    second.attempt_id!,
+  ])
+  expect(await texts()).toMatchObject([
+    { id: textId, body: 'kept', stageAttemptId: second.attempt_id },
+  ])
+  const closedStepNotes = [...review.closedStepNotes, note(3, 'review', 2)]
+  await flow.write(second, {
+    intent: 'advance',
+    payload: {
+      ...payload('advance', second, {
+        ...review,
+        activeSlug: 'last',
+        activeOrdinal: 3,
+        closedStepNotes,
+        updatedAt: stamp(2),
+      }),
+      obligationUpdates: [
+        {
+          id: met,
+          stageRecordId: id,
+          satisfiedAt: stamp(2),
+          satisfiedStepOrdinal: 2,
+          satisfiedStepSlug: 'review',
+          satisfiedEvidence: ['proof'],
+        },
+      ],
+    },
+  })
+  const third = (await flow.read(id))!
+  await flow.write(third, {
+    intent: 'abandon',
+    payload: {
+      ...payload('abandon', third, {
+        state: 'abandoned',
+        closedStepNotes: [...closedStepNotes, note(4, 'last', 3)],
+        updatedAt: stamp(3),
+      }),
+      obligationUpdates: [
+        {
+          id: dropped,
+          stageRecordId: id,
+          abandonedAt: stamp(3),
+          abandonedReason: 'flow abandoned',
+        },
+      ],
+      deleteTextIds: [textId],
+    },
+  })
+  const settled = await obligations()
+  expect(settled.find((row) => row.id === met)?.satisfiedStepSlug).toBe('review')
+  expect(settled.find((row) => row.id === dropped)?.abandonedReason).toBe('flow abandoned')
+  expect(await texts()).toEqual([])
+  const ended = (await flow.read(id))!
+  expect(JSON.parse(ended.closed)).toHaveLength(3)
+  const paged = flowCursorStore(
+    onePerPage(client),
+    destination,
+    { project, taskRecordId: null },
+    () => definition,
+  )
+  expect(await paged.read(id)).toEqual(ended)
+}
+
 export function flowCursorContract(
   client: () => RecordLifecycleClient,
   projectId: () => string,
@@ -326,6 +469,15 @@ export function flowCursorContract(
         closedStepNotes: trail,
         updatedAt: stamp(8),
       })
+    } finally {
+      stores.database.close()
+    }
+  })
+
+  test('a flow carries its obligations and texts through advance and abandon', async () => {
+    const stores = await setup(client(), projectId(), seed())
+    try {
+      await childrenFollowTheStep(client(), stores)
     } finally {
       stores.database.close()
     }

@@ -109,16 +109,18 @@ const target = z.union([z.literal('open'), moveId])
 const stamp = z.iso.datetime()
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
 const named = z.object({ attemptId: moveId })
+/** The hosted record refuses a bare string in a JSON column, so both stores refuse it here. */
+const json = z.json().refine((value) => typeof value !== 'string')
 const move = fence
   .extend({
     expect: named.extend({ updatedAt: stamp }).optional(),
-    record: named.extend({ outputs: z.json() }).optional(),
+    record: named.extend({ outputs: json }).optional(),
     pin: z
       .object({
         workflowVersionId: moveId,
         catalogueVersionId: moveId,
         arguments: z.record(z.string(), z.json()),
-        stepPlan: z.json(),
+        stepPlan: json,
       })
       .optional(),
     open: z
@@ -131,12 +133,12 @@ const move = fence
     close: named
       .extend({
         status: z.enum(['done', 'failed']),
-        outputs: z.json(),
+        outputs: json,
         endedAt: stamp,
       })
       .optional(),
-    wait: named.extend({ name: z.string().min(1), payload: z.json() }).optional(),
-    resume: named.extend({ outputs: z.json() }).optional(),
+    wait: named.extend({ name: z.string().min(1), payload: json }).optional(),
+    resume: named.extend({ outputs: json }).optional(),
     obligations: z
       .object({
         add: z
