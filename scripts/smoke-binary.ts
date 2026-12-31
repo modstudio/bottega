@@ -237,7 +237,7 @@ try {
   mkdirSync(setupRepository)
   writeFileSync(join(setupRepository, 'README.md'), 'setup binary smoke\n')
   await run(['git', 'init', '--initial-branch=main'], setupRepository)
-  await run(['git', 'config', 'user.email', 'smoke@example.invalid'], setupRepository)
+  await run(['git', 'config', 'user.email', 'smoke@throwaway.local'], setupRepository)
   await run(['git', 'config', 'user.name', 'Binary Smoke'], setupRepository)
   await run(['git', 'add', 'README.md'], setupRepository)
   await run(['git', 'commit', '-m', 'DEV-1015 setup smoke fixture'], setupRepository)
@@ -355,7 +355,7 @@ try {
   writeFileSync(join(probeRepository, 'fixture.py'), '# python fixture\n')
   writeFileSync(join(probeRepository, 'fixture.ts'), '// TypeScript fixture\n')
   await run(['git', 'init', '--initial-branch=main'], probeRepository)
-  await run(['git', 'config', 'user.email', 'smoke@example.invalid'], probeRepository)
+  await run(['git', 'config', 'user.email', 'smoke@throwaway.local'], probeRepository)
   await run(['git', 'config', 'user.name', 'Binary Smoke'], probeRepository)
   await run(
     ['git', 'add', 'README.md', 'fixture.sh', 'fixture.php', 'fixture.py', 'fixture.ts'],
