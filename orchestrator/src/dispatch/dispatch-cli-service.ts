@@ -41,6 +41,7 @@ import { branchOf } from '../git/git-environment.ts'
 import { delegationMode } from '../jobs/delegation.ts'
 import { jobTakesFidelity } from '../jobs/job-fidelity.ts'
 import { JOBS, job } from '../jobs/jobs.ts'
+import { changeLabel } from '../lifecycle/change-label.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { admitTreeCreation } from '../lifecycle/tree-creation-admission.ts'
 import {
@@ -155,7 +156,9 @@ async function lookupChangeTaskKey(project: string, change: string): Promise<str
       destinationSpaceId: target.destinationSpaceId,
     })
     if (lifecycleChange.taskKey === null)
-      throw new Error(`change ${change} has no task; run ${PLATFORM_SLUG} change show ${change}`)
+      throw new Error(
+        `${changeLabel(lifecycleChange)} has no task; run ${PLATFORM_SLUG} change show ${change}`,
+      )
     return lifecycleChange.taskKey
   } catch (error) {
     if (error instanceof RecordApiRequestError && error.status === 404) {

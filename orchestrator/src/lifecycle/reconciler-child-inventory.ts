@@ -17,7 +17,9 @@ import {
   changeTreeToken,
 } from './change-tree-child-name.ts'
 import type { ChangeTreeRow } from './change-tree-recorded-rows.ts'
-import type { OrphanReport } from './unkeyed-flow-report.ts'
+import type { ReconcilePassResult } from './reconciler.ts'
+
+type OrphanReport = ReconcilePassResult['reports'][number]
 
 const hasLocalComposeChild = (row: Pick<ChangeTreeRow, 'tree' | 'children'>): boolean =>
   Boolean(

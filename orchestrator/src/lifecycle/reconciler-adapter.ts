@@ -5,7 +5,6 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
-  KeyedLifecycleChangeRecord,
   LifecycleChangeRecord,
   LifecycleClaimRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -22,12 +21,14 @@ import { RecordApiRequestError } from '../record/record-api-client.ts'
 import { ProjectRecordDestinationRefusal } from '../record/record-project-destination-client.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import { branchTip, removeBranch } from '../worktree/worktree-remove.ts'
+import { changeLabel } from './change-label.ts'
 import {
   type ChangeTreeRow,
   changeTreePathProjects,
   lockedChangeIds,
   lockedChangeWorktrees,
   matchesChangeSelector,
+  openTasklessTreeFinish,
   projectChangeRows,
   worktreeForChangeTree,
 } from './change-tree-recorded-rows.ts'
@@ -59,7 +60,8 @@ import { observe, observesLandedBranch } from './reconciler-tree-observation.ts'
 import { type NamedTreeRule, passesNamedTree, releaseHolders } from './run-tree-namers.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
-import { type OrphanReport, unkeyedFlowReport } from './unkeyed-flow-report.ts'
+
+type OrphanReport = ReconcilePassResult['reports'][number]
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = ChangeTreeRow
@@ -94,7 +96,7 @@ async function adoptClosedOrphan(input: {
   service: LifecycleService
   session: string
   machine: string
-  change: KeyedLifecycleChangeRecord
+  change: LifecycleChangeRecord
   found: ReturnType<typeof observedChangeWorktrees>[number]
   destination: Destination
 }): Promise<OrphanReport | null> {
@@ -104,7 +106,7 @@ async function adoptClosedOrphan(input: {
   if (disposition === 'held')
     return {
       changeId: change.id,
-      changeKey: change.taskKey,
+      changeKey: changeLabel(change, true),
       kind: 'keep',
       reason: 'leased by another session',
     }
@@ -122,7 +124,7 @@ async function adoptClosedOrphan(input: {
         throw cause
       return {
         changeId: change.id,
-        changeKey: change.taskKey,
+        changeKey: changeLabel(change, true),
         kind: 'keep',
         reason: 'leased by another session',
       }
@@ -162,7 +164,6 @@ type ProjectOrphanAdoption = {
   project: Project
   destination: Destination
   maintenance: ReconcilePassResult['maintenance']
-  unkeyedReports: Map<string, OrphanReport>
 }
 
 async function adoptRecordedOrphan(
@@ -170,14 +171,10 @@ async function adoptRecordedOrphan(
   change: LifecycleChangeRecord,
   found: ReturnType<typeof observedChangeWorktrees>[number],
 ): Promise<OrphanReport | null> {
-  if (change.taskKey === null) {
-    input.unkeyedReports.set(change.id, unkeyedFlowReport(change))
-    return null
-  }
   if (change.outcome === null) return null
   const resources = await input.service.resources({ changeId: change.id }, input.destination)
   if (resources.some((resource) => resource.kind === 'tree')) return null
-  return adoptClosedOrphan({ ...input, change: { ...change, taskKey: change.taskKey }, found })
+  return adoptClosedOrphan({ ...input, change, found })
 }
 
 async function adoptProjectOrphans(input: ProjectOrphanAdoption): Promise<OrphanReport[]> {
@@ -226,7 +223,6 @@ async function adoptOrphanFindings(input: {
   machine: string
   selector?: string
   maintenance: ReconcilePassResult['maintenance']
-  unkeyedReports: Map<string, OrphanReport>
 }): Promise<OrphanReport[]> {
   const reports: OrphanReport[] = []
   for (const project of projectsIncludingRetired()) {
@@ -245,8 +241,7 @@ async function changeRows(input: {
   machine?: string
   selectedOnly?: boolean
   maintenance?: ReconcilePassResult['maintenance']
-  unkeyedReports?: Map<string, OrphanReport>
-  unkeyedTrees?: Pick<Row, 'tree' | 'children'>[]
+  onOpenFlow?: (row: Row, reason: string) => void
   onRefusal?: (project: Project, error: ProjectRecordDestinationRefusal) => void
 }): Promise<Row[]> {
   const service = lifecycleService(selectLifecycleClient().client)
@@ -265,8 +260,7 @@ async function changeRows(input: {
         selector: input.selector,
         machine: input.machine,
         selectedOnly: input.selectedOnly ?? false,
-        unkeyedReports: input.unkeyedReports,
-        unkeyedTrees: input.unkeyedTrees,
+        onOpenFlow: input.onOpenFlow,
         service,
         destination,
       })),
@@ -285,7 +279,10 @@ async function archive(row: Row): Promise<{ branch: string; archiveRef: string }
     tip,
     taskKey: row.change.taskKey,
     reason: 'change-release',
-    note: `change-tree release ${row.change.id}`,
+    note:
+      row.change.taskKey === null
+        ? `${changeLabel(row.change)} tree release`
+        : `change-tree release ${row.change.id}`,
   })
   return { branch: archived.branch, archiveRef: archived.archiveRef }
 }
@@ -334,7 +331,7 @@ async function prepareRequestedRelease(input: {
     return recordReleasedDesire(row, input.service, input.ownerSession, input.machine)
   input.reports.push({
     changeId: row.change.id,
-    changeKey: row.change.taskKey,
+    changeKey: changeLabel(row.change, true),
     kind: decision.kind,
     reason: decision.reason,
     remedy: decision.remedy,
@@ -612,6 +609,43 @@ function machineReconcilerPorts(input: {
   }
 }
 
+function reportOpenFlow(reports: ReconcilePassResult['reports'], row: Row, reason: string) {
+  reports.push({
+    changeId: row.change.id,
+    changeKey: changeLabel(row.change),
+    kind: 'keep',
+    reason,
+  })
+}
+
+async function prepareSweepRelease(
+  input: Parameters<typeof prepareRequestedRelease>[0],
+  beforeLease: LifecycleChangeRecord,
+): Promise<Row | undefined> {
+  const { row, service, reports } = input
+  if (row.change.outcome !== null) return prepareRequestedRelease(input)
+  // A release already asked for is finished even while the flow is open.
+  if (row.change.taskKey !== null || row.tree.desired === 'released') return row
+
+  const change = await service.get(row.change.id, row.destination)
+  if (
+    change.epoch !== row.change.epoch ||
+    reconcileLeaseDisposition(change, input.ownerSession) !== 'reuse'
+  )
+    throw new Error(`${changeLabel(change)} lost its release lease`)
+  const fresh = { ...row, change }
+  if (change.taskKey === null && change.outcome === null) {
+    const finish = await openTasklessTreeFinish(fresh, service, beforeLease)
+    if (finish.kind === 'keep') {
+      reportOpenFlow(reports, fresh, finish.reason)
+      return
+    }
+  }
+  if (change.taskKey !== null && change.outcome === null)
+    return fresh.tree.desired === 'released' ? fresh : undefined
+  return prepareRequestedRelease({ ...input, row: fresh })
+}
+
 export async function reconcileMachineChangeTrees(input: {
   selector?: string
   readTreeHolders: ReadTreeHolders
@@ -623,7 +657,6 @@ export async function reconcileMachineChangeTrees(input: {
   const machine = machineId()
   const ownerSession = sessionId()
   if (!ownerSession) throw new Error('change reconciliation requires an active session identity')
-  const unkeyedReports = new Map<string, OrphanReport>()
   const maintenance: ReconcilePassResult['maintenance'] = []
   const orphanReports = await adoptOrphanFindings({
     service,
@@ -631,12 +664,10 @@ export async function reconcileMachineChangeTrees(input: {
     machine,
     selector,
     maintenance,
-    unkeyedReports,
   })
   maintenance.push(...reconcileMaintenance())
-  const unkeyedTrees: Pick<Row, 'tree' | 'children'>[] = []
-  const inventoryRows = await changeRows({ machine, maintenance, unkeyedTrees })
-  orphanReports.push(...childOrphanReports([...inventoryRows, ...unkeyedTrees]))
+  const inventoryRows = await changeRows({ machine, maintenance })
+  orphanReports.push(...childOrphanReports(inventoryRows))
   const leases: RowLease[] = []
   const preparedRows: (Row | undefined)[] = []
   const initialReports: ReconcilePassResult['reports'] = orphanReports
@@ -651,7 +682,7 @@ export async function reconcileMachineChangeTrees(input: {
     selector,
     machine,
     selectedOnly: true,
-    unkeyedReports,
+    onOpenFlow: (row, reason) => reportOpenFlow(initialReports, row, reason),
   })) {
     try {
       const lease = await acquireRowLease({
@@ -663,30 +694,30 @@ export async function reconcileMachineChangeTrees(input: {
       if (!lease) {
         initialReports.push({
           changeId: row.change.id,
-          changeKey: row.change.taskKey,
+          changeKey: changeLabel(row.change, true),
           kind: 'keep',
           reason: 'leased by another session',
-          remedy: `${PLATFORM_SLUG} change reconcile ${row.change.taskKey}`,
+          remedy: `${PLATFORM_SLUG} change reconcile ${row.change.taskKey ?? row.change.id}`,
         })
         continue
       }
       leases.push(lease)
       preparedRows.push(
-        lease.row.change.outcome === null
-          ? lease.row
-          : await prepareRequestedRelease({ ...context, row: lease.row, reports: initialReports }),
+        await prepareSweepRelease(
+          { ...context, row: lease.row, reports: initialReports },
+          row.change,
+        ),
       )
     } catch (cause) {
       initialReports.push({
         changeId: row.change.id,
-        changeKey: row.change.taskKey,
+        changeKey: changeLabel(row.change, true),
         kind: 'stop',
         reason: cause instanceof Error ? cause.message : String(cause),
-        remedy: `${PLATFORM_SLUG} change reconcile ${row.change.taskKey}`,
+        remedy: `${PLATFORM_SLUG} change reconcile ${row.change.taskKey ?? row.change.id}`,
       })
     }
   }
-  initialReports.push(...unkeyedReports.values())
   try {
     const result = await reconcileChangeTrees({
       machine,
@@ -918,7 +949,7 @@ export async function reclaimMachineChangeTree(
   })
   if (!lease)
     throw new Error(
-      `change ${candidate.change.taskKey} is leased by another session; ${PLATFORM_SLUG} change reconcile ${candidate.change.taskKey}`,
+      `${changeLabel(candidate.change)} is leased by another session; ${PLATFORM_SLUG} change reconcile ${candidate.change.taskKey ?? candidate.change.id}`,
     )
   try {
     return await executeForcedReclaim({

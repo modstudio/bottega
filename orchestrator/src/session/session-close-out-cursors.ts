@@ -3,6 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { changeLabel } from '../lifecycle/change-label.ts'
 import {
   isKeylessExplore,
   type TaskFlowOpenSessionStageRow as OpenCursor,
@@ -43,7 +44,7 @@ function reportRemainingCursor(
 function reportHeldTasklessFlow(cursor: OpenCursor, process: SessionProcessLine[]): boolean {
   if (!cursor.listed_flow || cursor.workflow_key) return false
   process.push({
-    item: `flow ${cursor.number}`,
+    item: changeLabel(cursor.listed_flow.change),
     reason: 'open flow without a task is held',
     evidence: cursor.record_id,
     remedy: `${PLATFORM_SLUG} change show ${cursor.record_id}`,

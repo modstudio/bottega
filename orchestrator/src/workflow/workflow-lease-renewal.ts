@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/lifecycle-contract.ts'
 import { LIFECYCLE_LEASE_MAX_SECONDS } from '../../../shared/lifecycle-contract.ts'
 import { renderRefusalLine } from '../../../shared/refusal.ts'
+import { changeLabel } from '../lifecycle/change-label.ts'
 import { changeLeaseHeld, foreignChangeLeaseHeld } from '../lifecycle/change-lease.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import { projectByName } from '../project/project-read.ts'
@@ -66,8 +67,8 @@ async function retakeBoundCursorLease(input: {
       return
     }
     if (error instanceof RecordApiRequestError && error.code === 'lifecycle_write_fenced') {
-      const { id, taskKey, number } = input.change
-      const label = taskKey === null ? `flow ${number}` : `change ${taskKey}`
+      const { id, taskKey } = input.change
+      const label = changeLabel(input.change)
       const remedy = taskKey === null ? `show ${id}` : `resume ${taskKey}`
       throw new Error(`${label} lease was lost; run ${PLATFORM_SLUG} change ${remedy}`)
     }
@@ -109,13 +110,17 @@ async function boundCursorTarget(input: LeaseRenewal) {
 export async function renewBoundCursorLease(input: LeaseRenewal): Promise<number | undefined> {
   const changeId = listedRowChange(input.row)
   if (!changeId) return
-  if (!input.session)
+  if (!input.session && input.row.workflow_key)
     throw new Error(
       `cursor ${input.row.id} is bound to a change but the caller has no session; run ${PLATFORM_SLUG} change resume ${input.row.workflow_key}`,
     )
   const { client, destination } = await boundCursorTarget(input)
   const change =
     input.row.listed_flow?.change ?? (await client.getLifecycleChange(changeId, destination))
+  if (!input.session)
+    throw new Error(
+      `${changeLabel(change)} needs a caller session; run ${PLATFORM_SLUG} change show ${change.id}`,
+    )
   try {
     await client.renewLifecycleLease(
       changeId,
@@ -192,7 +197,9 @@ export function refuseHeldFlow(
   now = Date.now(),
 ): asserts session is string {
   if (!session)
-    throw new Error(`flow ${row.id} needs a caller session; run the command from a session`)
+    throw new Error(
+      `${changeLabel({ taskKey: null, number: row.id })} needs a caller session; run the command from a session`,
+    )
   const change = flowLeaseChange(row)
   if (foreignChangeLeaseHeld(change, session, now))
     throw lifecycleLeaseHeldRefusal(
@@ -235,7 +242,10 @@ export async function renewOwnedFlow<T extends FlowLeaseRow>(
     current.change.epoch !== lease.epoch
   )
     throw new Error(
-      [takeover, `flow ${row.id} step ${row.step_slug} changed; rerun the command`]
+      [
+        takeover,
+        `${changeLabel({ taskKey: null, number: row.id })} step ${row.step_slug} changed; rerun the command`,
+      ]
         .filter(Boolean)
         .join(' '),
     )
@@ -252,8 +262,8 @@ function flowTakeover(
 ): string | null {
   if (ownerSession === session) return null
   return ownerSession && leaseUntil
-    ? `Took over flow ${number} from session ${ownerSession}, whose hold ended at ${leaseUntil}.`
-    : `Took over flow ${number} after its lease was released.`
+    ? `Took over ${changeLabel({ taskKey: null, number })} from session ${ownerSession}, whose hold ended at ${leaseUntil}.`
+    : `Took over ${changeLabel({ taskKey: null, number })} after its lease was released.`
 }
 
 async function takeFlowLease(

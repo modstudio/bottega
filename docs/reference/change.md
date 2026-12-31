@@ -29,7 +29,7 @@ hosted lifecycle changes
 
 ## bottega change close
 
-**Synopsis:** `bottega change close [task-key] [--dry-run] [--space <slug|id>]`
+**Synopsis:** `bottega change close [task-key-or-change-id] [--dry-run] [--space <slug|id>]`
 
 close finished changes, including landed work, once their resources are gone
 

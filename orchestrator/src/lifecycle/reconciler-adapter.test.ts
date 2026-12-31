@@ -2,11 +2,6 @@ import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type {
-  KeyedLifecycleChangeRecord,
-  LifecycleChangeRecord,
-  LifecycleResourceRecord,
-} from '../../../shared/lifecycle-contract.ts'
 import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import {
   addProject,
@@ -27,16 +22,16 @@ import {
 import { closeOutRun, releaseRunFailoverAttempts } from '../close/close-out.ts'
 import { db } from '../database/db.ts'
 import { acquireIssueLease } from '../issue/issue-lease.ts'
-import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { ProjectRecordDestinationRefusal } from '../record/record-project-destination-client.ts'
 import * as processInventory from '../resources/process-inventory.ts'
-import * as resourceClaims from '../resources/resource-claims.ts'
+import { recipePortBlockLeases } from '../resources/resource-claims.ts'
 import * as worktreeRemove from '../worktree/worktree-remove.ts'
 import { changeTreeToken } from './change-tree-child-name.ts'
 import { LiveClaimRemovalError } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import { formatReconcilePass } from './reconciler.ts'
+import { change, tree, withRequestedRelease } from './reconciler-adapter.fixture.ts'
 import {
   assertPlainRemovalHasNoLiveClaim,
   executeForcedReclaim,
@@ -114,195 +109,39 @@ test.each([
   expect(removed).toBe(false)
 })
 
-const change: KeyedLifecycleChangeRecord = {
-  id: 'change',
-  projectId: 'project',
-  taskKey: 'DEV-2088',
-  attempt: 1,
-  mode: 'default',
-  number: null,
-  kind: null,
-  currentAt: null,
-  currentStage: null,
-  outcome: 'done',
-  ownerSession: null,
-  ownerMachine: null,
-  leaseUntil: null,
-  epoch: 2,
-  createdAt: '2026-12-16T00:00:00.000Z',
-  updatedAt: '2026-12-16T00:00:00.000Z',
-}
-const tree: LifecycleResourceRecord = {
-  id: 'tree',
-  changeId: change.id,
-  parentId: null,
-  name: null,
-  machine: 'machine',
-  kind: 'tree',
-  path: '/retired/project/.claude/worktrees/change',
-  branch: 'DEV-2088-change',
-  desired: 'released',
-  observed: 'present',
-  observedAt: null,
-  epoch: 2,
-  undo: null,
-  createdAt: change.createdAt,
-  updatedAt: change.updatedAt,
-}
-
-async function withRequestedRelease(
-  run: (fixture: {
-    repository: string
-    path: string
-    projectId: string
-    tree: () => LifecycleResourceRecord
-    interruptTeardown: (interrupt: boolean) => void
-  }) => Promise<void>,
-  flow?: 'locked' | 'unlocked' | 'adoption-only',
-) {
-  const repository = gitRepository('requested-release')
-  const path = `${repository}-tree`
-  const priorSession = process.env.CLAUDE_CODE_SESSION_ID
-  process.env.CLAUDE_CODE_SESSION_ID = 'requested-release-test'
-  const projectId = addProject(`requested-release-${crypto.randomUUID()}`, repository)
-  db()
-    .query('UPDATE project SET settings=? WHERE record_id=?')
-    .run(
-      JSON.stringify({
-        trunk: 'main',
-        space: 'space-a',
-      }),
-      projectId,
-    )
-  const changeRecord: LifecycleChangeRecord = {
-    ...change,
-    id: crypto.randomUUID(),
-    projectId,
-    outcome: null,
-    ...(flow ? { number: 7, taskKey: null, currentStage: 'explore' } : {}),
-  }
-  let projectReads = 0
-  let treeRecord: LifecycleResourceRecord = {
-    ...tree,
-    id: '01a28041-4421-7695-a32d-19939cef0d68',
-    changeId: changeRecord.id,
-    machine: machineId(),
-    path,
-    desired: 'present',
-  }
-  let child: LifecycleResourceRecord = {
-    ...treeRecord,
-    id: 'ports-child',
-    parentId: treeRecord.id,
-    kind: 'ports',
-    path: null,
-    branch: null,
-  }
-  let interrupted = false
-  try {
-    git(repository, 'update-ref', 'refs/remotes/origin/main', git(repository, 'rev-parse', 'HEAD'))
-    git(repository, 'worktree', 'add', '-b', treeRecord.branch!, path)
-    if (flow !== 'unlocked')
-      git(
-        repository,
-        'worktree',
-        'lock',
-        '--reason',
-        `${PLATFORM_SLUG} ${changeRecord.id} e2`,
-        path,
-      )
-    installRecordApiClient({
-      ...createMemoryRecordApiClient(),
-      whoami: async () => ({
-        user: { id: 'user-a' },
-        activeSpaceId: 'space-a',
-        personalSpaceId: 'space-a',
-        memberships: [{ space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' }],
-      }),
-      listLifecycleChanges: async ({ projectId: requested }) => ({
-        // The final scan can miss a row that was visible during orphan adoption.
-        items:
-          requested === projectId && (++projectReads < 3 || flow !== 'adoption-only')
-            ? [changeRecord]
-            : [],
-        nextCursor: null,
-      }),
-      listLifecycleResources: async () => ({ items: [treeRecord, child], nextCursor: null }),
-      listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
-      takeLifecycleLease: async () => {
-        if (flow) throw new Error('the unkeyed flow must not be leased for reconciliation')
-        return {
-          epoch: changeRecord.epoch,
-          leaseUntil: new Date(Date.now() + 60_000).toISOString(),
-        }
-      },
-      releaseLifecycleLease: async () => ({ released: true }),
-      writeLifecycleResourceObservation: async (id, { desired, observed }) => {
-        if (id === child.id) {
-          if (interrupted) throw new Error('child observation interrupted')
-          child = { ...child, desired: desired ?? child.desired, observed }
-          return child
-        }
-        treeRecord = { ...treeRecord, desired: desired ?? treeRecord.desired, observed }
-        return treeRecord
-      },
-    })
-    await run({
-      repository,
-      path,
-      projectId,
-      tree: () => treeRecord,
-      interruptTeardown: (interrupt) => {
-        interrupted = interrupt
-      },
-    })
-  } finally {
-    installRecordApiClient(createMemoryRecordApiClient())
-    if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
-    else process.env.CLAUDE_CODE_SESSION_ID = priorSession
-    db().query('DELETE FROM project WHERE record_id=?').run(projectId)
-    removeGitRepository(path)
-    removeGitRepository(repository)
-  }
-}
-
 const noTreeHolders = async () => () => []
 
-test.each(['locked', 'unlocked', 'adoption-only'] as const)(
-  'the reconciler reports flow 7 once and leaves its tree and children alone (%s)',
-  async (flow) => {
-    await withRequestedRelease(async ({ path, tree }) => {
-      const token = changeTreeToken(tree().id)
-      const inventory = spyOn(resourceClaims, 'recipePortBlockLeases').mockReturnValue([
-        { allocationKey: 'ports:21010', label: token },
-      ])
-      try {
-        tree().desired = 'released'
-        const before = { ...tree() }
-        const result = await reconcileMachineChangeTrees({
-          selector: tree().changeId,
-          readTreeHolders: noTreeHolders,
-        })
-        expect(formatReconcilePass(result).filter((line) => line.startsWith('flow 7 '))).toEqual([
-          'flow 7 keep: has no task and is kept for the flow engine',
-        ])
-        expect(result.reports).toEqual([
-          {
-            changeId: tree().changeId,
-            changeKey: 'flow 7',
-            kind: 'keep',
-            reason: 'has no task and is kept for the flow engine',
-          },
-        ])
-        expect(inventory).toHaveBeenCalled()
-        expect(tree()).toEqual(before)
-        expect(existsSync(path)).toBeTrue()
-      } finally {
-        inventory.mockRestore()
-      }
-    }, flow)
-  },
-)
+test.each([
+  ['finished', 'released', 'reconciled'],
+  ['open', 'keep', 'a step is running'],
+  ['requested', 'released', 'reconciled'],
+  ['dirty', 'keep', 'modified or untracked file'],
+  ['unpushed', 'released', 'unlanded commits; archived at'],
+  ['opened-during-lease', 'keep', 'a step is running'],
+] as const)('sweep reconciles a %s taskless flow', async (flow, kind, reason) => {
+  await withRequestedRelease(async ({ repository, path, tree, children }) => {
+    if (flow === 'requested') tree().desired = 'released'
+    if (flow === 'dirty' || flow === 'unpushed') writeFileSync(join(path, 'work'), 'unique work')
+    if (flow === 'unpushed') {
+      git(path, 'add', 'work')
+      git(path, 'commit', '-m', 'unique work')
+    }
+    const result = await reconcileMachineChangeTrees({
+      selector: tree().changeId,
+      readTreeHolders: noTreeHolders,
+    })
+    expect(formatReconcilePass(result)[0]).toContain(`flow 7 ${kind}:`)
+    expect(formatReconcilePass(result)[0]).toContain(reason)
+    expect(existsSync(path)).toBe(kind !== 'released')
+    expect(existsSync(join(repository, 'taskless-flow.sqlite'))).toBe(kind !== 'released')
+    expect(
+      recipePortBlockLeases(db()).some(({ label }) => label === changeTreeToken(tree().id)),
+    ).toBe(kind !== 'released')
+    expect(children().map((child) => child.observed)).toEqual(
+      Array(2).fill(kind === 'released' ? 'absent' : 'present'),
+    )
+  }, flow)
+})
 
 test('a process-held requested release records the desire and reconciles after the process leaves', async () => {
   await withRequestedRelease(async (fixture) => {

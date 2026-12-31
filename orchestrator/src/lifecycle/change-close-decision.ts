@@ -10,10 +10,12 @@ import type {
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import type { StatusCategory } from '../../../shared/tracker-status-category.ts'
 import { foreignChangeLeaseHeld } from './change-lease.ts'
+import { tasklessFlowFinish } from './taskless-flow-finish.ts'
 
 export type ChangeCloseFacts = {
   change: LifecycleChangeRecord
   attempts: ReadonlyMap<LifecycleStage, LifecycleAttemptRecord>
+  flowAttempts?: readonly LifecycleAttemptRecord[]
   resources: readonly LifecycleResourceRecord[]
   liveRuns: readonly string[]
   openCursors: readonly string[]
@@ -53,7 +55,10 @@ function finishedEvidence(facts: ChangeCloseFacts): ChangeCloseDecision {
   )
 }
 
-export function decideChangeClose(facts: ChangeCloseFacts): ChangeCloseDecision {
+export function decideChangeClose(
+  facts: ChangeCloseFacts,
+  flowLease = facts.change,
+): ChangeCloseDecision {
   const { change, resources, liveRuns, openCursors, machine, session, now, branch } = facts
   if (change.outcome !== null) return keep(`already closed as ${change.outcome}`)
   const left = resources.filter((row) => row.observed !== 'absent' || row.observedAt === null)
@@ -74,5 +79,7 @@ export function decideChangeClose(facts: ChangeCloseFacts): ChangeCloseDecision 
   if (tree && tree.machine !== machine) return keep(`tree belongs to machine ${tree.machine}`)
   if (branch?.state === 'present') return keep(`branch ${branch.name} still exists`)
   if (branch?.state === 'unreadable') return keep(`branch ${branch.name} could not be read`)
-  return finishedEvidence(facts)
+  return change.taskKey === null
+    ? tasklessFlowFinish(facts.flowAttempts ?? [...facts.attempts.values()], flowLease, now)
+    : finishedEvidence(facts)
 }

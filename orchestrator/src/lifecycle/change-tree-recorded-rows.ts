@@ -3,7 +3,6 @@
 
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type {
-  KeyedLifecycleChangeRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -15,13 +14,13 @@ import { MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS } from '../project/worktree-di
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
+import { tasklessFlowFinish } from './taskless-flow-finish.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
-import { type OrphanReport, unkeyedFlowReport } from './unkeyed-flow-report.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 
 export type ChangeTreeRow = {
-  change: KeyedLifecycleChangeRecord
+  change: LifecycleChangeRecord
   tree: LifecycleResourceRecord
   projectName: string
   projectPath: string
@@ -50,7 +49,7 @@ export function matchesChangeSelector(
 }
 
 export function selectedChangeTreeRow(input: {
-  change: KeyedLifecycleChangeRecord
+  change: LifecycleChangeRecord
   tree: LifecycleResourceRecord
   machine: string
 }): boolean {
@@ -65,19 +64,9 @@ function treeInventory(resources: LifecycleResourceRecord[]) {
   return tree ? { tree, children: resources.filter((item) => item.parentId === tree.id) } : null
 }
 
-async function addUnkeyedTree(
-  input: Pick<Parameters<typeof projectChangeRows>[0], 'unkeyedTrees' | 'service' | 'destination'>,
-  changeId: string,
-) {
-  if (!input.unkeyedTrees) return
-  const resources = await input.service.resources({ changeId }, input.destination)
-  const inventory = treeInventory(resources)
-  if (inventory) input.unkeyedTrees.push(inventory)
-}
-
 function row(input: {
   project: Project
-  change: KeyedLifecycleChangeRecord
+  change: LifecycleChangeRecord
   resources: LifecycleResourceRecord[]
   destination: Destination
 }): ChangeTreeRow | null {
@@ -94,8 +83,22 @@ function row(input: {
     : null
 }
 
-function selected(candidate: ChangeTreeRow, machine: string | undefined, selectedOnly: boolean) {
-  return !selectedOnly || selectedChangeTreeRow({ ...candidate, machine: machine! })
+export async function openTasklessTreeFinish(
+  row: ChangeTreeRow,
+  service: LifecycleService,
+  lease = row.change,
+) {
+  const attempts = await service.attempts({ changeId: row.change.id }, row.destination)
+  return tasklessFlowFinish(attempts, lease, Date.now())
+}
+
+async function selectRow(row: ChangeTreeRow, input: Parameters<typeof projectChangeRows>[0]) {
+  if (!input.selectedOnly || selectedChangeTreeRow({ ...row, machine: input.machine! })) return true
+  if (row.change.taskKey !== null || row.tree.machine !== input.machine) return false
+  const finish = await openTasklessTreeFinish(row, input.service)
+  if (finish.kind === 'close') return true
+  input.onOpenFlow?.(row, finish.reason)
+  return false
 }
 
 export async function projectChangeRows(input: {
@@ -104,8 +107,7 @@ export async function projectChangeRows(input: {
   machine?: string
   selectedOnly: boolean
   service: LifecycleService
-  unkeyedReports?: Map<string, OrphanReport>
-  unkeyedTrees?: Pick<ChangeTreeRow, 'tree' | 'children'>[]
+  onOpenFlow?: (row: ChangeTreeRow, reason: string) => void
   destination: Destination
 }): Promise<ChangeTreeRow[]> {
   const rows: ChangeTreeRow[] = []
@@ -117,17 +119,12 @@ export async function projectChangeRows(input: {
     )
     for (const change of page.items) {
       if (!matchesChangeSelector(change, input.selector)) continue
-      if (change.taskKey === null) {
-        input.unkeyedReports?.set(change.id, unkeyedFlowReport(change))
-        await addUnkeyedTree(input, change.id)
-        continue
-      }
       const candidate = row({
         ...input,
-        change: { ...change, taskKey: change.taskKey },
+        change,
         resources: await input.service.resources({ changeId: change.id }, input.destination),
       })
-      if (candidate && selected(candidate, input.machine, input.selectedOnly)) rows.push(candidate)
+      if (candidate && (await selectRow(candidate, input))) rows.push(candidate)
     }
     after = page.nextCursor ?? undefined
   } while (after)

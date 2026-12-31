@@ -15,10 +15,11 @@ import {
   refuseLocalSpace,
   resolveChangeById,
 } from '../lifecycle/change-command-space.ts'
+import { changeLabel } from '../lifecycle/change-label.ts'
 import { resumeChange } from '../lifecycle/change-resume.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import { type LifecycleShowResult, lifecycleService } from '../lifecycle/lifecycle-service.ts'
-import { projectAt, projectByName } from '../project/projects.ts'
+import { projectAt, projectByName, projects } from '../project/projects.ts'
 import {
   LOCAL_LIFECYCLE_DESTINATION,
   lifecycleProjectClient,
@@ -200,7 +201,9 @@ async function showChangeById(
 ): Promise<void> {
   const { change, destination } = await resolveChangeById(selector)
   if (requested !== null && change.attempt !== requested)
-    throw new Error(`change ${selector} is attempt ${change.attempt}, not attempt ${requested}`)
+    throw new Error(
+      `${change.taskKey === null ? changeLabel(change) : `change ${selector}`} is attempt ${change.attempt}, not attempt ${requested}`,
+    )
   const result = await ports.service.showRecordedChange(change, destination)
   presentChange(result, options, ports)
 }
@@ -299,10 +302,31 @@ async function changeInspectionPorts(): Promise<ChangeShowPorts> {
   }
 }
 
+async function closeChangeCommand(key: string | undefined, options: { dryRun?: boolean }) {
+  const changeId = key && hasRecordIdShape(key) ? key : undefined
+  if (!changeId) await checkChangeSelection('close', key)
+  const selected = changeId ? await resolveChangeById(changeId) : undefined
+  const project =
+    selected && projects().find(({ recordId }) => recordId === selected.change.projectId)
+  if (selected && !project) throw new Error(projectRecordIdentityRefusal(selected.change.projectId))
+  const { closeFinishedChanges } = await import('../workflow/workflow-change-close.ts')
+  const counts = await closeFinishedChanges({
+    taskKey: changeId ? undefined : key?.toUpperCase(),
+    changeId,
+    project: project?.name,
+    dryRun: options.dryRun,
+    print: log,
+  })
+  log(
+    `done ${counts.done}, abandoned ${counts.abandoned}, keep ${counts.keep}, failed ${counts.failed}`,
+  )
+  if (counts.failed) process.exitCode = 1
+}
+
 export function registerChangeCommands(program: Command): void {
   const change = program.command('change').description('inspect lifecycle changes')
   change
-    .command('close [task-key]')
+    .command('close [task-key-or-change-id]')
     .description('close finished changes, including landed work, once their resources are gone')
     .option('--dry-run', 'report each decision without taking a lease or writing')
     .allowExcessArguments(false)
@@ -310,19 +334,7 @@ export function registerChangeCommands(program: Command): void {
       'after',
       `\nUse this after workflow cleanup or branch disposal, or to account for stranded changes. Release remaining resources with ${PLATFORM_SLUG} change reconcile on the owning machine. Land outstanding branch work or dispose of the branch with ${PLATFORM_SLUG} tree branch dispose. Finish any named run or cursor and wait for another session’s lease to clear. Landed work counts as finish evidence once any release, update or close stage that started is done. When finish evidence is missing, complete the workflow or record the task or branch disposition. If the record cannot be read, run ${PLATFORM_SLUG} record doctor and retry from an attributed session.\n\nExample\n  ${PLATFORM_SLUG} change close DEV-3084 --dry-run`,
     )
-    .action(async (key: string | undefined, options: { dryRun?: boolean }) => {
-      await checkChangeSelection('close', key)
-      const { closeFinishedChanges } = await import('../workflow/workflow-change-close.ts')
-      const counts = await closeFinishedChanges({
-        taskKey: key?.toUpperCase(),
-        dryRun: options.dryRun,
-        print: log,
-      })
-      log(
-        `done ${counts.done}, abandoned ${counts.abandoned}, keep ${counts.keep}, failed ${counts.failed}`,
-      )
-      if (counts.failed) process.exitCode = 1
-    })
+    .action(closeChangeCommand)
   change
     .command('list')
     .description('list one bounded page of lifecycle changes')

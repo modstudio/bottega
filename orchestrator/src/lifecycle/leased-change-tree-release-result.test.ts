@@ -27,3 +27,16 @@ test('a live-lease keep without a recorded owner still says another session hold
   const change = { id: 'change', taskKey: 'DEV-3004', leaseUntil: null } as LifecycleChangeRecord
   expect(leasedChangeTreeReleaseResult(change).reports[0]?.reason).toBe('leased by another session')
 })
+
+test('a taskless flow release report names the flow and reconciles by id', () => {
+  const change = {
+    id: 'flow-id',
+    taskKey: null,
+    number: 7,
+    leaseUntil: null,
+  } as LifecycleChangeRecord
+  expect(leasedChangeTreeReleaseResult(change).reports[0]).toMatchObject({
+    changeKey: 'flow 7',
+    remedy: `${PLATFORM_SLUG} change reconcile flow-id`,
+  })
+})

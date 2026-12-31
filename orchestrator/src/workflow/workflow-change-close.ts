@@ -4,7 +4,6 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
-  KeyedLifecycleChangeRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -17,10 +16,10 @@ import { db, sessionId } from '../database/db.ts'
 import { observeGitRef } from '../git/git-environment.ts'
 import { closeFinishedChange } from '../lifecycle/change-close.ts'
 import type { ChangeCloseFacts } from '../lifecycle/change-close-decision.ts'
+import { changeLabel } from '../lifecycle/change-label.ts'
 import { latestAttemptByStage } from '../lifecycle/lifecycle-next.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { liveClaimsForTree, provisionAttemptAlive } from '../lifecycle/tree-liveness.ts'
-import { unkeyedFlowReport } from '../lifecycle/unkeyed-flow-report.ts'
 import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { type Project, projectByName, projects } from '../project/project-read.ts'
 import { projectForTaskKey } from '../project/projects.ts'
@@ -59,14 +58,19 @@ export function recordedDisposal(
   )
 }
 
-type LocalRun = { project_record_id: string; launch_key: string; number: number }
+type LocalRun = {
+  project_record_id: string
+  launch_key: string | null
+  cursor_record_id: string | null
+  number: number
+}
 
 function readLocalRuns(database: Database, projectId?: string): LocalRun[] {
   const scope = projectId === undefined ? '' : ' AND project_record_id=?'
   return database
     .query<LocalRun, string[]>(
-      `SELECT project_record_id, launch_key, number FROM run
-       WHERE launch_key IS NOT NULL AND status NOT IN ${TERMINAL_RUN_STATUS_SQL}${scope}`,
+      `SELECT project_record_id, launch_key, cursor_record_id, number FROM run
+       WHERE (launch_key IS NOT NULL OR cursor_record_id IS NOT NULL) AND status NOT IN ${TERMINAL_RUN_STATUS_SQL}${scope}`,
     )
     .all(...(projectId === undefined ? [] : [projectId]))
 }
@@ -139,7 +143,7 @@ async function claimedRuns(
 }
 
 function closeFactsReader(input: {
-  change: KeyedLifecycleChangeRecord
+  change: LifecycleChangeRecord
   evidence: ProjectEvidence
   project: Project
   resources: LifecycleResourceRecord[]
@@ -162,15 +166,25 @@ function closeFactsReader(input: {
     ])
     const branch = resources.find((row) => row.kind === 'tree')?.branch ?? null
     const ref = branch ? observeGitRef(project.path, `refs/heads/${branch}`) : null
-    const task = taskReferenceForProjectKey(evidence.tasks, project.name, change.taskKey)
+    const task =
+      current.taskKey === null
+        ? undefined
+        : taskReferenceForProjectKey(evidence.tasks, project.name, current.taskKey)
     const claims = await claimedRuns(evidence, resources)
     const runs = initial ? initialRuns : readLocalRuns(database, project.recordId)
     return {
       change: current,
       attempts: latestAttemptByStage(attempts),
+      flowAttempts: current.taskKey === null ? attempts : undefined,
       resources,
       liveRuns: [
-        ...runs.filter((run) => run.launch_key === change.taskKey).map((run) => `#${run.number}`),
+        ...runs
+          .filter((run) =>
+            current.taskKey === null
+              ? run.cursor_record_id === current.id
+              : run.launch_key === current.taskKey,
+          )
+          .map((run) => `#${run.number}`),
         ...claims,
       ],
       openCursors: (evidence.cursors.get(change.id) ?? []).map(
@@ -212,13 +226,7 @@ async function closeOne(
   context: PassContext,
 ) {
   const { service, destination } = evidence
-  if (change.taskKey === null) {
-    context.counts.keep++
-    const report = unkeyedFlowReport(change)
-    options.print(`${report.changeKey} ${report.kind}: ${report.reason}`)
-    return
-  }
-  const label = `${project.name}:${change.taskKey} ${change.id}`
+  const label = `${project.name}:${changeLabel(change, true)} ${change.id}`
   try {
     const resources = await service.resources({ changeId: change.id }, destination)
     if (
@@ -229,7 +237,7 @@ async function closeOne(
     const decision = await closeFinishedChange(
       {
         read: closeFactsReader({
-          change: { ...change, taskKey: change.taskKey },
+          change,
           evidence,
           project,
           resources,
@@ -262,7 +270,7 @@ async function closeOne(
     }
   } catch (cause) {
     context.counts.failed++
-    options.print(closeFailure(label, change.taskKey, cause))
+    options.print(closeFailure(label, change.taskKey ?? change.id, cause))
   }
 }
 

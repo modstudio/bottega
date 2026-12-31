@@ -279,15 +279,32 @@ test('the full pass closes a change after its project stops creating through cha
   })
 })
 
-test('the close sweep reports an unkeyed flow once and leaves it alone', async () => {
+test('the close sweep abandons a never-started flow and names it by number', async () => {
   await withCloseFixture({}, async ({ d, state, lines, options }) => {
     Object.assign(state, { taskKey: null, number: 7, currentStage: 'explore' })
-    const before = { ...state }
     expect(
       await closeFinishedChanges({ database: d, print: options.print, session: 'caller' }),
-    ).toEqual({ done: 0, abandoned: 0, keep: 1, failed: 0 })
-    expect(lines).toEqual(['flow 7 keep: has no task and is kept for the flow engine'])
-    expect(state).toEqual(before)
+    ).toEqual({ done: 0, abandoned: 1, keep: 0, failed: 0 })
+    expect(lines).toEqual([
+      `fixture:flow 7 ${state.id}: closed as abandoned because no step started and no lease is live`,
+    ])
+    expect(state.outcome).toBe('abandoned')
+  })
+})
+
+test('a live run bound to a taskless flow keeps it open without a launch key', async () => {
+  await withCloseFixture({ liveRun: true }, async ({ d, state, lines, options }) => {
+    Object.assign(state, { taskKey: null, number: 7, currentStage: 'explore' })
+    d.query('UPDATE run SET cursor_record_id=?, launch_key=NULL WHERE number=42').run(state.id)
+    const result = await closeFinishedChanges({
+      ...options,
+      taskKey: undefined,
+      project: 'fixture',
+      changeId: state.id,
+    })
+    expect(result.keep).toBe(1)
+    expect(lines).toEqual([`fixture:flow 7 ${state.id}: keep because live run #42`])
+    expect(state.outcome).toBeNull()
   })
 })
 

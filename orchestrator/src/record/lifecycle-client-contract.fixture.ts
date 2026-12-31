@@ -2,6 +2,8 @@ import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_CHANGES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
+import { closeFinishedChange } from '../lifecycle/change-close.ts'
+import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { flowCommandContract } from '../workflow/flow-command-contract.fixture.ts'
 import { flowComposeContract } from '../workflow/flow-compose-contract.fixture.ts'
 import { flowCursorContract } from '../workflow/flow-cursor-contract.fixture.ts'
@@ -73,6 +75,7 @@ export function lifecycleClientContract(
 
   lifecycleInputContract(client, project, open, setFailureTime)
   lifecycleFenceContract(client, open, expire)
+  tasklessFlowCloseContract(client, open, expire)
   lifecycleChildrenContract(client, project, open, expire)
   lifecycleConflictContract(client, open)
   lifecycleFlowListContract(client, project, seed)
@@ -96,6 +99,84 @@ export function lifecycleClientContract(
     local: localDatabase,
     hosted: hostedQuestions,
   })
+}
+
+function tasklessFlowCloseContract(
+  client: () => RecordLifecycleClient,
+  open: () => ReturnType<RecordLifecycleClient['openLifecycleFlow']>,
+  expire: (id: string) => void,
+) {
+  test.each([
+    ['finished', 'done'],
+    ['dropped', 'abandoned'],
+    ['never started', 'abandoned'],
+    ['open step', null],
+    ['live holder', null],
+    ['resource left', null],
+  ] as const)(
+    'a taskless flow closes only with finish evidence and no holds (%s)',
+    async (scenario, outcome) => {
+      const flow = await open()
+      const service = lifecycleService(client())
+      const fence = { session, epoch: flow.epoch }
+      const selector = { changeId: flow.id }
+      const step = { ...fence, stage: 'explore', attempt: 1 } as const
+      if (scenario === 'finished' || scenario === 'dropped' || scenario === 'open step') {
+        await service.writeAttempt(flow.id, { ...step, status: 'running' }, target)
+        if (scenario !== 'open step')
+          await service.writeAttempt(
+            flow.id,
+            {
+              ...step,
+              status: scenario === 'dropped' ? 'failed' : 'done',
+              endedAt: new Date().toISOString(),
+            },
+            target,
+          )
+      }
+      if (scenario === 'resource left')
+        await service.writeResourceIntent(
+          flow.id,
+          {
+            ...fence,
+            machine,
+            kind: 'tree',
+            desired: 'present',
+            observed: 'present',
+            path: '/tmp/flow-close-contract',
+          },
+          target,
+        )
+      if (scenario !== 'live holder') expire(flow.id)
+      const closer = scenario === 'live holder' ? session : 'contract-closer'
+      const result = await closeFinishedChange(
+        {
+          read: async () => ({
+            change: await service.get(flow.id, target),
+            attempts: new Map(),
+            flowAttempts: await service.attempts(selector, target),
+            resources: await service.resources(selector, target),
+            liveRuns: [],
+            openCursors: [],
+            machine,
+            session: closer,
+            now: Date.now(),
+            branch: null,
+            disposed: false,
+            taskCategory: 'unreadable',
+          }),
+          take: (owner) =>
+            service.takeLease(flow.id, { session: owner, machine, ttlSeconds: 60 }, target),
+          release: (owner, epoch) =>
+            service.releaseLease(flow.id, { session: owner, epoch }, target),
+          close: (write) => service.close(flow.id, write, target),
+        },
+        false,
+      )
+      expect(result.kind === 'close' ? result.outcome : null).toBe(outcome)
+      expect((await service.get(flow.id, target)).outcome).toBe(outcome)
+    },
+  )
 }
 
 function lifecycleInputContract(

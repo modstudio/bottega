@@ -676,6 +676,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../../../shared/lifecycle-contract.ts',
   ]),
   module('orchestrator/src/workflow/workflow-lease-renewal.ts', [
+    '../lifecycle/change-label.ts',
     '../project/project-read.ts',
     '../record/lifecycle-client-selection.ts',
     '../../../shared/lifecycle-contract.ts',

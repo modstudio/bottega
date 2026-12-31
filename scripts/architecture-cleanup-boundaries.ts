@@ -408,6 +408,7 @@ export const cleanupBoundarySpecs = [
     name: 'session-close-out-cursors-boundary',
     file: 'orchestrator/src/session/session-close-out-cursors.ts',
     allowed: [
+      '../lifecycle/change-label.ts',
       'bun:sqlite',
       '../../../shared/brand.ts',
       '../workflow/task-flow-store.ts',
