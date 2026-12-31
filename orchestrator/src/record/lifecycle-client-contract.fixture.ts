@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_CHANGES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
+import { flowCursorContract } from '../workflow/flow-cursor-contract.fixture.ts'
 import { lifecycleMoveContract } from './lifecycle-move-contract.fixture.ts'
 import {
   LifecycleLeaseHeldError,
@@ -64,6 +65,7 @@ export function lifecycleClientContract(
   lifecycleChildrenContract(client, project, open, expire)
   lifecycleConflictContract(client, open)
   lifecycleMoveContract(client, project, expire, seed, fault)
+  flowCursorContract(client, project, seed)
 }
 
 function lifecycleInputContract(

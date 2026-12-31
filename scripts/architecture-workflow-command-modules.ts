@@ -12,6 +12,40 @@ const module = (file: string, allowed: string[]): WorkflowCommandModule => ({
 })
 
 export const workflowCommandModules: WorkflowCommandModule[] = [
+  module('orchestrator/src/workflow/flow-cursor-contract.fixture.ts', [
+    'bun:test',
+    '../../../shared/lifecycle-contract.ts',
+    '../../../shared/record-id.ts',
+    '../database/test-database.fixture.ts',
+    '../record/record-api-client-lifecycle.ts',
+    './flow-cursor-row.ts',
+    './flow-cursor-store.ts',
+    './task-flow-store-sqlite.ts',
+    './task-flow-store-types.ts',
+    './workflow-cursor-trail.ts',
+    './workflow-cursor-transition.ts',
+  ]),
+  module('orchestrator/src/workflow/flow-cursor-row.ts', [
+    '../../../shared/lifecycle-contract.ts',
+    '../../../shared/lifecycle-stages.ts',
+    './task-flow-store-types.ts',
+  ]),
+  module('orchestrator/src/workflow/flow-cursor-move.ts', [
+    'node:util',
+    '../../../shared/lifecycle-contract.ts',
+    '../../../shared/lifecycle-stages.ts',
+    '../record/record-lifecycle-refusal.ts',
+    '../record/record-task-flow-write-contract.ts',
+    './flow-cursor-row.ts',
+    './task-flow-store-types.ts',
+  ]),
+  module('orchestrator/src/workflow/flow-cursor-store.ts', [
+    '../../../shared/lifecycle-contract.ts',
+    '../record/record-api-client-lifecycle.ts',
+    '../record/record-api-client-paths.ts',
+    './flow-cursor-move.ts',
+    './flow-cursor-row.ts',
+  ]),
   module('orchestrator/src/workflow/current-flow.ts', [
     'bun:sqlite',
     '../question-store/question-store-read.ts',

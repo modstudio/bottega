@@ -31,14 +31,51 @@ function transition(input: LifecycleFlowMove, attempt: Attempt): Patch {
       waitName: null,
       waitPayload: null,
     }
+  const outputs = input.record ? input.record.outputs : attempt.outputs
   if (input.resume)
-    return { status: 'running', outputs: input.resume.outputs, waitName: null, waitPayload: null }
+    return {
+      status: 'running',
+      outputs: input.record ? outputs : input.resume.outputs,
+      waitName: null,
+      waitPayload: null,
+    }
+  if (input.wait)
+    return {
+      status: 'waiting',
+      outputs,
+      waitName: input.wait.name,
+      waitPayload: input.wait.payload,
+    }
   return {
-    status: 'waiting',
-    outputs: attempt.outputs,
-    waitName: input.wait!.name,
-    waitPayload: input.wait!.payload,
+    status: attempt.status,
+    outputs,
+    waitName: attempt.waitName,
+    waitPayload: attempt.waitPayload,
   }
+}
+
+export function pinChanges(change: Change, pin: LifecycleFlowMove['pin']) {
+  return (
+    pin !== undefined &&
+    !isDeepStrictEqual(pin, {
+      workflowVersionId: change.workflowVersionId,
+      catalogueVersionId: change.catalogueVersionId,
+      arguments: change.arguments,
+      stepPlan: change.stepPlan,
+    })
+  )
+}
+
+function stale(change: Change): never {
+  throw new LifecycleMoveRefusal(moveRefusal.stale(change.id))
+}
+
+function checkExpected(change: Change, input: LifecycleFlowMove, open: Attempt | null) {
+  if (
+    input.expect &&
+    (open?.id !== input.expect.attemptId || open.updatedAt !== input.expect.updatedAt)
+  )
+    stale(change)
 }
 
 function checkOpen(change: Change, input: LifecycleFlowMove, open: Attempt | null) {
@@ -66,29 +103,62 @@ function isRepeatedOpen(change: Change, input: LifecycleFlowMove, holder: Attemp
   return true
 }
 
+function namedPatch(change: Change, input: LifecycleFlowMove, named: Attempt | null) {
+  const namedParts = [input.close, input.resume, input.wait, input.record]
+  if (!namedParts.some(Boolean)) return undefined
+  if (
+    !change.workflowVersionId ||
+    !named?.step ||
+    namedParts.some((part) => part && part.attemptId !== named.id)
+  )
+    stale(change)
+  return transition(input, named)
+}
+
 export function decideLifecycleMove(
   change: Change,
   input: LifecycleFlowMove,
   attempts: { current: Attempt | null; keyed: Attempt | null; named: Attempt | null },
 ) {
-  const { id, workflowVersionId } = change
-  const open = workflowVersionId ? attempts.current : null
-  if (input.pin && !workflowVersionId && attempts.current)
-    throw new LifecycleMoveRefusal(moveRefusal.open(id))
-  if (isRepeatedOpen(change, input, attempts.keyed)) return { repeat: true as const, open }
-  checkOpen(change, input, open)
-  if (!input.close && !input.wait && !input.resume) return { repeat: false as const, open }
+  const open = change.workflowVersionId ? attempts.current : null
   const { named } = attempts
-  if (
-    !workflowVersionId ||
-    !named?.step ||
-    (input.resume && input.close && input.resume.attemptId !== input.close.attemptId)
-  )
-    throw new LifecycleMoveRefusal(moveRefusal.stale(id))
-  const patch = transition(input, named)
-  if (!input.open && same(named, patch)) return { repeat: true as const, open }
-  const next = input.resume ? 'running' : patch.status
-  if (open?.id !== named.id || !attemptTransitionAllowed(named.status, next))
-    throw new LifecycleMoveRefusal(moveRefusal.stale(id))
+  if (input.pin && !change.workflowVersionId && attempts.current)
+    throw new LifecycleMoveRefusal(moveRefusal.open(change.id))
+  const repeatedOpen = isRepeatedOpen(change, input, attempts.keyed)
+  const patch = namedPatch(change, input, named)
+  if (repeatedOpen) {
+    if ((input.close && (!named || !patch || !same(named, patch))) || pinChanges(change, input.pin))
+      stale(change)
+    return { repeat: true as const, open }
+  }
+  if (!input.open && named && patch && same(named, patch) && !pinChanges(change, input.pin)) {
+    if (!input.record || open?.id === named.id) return { repeat: true as const, open }
+  }
+  if (input.pin && !patch && !input.open && !pinChanges(change, input.pin))
+    return { repeat: true as const, open }
+  checkExpected(change, input, open)
+  checkOpen(change, input, open)
+  if (patch && !canPatch(input, named, open, patch)) stale(change)
   return { repeat: false as const, open, patch }
+}
+
+function canPatch(
+  input: LifecycleFlowMove,
+  named: Attempt | null,
+  open: Attempt | null,
+  patch: Patch,
+) {
+  if (!named || open?.id !== named.id) return false
+  if (input.close || input.wait || input.resume)
+    return (
+      attemptTransitionAllowed(named.status, input.resume ? 'running' : patch.status) ||
+      Boolean(
+        input.record &&
+          input.wait &&
+          named.status === 'waiting' &&
+          named.waitName === patch.waitName &&
+          isDeepStrictEqual(named.waitPayload, patch.waitPayload),
+      )
+    )
+  return true
 }

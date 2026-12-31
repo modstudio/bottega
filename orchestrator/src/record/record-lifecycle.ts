@@ -18,6 +18,7 @@ import {
   type LifecycleFlowAssign,
   type LifecycleFlowFence,
   type LifecycleFlowOpen,
+  type LifecycleFlowPosition,
   type LifecycleFlowResult,
   type LifecycleResourceIntentWrite,
   type LifecycleResourceObservationWrite,
@@ -38,7 +39,13 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { LifecycleMoveRefusal, lifecycleMoveRefusal } from './record-lifecycle-refusal.ts'
-import { attemptRow, changeRow, claimRow, resourceRow } from './record-lifecycle-rows.ts'
+import {
+  attemptRow,
+  changeRow,
+  claimRow,
+  flowChangeRow,
+  resourceRow,
+} from './record-lifecycle-rows.ts'
 import { recordPool } from './record-pool.ts'
 import { allocateRecordSequence, FLOW_NUMBER_SEQUENCE } from './record-sequence.ts'
 
@@ -206,13 +213,13 @@ export async function listLifecycleStageFailures(
 
 export async function getLifecycleChange(
   input: LifecycleTenant & { id: string },
-): Promise<LifecycleChangeRecord | null> {
+): Promise<LifecycleFlowPosition['change'] | null> {
   return tenant(input, async (tx) => {
     const rows = await tx`
       SELECT * FROM lifecycle_change
       WHERE space_id=${input.spaceId}::uuid AND id=${input.id}::uuid
     `
-    return rows[0] ? changeRow(rows[0] as Record<string, unknown>) : null
+    return rows[0] ? flowChangeRow(rows[0] as Record<string, unknown>, false) : null
   })
 }
 

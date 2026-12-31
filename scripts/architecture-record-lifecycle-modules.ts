@@ -128,6 +128,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     file: 'orchestrator/src/record/lifecycle-client-contract.fixture.ts',
     allowed: [
       'orchestrator/src/record/lifecycle-move-contract.fixture.ts',
+      'orchestrator/src/workflow/flow-cursor-contract.fixture.ts',
       'bun:test',
       'shared/record-paging-contract.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',
@@ -217,7 +218,6 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle-move-write.ts',
     allowed: [
-      'node:util',
       'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
       'shared/record-id.ts',

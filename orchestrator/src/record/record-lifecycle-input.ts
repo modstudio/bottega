@@ -111,6 +111,8 @@ const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
 const named = z.object({ attemptId: moveId })
 const move = fence
   .extend({
+    expect: named.extend({ updatedAt: stamp }).optional(),
+    record: named.extend({ outputs: z.json() }).optional(),
     pin: z
       .object({
         workflowVersionId: moveId,
@@ -202,6 +204,7 @@ const move = fence
       .optional(),
   })
   .refine((value) => !value.wait || !(value.close || value.open || value.resume))
+  .refine((value) => !value.record || !(value.close || value.open))
 
 export const lifecycleInput = {
   id,
