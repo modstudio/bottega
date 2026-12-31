@@ -44,7 +44,14 @@ function changeReader(record: RecordLifecycleClient, id: string) {
 
 function seedCursor(fixture: Fixture, project: string, taskId: string, key: string) {
   const { database, projectId, pin } = fixture
-  const cursor = hostedStage({ number: 998, projectId, projectName: project, taskId })
+  const cursor = hostedStage({
+    number: 998,
+    stageId: newRecordId(),
+    flowId: newRecordId(),
+    projectId,
+    projectName: project,
+    taskId,
+  })
   const { stage, flow } = cursor
   stage.workflowKey = key
   flow.taskKey = key

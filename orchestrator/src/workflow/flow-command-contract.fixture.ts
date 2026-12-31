@@ -111,10 +111,10 @@ function setupHosted(
     JSON.stringify({ space: 'space-a', docs: { protocol: 'orch-docs' } }),
     project,
   ])
-  d.run('INSERT INTO record_install_binding(id, bound_at, record_origin) VALUES(1,?,?)', [
-    'now',
-    resolvedRecordOrigin(),
-  ])
+  d.run(
+    'INSERT OR REPLACE INTO record_install_binding(id, bound_at, record_origin) VALUES(1,?,?)',
+    ['now', resolvedRecordOrigin()],
+  )
   rememberProjectSpace(d, project, identity.activeSpaceId!)
   const hosted = { ...memory, ...client, whoami: async () => identity }
   const counted = new Proxy(hosted, {

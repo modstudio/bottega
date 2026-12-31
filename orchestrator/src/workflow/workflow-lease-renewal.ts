@@ -86,11 +86,13 @@ export async function renewBoundCursorLease(input: {
     throw new Error(
       `cursor ${input.row.id} is bound to a change but the caller has no session; run ${PLATFORM_SLUG} change resume ${input.row.workflow_key}`,
     )
-  const flowTarget = input.row.listed_flow
-    ? await lifecycleProjectClient(projectByName(input.row.project, input.database)!, {
-        database: input.database,
-      })
-    : undefined
+  const supplied = Boolean(input.lifecycle && input.destination)
+  const flowTarget =
+    input.row.listed_flow && !supplied
+      ? await lifecycleProjectClient(projectByName(input.row.project, input.database)!, {
+          database: input.database,
+        })
+      : undefined
   const client = input.lifecycle ?? flowTarget?.client ?? recordApiClient()
   const destination =
     input.destination ??

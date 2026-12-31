@@ -1,8 +1,6 @@
 import type { RecordLifecycleRouteDeps } from '../orchestrator/src/record/record-api-lifecycle-routes.ts'
 import type { RecordIdentity } from '../orchestrator/src/record/record-auth.ts'
 import type { RecordProjectUpsertInput } from '../orchestrator/src/record/record-projects.ts'
-import { RecordTaskFlowError } from '../orchestrator/src/record/record-task-flow.ts'
-import { RECORD_TASK_FLOW_NOT_FOUND_MESSAGE } from '../orchestrator/src/record/record-task-flow-contract.ts'
 import { idleRecordApiDeps, idleSubjectDeps } from '../orchestrator/test/fixtures/record-api.ts'
 import { recordApiTestApp } from '../orchestrator/test/fixtures/record-api-app.ts'
 import { memoryLifecycleRecord } from '../orchestrator/test/fixtures/record-api-lifecycle.ts'
@@ -43,16 +41,8 @@ function lifecycleRoutes(
         throw new Error('unknown smoke project or task key')
       return { kind: 'ok', change: await client.openLifecycleChange(input) }
     },
-    listLifecycleChanges: async ({ projectId, taskKey, number, open, after, limit }) =>
-      (await client.listLifecycleChanges({ projectId, taskKey: taskKey ?? undefined })).items
-        .filter(
-          (change) =>
-            (number === undefined || change.number === number) &&
-            (!open || change.outcome === null) &&
-            (!after || change.id > after),
-        )
-        .sort((a, b) => a.id.localeCompare(b.id))
-        .slice(0, limit + 1),
+    listLifecycleChanges: async ({ projectId, taskKey }) =>
+      (await client.listLifecycleChanges({ projectId, taskKey: taskKey ?? undefined })).items,
     getLifecycleChange: ({ id }) => client.getLifecycleChange(id),
     listLifecycleAttempts: async ({ changeId }) =>
       (await client.listLifecycleAttempts({ changeId })).items,
@@ -108,9 +98,6 @@ export function serveSmokeRecord(hostname: string, writingProject: string) {
       ...idleSubjectDeps(),
       ...idleRecordApiDeps(),
       ...lifecycleRoutes(lifecycle, () => projects.get(writingProject)?.id),
-      readTaskFlow: async () => {
-        throw new RecordTaskFlowError(RECORD_TASK_FLOW_NOT_FOUND_MESSAGE)
-      },
       listTaskFlowStages: async () => ({ items: [], truncated: false, nextCursor: null }),
       listLifecycleFlows: async () => [],
       readQuestions: async () => ({ items: [] }),
