@@ -70,7 +70,15 @@ export async function withRequestedRelease(
     tree: () => LifecycleResourceRecord
     interruptTeardown: (interrupt: boolean) => void
   }) => Promise<void>,
-  flow?: 'finished' | 'open' | 'requested' | 'dirty' | 'unpushed' | 'opened-during-lease',
+  flow?:
+    | 'finished'
+    | 'open'
+    | 'requested'
+    | 'never-started'
+    | 'unreadable'
+    | 'dirty'
+    | 'unpushed'
+    | 'opened-during-lease',
 ) {
   const repository = gitRepository('requested-release')
   const path = `${repository}-tree`
@@ -92,6 +100,7 @@ export async function withRequestedRelease(
     projectId,
     outcome: null,
     ...(flow ? { number: 7, taskKey: null, currentStage: 'explore' } : {}),
+    ...(flow === 'never-started' ? { ownerSession: 'gone', leaseUntil: change.createdAt } : {}),
   }
   const treeRecord: LifecycleResourceRecord = {
     ...tree,
@@ -111,13 +120,15 @@ export async function withRequestedRelease(
   }
   const children = flow ? flowChildren(child, repository) : [child]
   let stepOpen = flow === 'open' || flow === 'requested'
-  const step = () =>
-    ({
+  const step = () => {
+    if (flow === 'unreadable') throw new Error('history unavailable')
+    return {
       id: 'flow-step',
       stage: 'explore',
       status: stepOpen ? 'running' : 'done',
       endedAt: stepOpen ? null : new Date().toISOString(),
-    }) as LifecycleAttemptRecord
+    } as LifecycleAttemptRecord
+  }
   let interrupted = false
   try {
     git(repository, 'update-ref', 'refs/remotes/origin/main', git(repository, 'rev-parse', 'HEAD'))
@@ -127,7 +138,7 @@ export async function withRequestedRelease(
       changeRecord,
       treeRecord,
       children,
-      step: flow ? step : undefined,
+      step: flow && flow !== 'never-started' ? step : undefined,
       interrupted: () => interrupted,
       onLease: () => {
         if (flow === 'opened-during-lease') stepOpen = true

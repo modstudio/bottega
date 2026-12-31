@@ -95,9 +95,15 @@ export async function openTasklessTreeFinish(
 async function selectRow(row: ChangeTreeRow, input: Parameters<typeof projectChangeRows>[0]) {
   if (!input.selectedOnly || selectedChangeTreeRow({ ...row, machine: input.machine! })) return true
   if (row.change.taskKey !== null || row.tree.machine !== input.machine) return false
-  const finish = await openTasklessTreeFinish(row, input.service)
-  if (finish.kind === 'close') return true
-  input.onOpenFlow?.(row, finish.reason)
+  try {
+    const finish = await openTasklessTreeFinish(row, input.service)
+    if (finish.kind === 'close') return true
+    input.onOpenFlow?.(row, 'keep', finish.reason)
+  } catch (cause) {
+    // One unreadable flow must not stop the pass for every other tree.
+    const detail = cause instanceof Error ? cause.message : String(cause)
+    input.onOpenFlow?.(row, 'stop', `its steps could not be read: ${detail}`)
+  }
   return false
 }
 
@@ -107,7 +113,7 @@ export async function projectChangeRows(input: {
   machine?: string
   selectedOnly: boolean
   service: LifecycleService
-  onOpenFlow?: (row: ChangeTreeRow, reason: string) => void
+  onOpenFlow?: (row: ChangeTreeRow, kind: 'keep' | 'stop', reason: string) => void
   destination: Destination
 }): Promise<ChangeTreeRow[]> {
   const rows: ChangeTreeRow[] = []

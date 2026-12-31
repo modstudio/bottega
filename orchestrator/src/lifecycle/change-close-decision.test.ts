@@ -28,6 +28,7 @@ const ready: ChangeCloseFacts = {
     updatedAt: at,
   },
   attempts: new Map(),
+  flowAttempts: [],
   resources: [],
   liveRuns: [],
   openCursors: [],

@@ -115,6 +115,8 @@ test.each([
   ['finished', 'released', 'reconciled'],
   ['open', 'keep', 'a step is running'],
   ['requested', 'released', 'reconciled'],
+  ['never-started', 'released', 'reconciled'],
+  ['unreadable', 'stop', 'its steps could not be read: history unavailable'],
   ['dirty', 'keep', 'modified or untracked file'],
   ['unpushed', 'released', 'unlanded commits; archived at'],
   ['opened-during-lease', 'keep', 'a step is running'],

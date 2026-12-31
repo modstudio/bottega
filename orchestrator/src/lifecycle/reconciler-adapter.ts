@@ -50,6 +50,7 @@ import {
 import {
   type ReadTreeHolders,
   type ReconcilePassResult,
+  type ReconcileReport,
   type ReconcilerPorts,
   reconcileChangeTrees,
   type TreeHolderSnapshot,
@@ -60,8 +61,6 @@ import { observe, observesLandedBranch } from './reconciler-tree-observation.ts'
 import { type NamedTreeRule, passesNamedTree, releaseHolders } from './run-tree-namers.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
-
-type OrphanReport = ReconcilePassResult['reports'][number]
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = ChangeTreeRow
@@ -99,7 +98,7 @@ async function adoptClosedOrphan(input: {
   change: LifecycleChangeRecord
   found: ReturnType<typeof observedChangeWorktrees>[number]
   destination: Destination
-}): Promise<OrphanReport | null> {
+}): Promise<ReconcileReport | null> {
   const { change } = input
   const disposition = reconcileLeaseDisposition(change, input.session)
   const alreadyOwned = disposition === 'reuse'
@@ -170,15 +169,15 @@ async function adoptRecordedOrphan(
   input: ProjectOrphanAdoption,
   change: LifecycleChangeRecord,
   found: ReturnType<typeof observedChangeWorktrees>[number],
-): Promise<OrphanReport | null> {
+): Promise<ReconcileReport | null> {
   if (change.outcome === null) return null
   const resources = await input.service.resources({ changeId: change.id }, input.destination)
   if (resources.some((resource) => resource.kind === 'tree')) return null
   return adoptClosedOrphan({ ...input, change, found })
 }
 
-async function adoptProjectOrphans(input: ProjectOrphanAdoption): Promise<OrphanReport[]> {
-  const reports: OrphanReport[] = []
+async function adoptProjectOrphans(input: ProjectOrphanAdoption): Promise<ReconcileReport[]> {
+  const reports: ReconcileReport[] = []
   const changes = await projectLifecycleChanges(
     input.service,
     input.project.recordId,
@@ -223,8 +222,8 @@ async function adoptOrphanFindings(input: {
   machine: string
   selector?: string
   maintenance: ReconcilePassResult['maintenance']
-}): Promise<OrphanReport[]> {
-  const reports: OrphanReport[] = []
+}): Promise<ReconcileReport[]> {
+  const reports: ReconcileReport[] = []
   for (const project of projectsIncludingRetired()) {
     if (project.retiredAt && !existsSync(project.path)) continue
     if (!expectsRepository(project)) continue
@@ -241,7 +240,7 @@ async function changeRows(input: {
   machine?: string
   selectedOnly?: boolean
   maintenance?: ReconcilePassResult['maintenance']
-  onOpenFlow?: (row: Row, reason: string) => void
+  onOpenFlow?: (row: Row, kind: 'keep' | 'stop', reason: string) => void
   onRefusal?: (project: Project, error: ProjectRecordDestinationRefusal) => void
 }): Promise<Row[]> {
   const service = lifecycleService(selectLifecycleClient().client)
@@ -609,11 +608,16 @@ function machineReconcilerPorts(input: {
   }
 }
 
-function reportOpenFlow(reports: ReconcilePassResult['reports'], row: Row, reason: string) {
+function reportOpenFlow(
+  reports: ReconcilePassResult['reports'],
+  row: Row,
+  kind: 'keep' | 'stop',
+  reason: string,
+) {
   reports.push({
     changeId: row.change.id,
     changeKey: changeLabel(row.change),
-    kind: 'keep',
+    kind,
     reason,
   })
 }
@@ -637,7 +641,7 @@ async function prepareSweepRelease(
   if (change.taskKey === null && change.outcome === null) {
     const finish = await openTasklessTreeFinish(fresh, service, beforeLease)
     if (finish.kind === 'keep') {
-      reportOpenFlow(reports, fresh, finish.reason)
+      reportOpenFlow(reports, fresh, 'keep', finish.reason)
       return
     }
   }
@@ -682,7 +686,7 @@ export async function reconcileMachineChangeTrees(input: {
     selector,
     machine,
     selectedOnly: true,
-    onOpenFlow: (row, reason) => reportOpenFlow(initialReports, row, reason),
+    onOpenFlow: (row, kind, reason) => reportOpenFlow(initialReports, row, kind, reason),
   })) {
     try {
       const lease = await acquireRowLease({

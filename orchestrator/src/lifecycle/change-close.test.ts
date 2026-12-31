@@ -23,6 +23,7 @@ const facts: ChangeCloseFacts = {
   machine: 'local',
   now,
   attempts: new Map(),
+  flowAttempts: [],
   resources: [],
   liveRuns: [],
   openCursors: [],

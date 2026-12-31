@@ -175,7 +175,7 @@ function closeFactsReader(input: {
     return {
       change: current,
       attempts: latestAttemptByStage(attempts),
-      flowAttempts: current.taskKey === null ? attempts : undefined,
+      flowAttempts: attempts,
       resources,
       liveRuns: [
         ...runs

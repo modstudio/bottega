@@ -42,11 +42,19 @@ export type ReconcilerPorts = {
   }): void
 }
 
+export type ReconcileReport = {
+  changeId: string
+  changeKey: string
+  kind: string
+  reason?: string
+  remedy?: string
+}
+
 export type ReconcilePassResult = {
   durationMs: number
   cwdScanMs: number
   outcomes: Record<string, number>
-  reports: { changeId: string; changeKey: string; kind: string; reason?: string; remedy?: string }[]
+  reports: ReconcileReport[]
   maintenance: { project: string; kind: string; reason?: string; remedy?: string }[]
 }
 

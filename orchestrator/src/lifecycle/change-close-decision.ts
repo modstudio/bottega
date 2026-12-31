@@ -15,7 +15,8 @@ import { tasklessFlowFinish } from './taskless-flow-finish.ts'
 export type ChangeCloseFacts = {
   change: LifecycleChangeRecord
   attempts: ReadonlyMap<LifecycleStage, LifecycleAttemptRecord>
-  flowAttempts?: readonly LifecycleAttemptRecord[]
+  /** Every attempt, because a flow without a task has many in one stage. */
+  flowAttempts: readonly LifecycleAttemptRecord[]
   resources: readonly LifecycleResourceRecord[]
   liveRuns: readonly string[]
   openCursors: readonly string[]
@@ -80,6 +81,6 @@ export function decideChangeClose(
   if (branch?.state === 'present') return keep(`branch ${branch.name} still exists`)
   if (branch?.state === 'unreadable') return keep(`branch ${branch.name} could not be read`)
   return change.taskKey === null
-    ? tasklessFlowFinish(facts.flowAttempts ?? [...facts.attempts.values()], flowLease, now)
+    ? tasklessFlowFinish(facts.flowAttempts, flowLease, now)
     : finishedEvidence(facts)
 }
