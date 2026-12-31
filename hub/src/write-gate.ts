@@ -10,6 +10,7 @@ import {
   NOTE_SHAPE,
   noteShapeRule,
   TASK_COMMENT_MAX,
+  taskCommentRefusal,
   taskCommentRule,
 } from '../../shared/write-shape.ts'
 import { refusalPass } from './refusal-pass-port.ts'
@@ -77,25 +78,24 @@ export async function assertCommentText(
   key: string,
   body: string,
   prior: string | null = null,
-): Promise<void> {
+): Promise<string[]> {
   assertNoSecret('task.comment', 'the comment', body)
   const rule = taskCommentRule(body)
-  if (rule && !refusalPass().pass('task.comment-shape', { kind: 'task', id: key }))
+  const passed =
+    rule !== null && refusalPass().pass('task.comment-shape', { kind: 'task', id: key })
+  if (rule && !passed)
     refuse(
       'task.comment-shape',
       withTaskWritingGuide([
-        renderRefusal(
-          refusal('task.comment-shape', `refusing the comment write: ${rule}`, [
-            {
-              kind: 'edit',
-              text: `${PLATFORM_SLUG} task comment ${key} "<one event with pointers, at most ${TASK_COMMENT_MAX} characters>"`,
-            },
-            refusalPass().remedy('task.comment-shape'),
-          ]),
+        taskCommentRefusal(
+          rule,
+          `${PLATFORM_SLUG} task comment ${key} "<one event with pointers, at most ${TASK_COMMENT_MAX} characters>"`,
+          refusalPass(),
         ),
       ])[0]!,
     )
   await assertProse('task.comment', 'comment', body, prior)
+  return passed ? ['task.comment-shape'] : []
 }
 
 export async function assertFiledReportText(

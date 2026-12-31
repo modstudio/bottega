@@ -154,4 +154,20 @@ export const hubTaskDocumentModuleSpecs = [
       './task-shape-check.ts',
     ],
   },
+  {
+    file: 'hub/src/hosted-push-shape.ts',
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/task-document-shape.ts',
+      '../../shared/task-shape.ts',
+      '../../shared/tracker-status-category.ts',
+      '../../shared/write-shape.ts',
+      './hosted-write-shape.ts',
+      './push-contract.ts',
+      './task-document-label.ts',
+      './task-document-role.ts',
+      './task-document-shape-check.ts',
+      './task-shape-check.ts',
+    ],
+  },
 ]

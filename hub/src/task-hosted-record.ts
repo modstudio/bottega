@@ -4,6 +4,7 @@ import { declaredProjectSpaceRemedy } from '../../shared/record-remedies.ts'
 import type { HostedRefusalError } from './hosted-refusal.ts'
 import { HostedSessionTransportError } from './hosted-session-send.ts'
 import { HOSTED_UNREACHABLE_REMEDY, projectMappedToHostedSpace } from './hosted-write-mode.ts'
+import { passedRefusalsField } from './hosted-write-shape.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
 import { projects } from './projects.ts'
 import type {
@@ -267,6 +268,7 @@ export function hostedTaskBatch(input: {
   at: string
   attribution: Attribution
   expectedRevision?: number
+  passedRefusals?: readonly string[]
 }): HostedPushChange[][] {
   const fields = taskChangeFields(input.changes)
   const guards = taskPatchGuards(input.current, input.changes)
@@ -278,6 +280,7 @@ export function hostedTaskBatch(input: {
     fields,
     ...(input.expectedRevision === undefined ? {} : { expected_revision: input.expectedRevision }),
     ...(Object.keys(guards).length ? { from: guards } : {}),
+    ...passedRefusalsField(input.passedRefusals ?? []),
   }
   if (input.changes.status === undefined || input.current.status_category === input.category)
     return [[task]]

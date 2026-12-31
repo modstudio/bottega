@@ -1,8 +1,8 @@
 // concern: hosted write shape
-/** Judges what a hosted create request writes against the shared shape policies, and names the request field by which a client says which of those refusals it already passed. Knows no store, identity or route. */
+/** Judges what a hosted write stores against the shared shape policies, and names the request field by which a client says which of those refusals it already passed. Knows no store, identity or route. */
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { renderOverrideRemedy } from '../../shared/override-vocabulary.ts'
-import { taskDocumentViolations } from '../../shared/task-document-shape.ts'
+import { newDocumentWrite, taskDocumentViolations } from '../../shared/task-document-shape.ts'
 import {
   isProseMirrorDocument,
   requirementsPlaceRule,
@@ -28,7 +28,7 @@ export function passedRefusalsField(passed: readonly string[]): { passedRefusals
   return passed.length ? { passedRefusals: [...passed] } : {}
 }
 
-/** Each written field of a create, with the shape code that refuses it. */
+/** Each written field, with the shape code that refuses it. */
 type Fields = Readonly<Record<string, string>>
 
 /** The fields sent as something other than markdown text; null and absent are not sent. */
@@ -54,11 +54,11 @@ function storable(row: Record<string, unknown>, fields: Fields): Record<string, 
 }
 
 /** Refuses the first violation the client did not pass. The field never reaches a writer's row. */
-function judge(
+export function judgedHostedWrite(
   body: Body,
   write: string,
   violations: (row: Record<string, unknown>) => Violation[],
-  fix: string,
+  fix: string | ((violation: Violation) => string),
   fields: Fields = {},
 ): Record<string, unknown> {
   const { passedRefusals, ...row } = body ?? {}
@@ -69,14 +69,14 @@ function judge(
   if (!violation) return storable(row, fields)
   throw new HostedShapeRefusal(
     `refusing the ${write} write: ${violation.rule}`,
-    `${fix}; or ${renderOverrideRemedy({ bin: PLATFORM_SLUG, code: violation.code })}`,
+    `${typeof fix === 'string' ? fix : fix(violation)}; or ${renderOverrideRemedy({ bin: PLATFORM_SLUG, code: violation.code })}`,
   )
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 
 export function judgedHostedTask(body: Body): Record<string, unknown> {
-  return judge(
+  return judgedHostedWrite(
     body,
     'task',
     (row) =>
@@ -90,19 +90,14 @@ export function judgedHostedTask(body: Body): Record<string, unknown> {
 }
 
 export function judgedHostedDocument(body: Body): Record<string, unknown> {
-  return judge(
+  return judgedHostedWrite(
     body,
     'task document',
     (row) => {
       const role = typeof row.role === 'string' ? row.role : null
-      const title = text(row.title)
-      return taskDocumentViolations({
-        title,
-        role,
-        titled: true,
-        type: role,
-        body: text(row.body),
-      })
+      return taskDocumentViolations(
+        newDocumentWrite({ title: text(row.title), body: text(row.body) }, role),
+      )
     },
     `write a typed document with ${PLATFORM_SLUG} task doc put <KEY> --role <type> --body-file <path>`,
     { title: 'task.document-type', body: 'task.document-shape' },
@@ -113,23 +108,24 @@ export function judgedHostedDocument(body: Body): Record<string, unknown> {
 export function hostedRequirementsPlace(
   body: Body,
   key: string,
+  command = `${PLATFORM_SLUG} task doc put ${key} --role requirements --body-file <path>`,
 ): (description: string | null) => void {
   return (description) => {
-    judge(
+    judgedHostedWrite(
       body,
       'task document',
       (row) => {
         const rule = requirementsPlaceRule(description, row.role === 'requirements')
         return rule ? [{ code: 'task.document-shape', rule }] : []
       },
-      `first put the section's text in the document file, with the text the document keeps; then rewrite the description without the section: \`${PLATFORM_SLUG} task set ${key} --body-file <path to the description without '## Requirements'> --force ${EXPECT_HINT}\`; then run the write again: \`${PLATFORM_SLUG} task doc put ${key} --role requirements --body-file <path>\``,
+      `first put the section's text in the document file, with the text the document keeps; then rewrite the description without the section: \`${PLATFORM_SLUG} task set ${key} --body-file <path to the description without '## Requirements'> --force ${EXPECT_HINT}\`; then run the write again: \`${command}\``,
     )
   }
 }
 
 /** A sighting of an existing note stores no text of its own. */
 export function judgedHostedNote(body: Body): Record<string, unknown> {
-  return judge(
+  return judgedHostedWrite(
     body,
     'note',
     (row) => {
@@ -143,7 +139,7 @@ export function judgedHostedNote(body: Body): Record<string, unknown> {
 
 /** A blank or absent title is left to the route's own refusal of a promotion without one. */
 export function judgedHostedPromotion(body: Body): Record<string, unknown> {
-  return judge(
+  return judgedHostedWrite(
     body,
     'task',
     (row) => {
@@ -154,6 +150,11 @@ export function judgedHostedPromotion(body: Body): Record<string, unknown> {
     `pass the point as one short line: ${PLATFORM_SLUG} note promote <note> --title "<the point>"`,
     { title: 'task.title-shape' },
   )
+}
+
+/** A shape refusal as one reason, its rule and then its remedy; null for any other error. */
+export function hostedShapeReason(error: unknown): string | null {
+  return error instanceof HostedShapeRefusal ? `${error.message}; ${error.remedy}` : null
 }
 
 /** The 422 answer a shape refusal earns, or null for any other error. */

@@ -10,7 +10,7 @@ import {
   HOSTED_TASK_TABLE,
 } from '../../shared/hosted-hub-tables.ts'
 import { db, hostedDeliveryRefusal, writeTransaction } from './db.ts'
-import { sendHostedChanges } from './hosted-change-sender.ts'
+import { sendHostedChangesWithOutcomes } from './hosted-change-sender.ts'
 import { chunks } from './ingest/batches.ts'
 import { rememberHostedInstall } from './install-binding.ts'
 import {
@@ -75,12 +75,16 @@ const DIRECT_REPAIR_TABLES: ReadonlySet<string> = new Set(
   PUSHABLE_HUB_CHANGE_TABLES.filter((table) => !SYNCED_HUB_CHANGE_TABLES.has(table)),
 )
 
+/** A row the record refused during repair, with the rule and remedy it answered. */
+type RefusedRepair = { table: string; id: string; reason: string }
+
 export type TaskPushReport = {
   spaces: SpaceAudit[]
   unroutable: UnroutableRows[]
   stuck: StuckRow[]
   unrepairable: UnrepairableRow[]
   drain: HostedOutboxReport | null
+  refused: RefusedRepair[]
   ok: boolean
 }
 
@@ -254,13 +258,14 @@ async function sendDirectRepairs(
   candidates: readonly RepairCandidate[],
   spaces: readonly SpaceAudit[],
   requestOptions: RequestOptions,
-): Promise<number> {
+): Promise<{ sent: number; refused: RefusedRepair[] }> {
   const directCandidates = new Map(
     candidates
       .filter((candidate) => DIRECT_REPAIR_TABLES.has(candidate.table))
       .map((candidate) => [`${candidate.table}:${candidate.id}`, candidate]),
   )
   let sent = 0
+  const refused: RefusedRepair[] = []
   for (const space of spaces) {
     const changes = space.tables.flatMap((table) =>
       table.machineOnly.flatMap((id) => {
@@ -282,14 +287,27 @@ async function sendDirectRepairs(
     )
     if (!changes.length) continue
     const ordered = orderHostedPushChanges(changes)
-    await sendHostedChanges('record repair', [...chunks(ordered, HOSTED_OUTBOX_BATCH_SIZE)], {
-      ...requestOptions,
-      recordSpace: space.spaceId,
-      conflictRemedy: `${PLATFORM_SLUG} task push`,
-    })
-    sent += changes.length
+    // A refused row is collected, not thrown, so that every later stage is still sent.
+    const outcomes = await sendHostedChangesWithOutcomes(
+      [...chunks(ordered, HOSTED_OUTBOX_BATCH_SIZE)],
+      {
+        ...requestOptions,
+        recordSpace: space.spaceId,
+        conflictRemedy: `${PLATFORM_SLUG} task push`,
+      },
+    )
+    const tables = new Map(ordered.map((change) => [change.id, change.table]))
+    const rejected = outcomes
+      .flat()
+      .flatMap((outcome) =>
+        outcome.status === 'rejected'
+          ? [{ table: tables.get(outcome.id)!, id: outcome.id, reason: outcome.reason }]
+          : [],
+      )
+    refused.push(...rejected)
+    sent += changes.length - rejected.length
   }
-  return sent
+  return { sent, refused }
 }
 
 function drainAudit(drain: HostedOutboxReport): DrainAudit {
@@ -341,26 +359,28 @@ export async function pushTasks(options: Options = {}): Promise<TaskPushReport> 
       stuck: plan.stuck,
       unrepairable: plan.unrepairable,
       drain: null,
+      refused: [],
       ok: taskPushVerdict(plan, null),
     }
   queueRepairs(plan.repair)
   const deliveryOffReason = hostedDeliveryRefusal()
   if (deliveryOffReason) throw new Error(deliveryOffReason)
-  const directlySent = await sendDirectRepairs(plan.repair, plan.spaces, requestOptions)
+  const direct = await sendDirectRepairs(plan.repair, plan.spaces, requestOptions)
   const drained = await (options.drain ?? drainHostedOutbox)({
     identity: async () => identity,
     registered: () => registered,
     push: (changes, pushOptions) =>
       hostedPushChanges(changes, { ...requestOptions, ...pushOptions }),
   })
-  const drain = { ...drained, sent: drained.sent + directlySent }
+  const drain = { ...drained, sent: drained.sent + direct.sent }
   return {
     spaces: plan.spaces,
     unroutable: plan.unroutable,
     stuck: plan.stuck,
     unrepairable: plan.unrepairable,
     drain,
-    ok: taskPushVerdict(plan, drainAudit(drain)),
+    refused: direct.refused,
+    ok: taskPushVerdict(plan, drainAudit(drain)) && direct.refused.length === 0,
   }
 }
 
@@ -461,5 +481,6 @@ export function formatTaskPushReport(report: TaskPushReport): string {
     )
     lines.push(...drainFailureLines(report.drain))
   }
+  lines.push(...report.refused.map((row) => `refused ${row.table} ${row.id} ${row.reason}`))
   return lines.join('\n')
 }

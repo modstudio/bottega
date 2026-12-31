@@ -17,7 +17,7 @@ export const hostedTaskRow = (
   status_category: 'active',
   parent_key: null,
   parent_id: null,
-  body: null,
+  body: '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.',
   assignee: null,
   opened_at: '2026-10-09T10:00:00.000Z',
   closed_at: null,

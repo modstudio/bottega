@@ -591,8 +591,10 @@ export async function setTaskBody(
     const project = projects().find((candidate) => candidate.name === current.project) ?? null
     const capability = trackerCapabilities({ source: current.source, project }).setBody
     if (!capability.allowed) throw new Error(capability.reason)
-    assertTaskShape({ body }, setTaskShapeCommand(upper))
-    assertDescriptionRequirementsPlace(upper, body, documents)
+    const passedRefusals = [
+      ...assertTaskShape({ body }, setTaskShapeCommand(upper)),
+      ...assertDescriptionRequirementsPlace(upper, body, documents),
+    ]
     const at = nowIso()
     await sendHostedChanges(
       'the record',
@@ -603,6 +605,7 @@ export async function setTaskBody(
         at,
         attribution: UNATTRIBUTED,
         expectedRevision: Number(expectedVersion),
+        passedRefusals,
       }),
       hostedSendOptionsForTask(current.key, current.project, options.hosted),
     )
@@ -756,8 +759,10 @@ export async function setTask(
   const { task: current, documents } = await readCurrentTask(upper, scope, options.hosted)
   if (current.source !== 'local') throw new Error(`task ${upper} is not local`)
   assertLocalTaskBodyOverwrite(current, changes.body, options.force)
-  assertTaskShape(changes, setTaskShapeCommand(upper))
-  assertDescriptionRequirementsPlace(upper, changes.body, documents)
+  const passedRefusals = [
+    ...assertTaskShape(changes, setTaskShapeCommand(upper)),
+    ...assertDescriptionRequirementsPlace(upper, changes.body, documents),
+  ]
   const category = changes.status === undefined ? current.status_category : status(changes.status)
   const parent =
     changes.parent === undefined ? current.parent_key : (changes.parent?.toUpperCase() ?? null)
@@ -781,6 +786,7 @@ export async function setTask(
       at,
       attribution,
       expectedRevision: options.expectedRevision,
+      passedRefusals,
     })
     await sendHostedChanges(
       'the record',
@@ -865,13 +871,13 @@ export async function commentTask(
   const upper = key.toUpperCase()
   const current = (await readCurrentTask(upper, scope, options.hosted)).task
   if (current.source !== 'local') throw new Error(`task ${upper} is not local`)
-  await assertCommentText(current.key, body)
+  const passedRefusals = await assertCommentText(current.key, body)
   const mode = writeMode(current.project, options.hosted)
   const hosted = mode === 'hosted-configured'
   const at = nowIso()
   if (hosted) {
     const comment = pushedComment(current, body, at, attribution)
-    await sendTaskCommentRecord(comment, { hosted: options.hosted })
+    await sendTaskCommentRecord(comment, { hosted: options.hosted, passedRefusals })
     return { ...hostedComment(comment), revision: 1 }
   }
   const result = writeTransaction((conn) => {
@@ -923,7 +929,7 @@ export async function editTaskComment(
   const detail = await readCurrentTask(key, scope, options.hosted)
   const current = detail.task
   const prior = detail.comments.find((row) => row.id === commentId)?.body ?? null
-  await assertCommentText(current.key, body, prior)
+  const passedRefusals = await assertCommentText(current.key, body, prior)
   const hosted = writeMode(current.project, options.hosted) === 'hosted-configured'
   const at = nowIso()
   if (hosted) {
@@ -945,6 +951,7 @@ export async function editTaskComment(
       hosted: options.hosted,
       fields: ['body', 'updated_at'],
       expected_revision: options.expectedRevision,
+      passedRefusals,
     })
     return { ...comment, body, updated_at: at, revision: options.expectedRevision + 1 }
   }

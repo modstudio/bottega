@@ -142,6 +142,8 @@ export type TaskDocumentWrite = {
   title?: string
   /** The role the document has after the write, when the caller knows it. */
   role?: string | null
+  /** True when the write gives a stored document a new type. */
+  retyped?: boolean
   /** True when the write sets the title or the role, so the two must agree. */
   titled?: boolean
   /** The type this write sets: a role, or a tracker's title. Undefined when not touched. */
@@ -152,6 +154,36 @@ export type TaskDocumentWrite = {
   body?: string
   /** True for a write into another tracker's task, which names no role. */
   tracker?: boolean
+}
+
+/** What a new document writes. */
+export function newDocumentWrite(
+  input: { title: string; body?: string },
+  role: string | null,
+): TaskDocumentWrite {
+  return { title: input.title, role, titled: true, type: role, body: input.body ?? '' }
+}
+
+export type DocumentText = { title: string; role: string | null; body: string }
+export type DocumentTextChanges = { title?: string; body?: string; role?: string | null }
+
+/** A title or body sent unchanged is not judged, except that a new type judges the body it receives; a role, and the title under it, are judged whenever the write names one. */
+export function changedDocumentWrite(
+  before: DocumentText,
+  changes: DocumentTextChanges,
+): TaskDocumentWrite {
+  const role = changes.role === undefined ? before.role : changes.role
+  const retyped = isTaskDocumentType(role) && role !== before.role
+  const changedBody = changes.body === before.body ? undefined : changes.body
+  return {
+    title: changes.title ?? before.title,
+    role,
+    retyped,
+    titled:
+      changes.role !== undefined || (changes.title !== undefined && changes.title !== before.title),
+    type: changes.role,
+    body: retyped ? (changes.body ?? before.body) : changedBody,
+  }
 }
 
 /** The type a role or title names, whether or not a tracker title leads with its task key. */

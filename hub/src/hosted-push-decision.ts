@@ -124,7 +124,8 @@ export function decidePushGuards(
 }
 
 export function changeFingerprint(input: ParsedHostedPushChange): string {
-  const { change_id: _changeId, ...payload } = input
+  // A pass says who allowed the write, not what it stores.
+  const { change_id: _changeId, passedRefusals: _passed, ...payload } = input
   return new Bun.CryptoHasher('sha256').update(canonicalJson(payload)).digest('hex')
 }
 
