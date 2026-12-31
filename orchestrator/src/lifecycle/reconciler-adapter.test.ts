@@ -738,7 +738,7 @@ test.each([
         )
         expect(existsSync(path)).toBeTrue()
         lease.release()
-        await reclaimMachineChangeTree(tree().changeId)
+        expect((await reclaimMachineChangeTree(tree().changeId)).name).toBe(change.taskKey)
       } else {
         const release = () =>
           closeOutRelease({

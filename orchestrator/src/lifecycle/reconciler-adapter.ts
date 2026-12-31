@@ -921,7 +921,7 @@ export async function executeForcedReclaim(input: {
 export async function reclaimMachineChangeTree(
   selector: string,
   readTreeHolders: ReadTreeHolders,
-): Promise<string | undefined> {
+): Promise<{ name: string; message: string | undefined }> {
   const refused: { project: Project; error: ProjectRecordDestinationRefusal }[] = []
   const rows = await changeRows({
     selector,
@@ -956,13 +956,14 @@ export async function reclaimMachineChangeTree(
       `${changeLabel(candidate.change)} is leased by another session; ${PLATFORM_SLUG} change reconcile ${candidate.change.taskKey ?? candidate.change.id}`,
     )
   try {
-    return await executeForcedReclaim({
+    const message = await executeForcedReclaim({
       row: lease.row,
       service,
       machine,
       ownerSession,
       readTreeHolders,
     })
+    return { name: changeLabel(candidate.change, true), message }
   } finally {
     await releaseRowLease({ lease, service, session: ownerSession })
   }

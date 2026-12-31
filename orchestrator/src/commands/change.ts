@@ -402,10 +402,10 @@ export function registerTreeReclaimCommand(tree: Command): void {
       `\nUse this only when \`${PLATFORM_SLUG} change reconcile\` keeps a change tree for unique work you have decided to give up, or when a plain removal keeps failing. It removes the tree by force and finishes the teardown. A branch with unlanded commits is archived and kept, never deleted, and the command prints the kept branch, its unlanded commit count and the archive ref. It refuses a tree owned by another machine (run it on that machine) and a tree with a live claim (wait for the named holder to exit).\n\nExample:\n  ${PLATFORM_SLUG} tree reclaim DEV-2909`,
     )
     .action(async (change) => {
-      const message = await (
+      const { name, message } = await (
         await import('../close/change-tree-release.ts')
       ).reclaimMachineChangeTree(change)
-      log(`reclaimed change tree for ${change}`)
+      log(`reclaimed the tree of ${name}`)
       if (message) log(message)
     })
 }
