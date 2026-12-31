@@ -831,9 +831,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     {
       scope: () => tenant,
       noSpace: () => new Response(null, { status: 403 }),
-      writeError: (_context, error) => {
-        throw error
-      },
+      writeError: (context, error) => context.json({ error: String(error) }, 500),
     },
   )
   const request: RecordClientRequest = async (path, options) => {

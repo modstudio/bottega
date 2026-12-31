@@ -89,6 +89,7 @@ function transitions(setup: Setup) {
     const { pin, move, store, flow, obligations, texts, snapshot } = await setup()
     const textId = newRecordId()
     const obligationId = newRecordId()
+    const openObligationId = newRecordId()
     await expect(move({ open: step('first-step') })).rejects.toMatchObject({
       code: 'lifecycle_flow_not_open',
     })
@@ -101,7 +102,7 @@ function transitions(setup: Setup) {
       pin,
       open: step('first-step'),
       texts: { add: [text(textId)] },
-      obligations: { add: [obligation(obligationId)] },
+      obligations: { add: [obligation(obligationId), obligation(openObligationId)] },
     }
     const started = await move(first)
     const attemptId = started.attempt!.id
@@ -132,26 +133,24 @@ function transitions(setup: Setup) {
     })
     const close = { attemptId, status: 'done' as const, outputs: resume.outputs, endedAt: at }
     const textCopy = { ...copy(textId), target: attemptId }
+    const satisfied = {
+      id: obligationId,
+      satisfiedAt: at,
+      satisfiedStepOrdinal: 1,
+      satisfiedStepSlug: 'second-step',
+      satisfiedEvidence: ['proof'],
+    }
     const second = await move({
       close,
       open: step('second-step'),
-      obligations: {
-        satisfy: [
-          {
-            id: obligationId,
-            satisfiedAt: at,
-            satisfiedStepOrdinal: 1,
-            satisfiedStepSlug: 'second-step',
-            satisfiedEvidence: ['proof'],
-          },
-        ],
-      },
+      obligations: { satisfy: [satisfied] },
       texts: { remove: [textId] },
       copies: [textCopy],
     })
     expect(second.attempt!.step).toBe('second-step')
     expect((await obligations()).items).toMatchObject([
       { id: obligationId, stageAttemptId: attemptId, satisfiedEvidence: ['proof'] },
+      { id: openObligationId, satisfiedAt: null, abandonedAt: null },
     ])
     expect((await texts()).items).toMatchObject([
       { id: textId, body: '', copy: { taskDocumentReference: textCopy.taskDocumentReference } },
@@ -159,6 +158,13 @@ function transitions(setup: Setup) {
     const before = await snapshot()
     expect(await move(first)).toEqual(second)
     expect(await move({ close })).toEqual(second)
+    expect(await move({ obligations: { satisfy: [satisfied] } })).toEqual(second)
+    const abandonment = { abandonedAt: at, abandonedReason: 'abandoned' }
+    for (const obligations of [
+      { satisfy: [{ ...satisfied, satisfiedEvidence: ['other'] }] },
+      { abandon: [{ id: obligationId, ...abandonment }] },
+    ])
+      await expect(move({ obligations })).rejects.toMatchObject({ code: 'lifecycle_step_stale' })
     await expect(
       move({ open: { ...step('wrong-step'), idempotencyKey: first.open.idempotencyKey } }),
     ).rejects.toMatchObject({ code: 'lifecycle_idempotency_key_used' })
@@ -171,11 +177,14 @@ function transitions(setup: Setup) {
         endedAt: at,
       },
       obligations: {
-        abandon: [{ id: obligationId, abandonedAt: at, abandonedReason: 'abandoned' }],
+        abandon: [{ id: openObligationId, ...abandonment }],
       },
     })
     expect(abandoned.attempt).toBeNull()
-    expect((await obligations()).items[0]?.abandonedReason).toBe('abandoned')
+    expect((await obligations()).items.map((item) => item.abandonedReason)).toEqual([
+      null,
+      'abandoned',
+    ])
     expect(
       await store.closeLifecycleChange(flow.id, { ...holder, outcome: 'abandoned' }, destination),
     ).toEqual({ kind: 'ok' })

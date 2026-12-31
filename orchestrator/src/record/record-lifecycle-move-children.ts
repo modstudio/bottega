@@ -79,7 +79,8 @@ function* ownedChild(context: Context, table: ChildTable, id: string) {
 
 function equalValue(stored: unknown, expected: MoveValue, column: string) {
   if (typeof expected === 'boolean') return stored === expected || stored === Number(expected)
-  if (expected !== null && column.endsWith('_at')) return recordIso(stored) === recordIso(expected)
+  if (stored && expected !== null && column.endsWith('_at'))
+    return recordIso(stored) === recordIso(expected)
   return isDeepStrictEqual(stored, expected)
 }
 
@@ -144,8 +145,20 @@ function* copy(context: Context, row: NonNullable<LifecycleFlowMove['copies']>[n
     different(context, row.workflowTextRecordId)
 }
 
+function sameEvidence(stored: unknown, expected: unknown) {
+  const value = typeof stored === 'string' ? JSON.parse(stored) : stored
+  return expected === undefined || isDeepStrictEqual(value ?? null, expected)
+}
+
 function* updateObligation(context: Context, id: string, data: Child, evidence?: unknown) {
-  yield* ownedChild(context, 'workflow_obligation', id)
+  const stored = yield* ownedChild(context, 'workflow_obligation', id)
+  if (stored.satisfied_at || stored.abandoned_at) {
+    const repeat = Object.entries(data).every(([column, value]) =>
+      equalValue(stored[column], value, column),
+    )
+    if (repeat && sameEvidence(stored.satisfied_evidence, evidence)) return
+    stale(context)
+  }
   const set = Object.keys(data).map((column) => `${column}=?`)
   const values = Object.values(data)
   if (evidence !== undefined) {
