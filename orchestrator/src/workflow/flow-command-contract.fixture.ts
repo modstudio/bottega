@@ -11,7 +11,7 @@ import { rememberProjectSpace } from '../project-space-cache.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { identity } from '../record/record-api-identity.fixture.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
-import { isFlowCursor } from './flow-cursor-row.ts'
+import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
@@ -156,6 +156,7 @@ async function addFlowChildren(
   const target = attempts.items[0]!.id
   const id = newRecordId()
   const textId = newRecordId()
+  const copyId = newRecordId()
   const createdAt = new Date().toISOString()
   await record.moveLifecycleFlow(
     change.id,
@@ -172,8 +173,25 @@ async function addFlowChildren(
             body: 'A note held by the flow.',
             createdAt,
           },
+          {
+            target,
+            id: copyId,
+            stepOrdinal: 1,
+            stepSlug: 'first',
+            body: 'A note copied to a document.',
+            createdAt,
+          },
         ],
       },
+      copies: [
+        {
+          id: newRecordId(),
+          target,
+          workflowTextRecordId: copyId,
+          taskDocumentReference: 'DEV-1/1',
+          copiedAt: createdAt,
+        },
+      ],
       obligations: {
         add: [
           {
@@ -196,7 +214,61 @@ async function addFlowChildren(
     },
     destination,
   )
-  return { id, textId }
+  return { id, textId, copyId }
+}
+
+async function expectFlowChildren(
+  reads: ReturnType<typeof taskFlowReadStore>,
+  changeId: string,
+  children: Awaited<ReturnType<typeof addFlowChildren>>,
+) {
+  const texts = [children.textId, children.copyId].sort()
+  expect((await reads.textRecordIdsForStage(changeId)).sort()).toEqual(texts)
+  expect((await reads.textsForStage(changeId)).map(({ body }) => body).sort()).toEqual([
+    'A note copied to a document.',
+    'A note held by the flow.',
+  ])
+  expect(await reads.copiedTextRecordIdsForStage(changeId)).toEqual([children.copyId])
+  expect(await reads.openObligationRecordIds(changeId)).toEqual([children.id])
+  // Another record's children never come from this flow.
+  expect(await reads.textRecordIdsForStage(newRecordId())).toEqual([])
+}
+
+async function refuseUnreadableFlows(
+  d: Database,
+  record: RecordLifecycleClient,
+  change: Awaited<ReturnType<typeof open>>,
+  pin: Pin,
+  client?: ReturnType<typeof setupHosted>,
+) {
+  d.run('INSERT INTO project(record_id,name,path,stack,settings) VALUES (?,?,?,?,?)', [
+    newRecordId(),
+    'other',
+    '/fixture/other',
+    'bun',
+    JSON.stringify({ space: 'space-a' }),
+  ])
+  expect(
+    await taskFlowReadStore(d, client, { project: 'other' }).stageByRecordId(change.id),
+  ).toBeNull()
+  const reads = taskFlowReadStore(d, client, { project })
+  const keyed = await open(record, change.projectId, pin)
+  await record.assignLifecycleFlow(
+    { id: keyed.id, taskKey: 'DEV-404', kind: 'feature', session, epoch: keyed.epoch },
+    { destinationSpaceId: '' },
+  )
+  const unresolved = { project, workflowKey: 'DEV-404', taskRecordId: null }
+  await expect(taskFlowReadStore(d, client, unresolved).stageByRecordId(keyed.id)).rejects.toThrow(
+    'flow task DEV-404 in project fixture is unresolved',
+  )
+  const save = (value: unknown) =>
+    d.run('UPDATE workflow_version SET definition=? WHERE record_id=?', [
+      JSON.stringify(value),
+      pin.workflowVersionId,
+    ])
+  save({ ...definition, modes: [{ ...definition.modes[0], slug: 'renamed' }] })
+  await expect(reads.stageByRecordId(change.id)).rejects.toThrow('has no mode "default"')
+  save(definition)
 }
 
 async function advanceFlow(
@@ -261,6 +333,56 @@ async function advanceFlow(
   ).toBe('done')
 }
 
+/** The commit lookup runs between the stale check and the write, so it stands in for a rival. */
+async function refuseChangedAttempt(
+  d: Database,
+  record: RecordLifecycleClient,
+  change: Awaited<ReturnType<typeof open>>,
+) {
+  const destination = { destinationSpaceId: '' }
+  const attempt = (await record.listLifecycleAttempts({ changeId: change.id }, destination))
+    .items[0]!
+  let rival: Promise<unknown> | undefined
+  await expect(
+    closeCursorResult(
+      {
+        cursor: change.number!,
+        project,
+        workflow: slug,
+        mode: 'default',
+        context: { session },
+        action: 'next',
+        args: pinArguments,
+        note: 'Reviewed the change.',
+        evidence: { artifacts: [artifact] },
+        floorPorts: {
+          resolveCommit: () => {
+            Bun.sleepSync(2)
+            rival ??= record.moveLifecycleFlow(
+              change.id,
+              {
+                epoch: change.epoch,
+                session,
+                record: {
+                  attemptId: attempt.id,
+                  outputs: [{ event: 'argument-rebound', at: 'now' }],
+                },
+              },
+              destination,
+            )
+            return artifact
+          },
+        },
+        outcome: 'skip',
+      },
+      d,
+    ),
+  ).rejects.toMatchObject({ code: 'lifecycle_step_stale' })
+  await rival
+  const after = await record.listLifecycleAttempts({ changeId: change.id }, destination)
+  expect(after.items.map(({ id, status }) => [id, status])).toEqual([[attempt.id, 'running']])
+}
+
 type FlowTestContext = { session: string; taskFlowClient?: ReturnType<typeof setupHosted> }
 type FlowTestTarget = {
   project: string
@@ -280,7 +402,7 @@ function unsupportedOperations(
   const { cursor, context } = target
   return [
     [
-      'await',
+      'does not support await',
       () =>
         awaitWorkflowRuling(
           slug,
@@ -295,7 +417,7 @@ function unsupportedOperations(
         ),
     ],
     [
-      'rule',
+      'does not support rule',
       () =>
         ruleWorkflow(
           slug,
@@ -311,7 +433,7 @@ function unsupportedOperations(
         ),
     ],
     [
-      'self-ruling',
+      'does not support self-ruling',
       () =>
         closeCursorResult(
           {
@@ -339,7 +461,7 @@ function otherUnsupportedOperations(
   const { cursor, context } = target
   return [
     [
-      'handoff',
+      'does not support handoff',
       () =>
         handoffWorkflow({
           row,
@@ -352,23 +474,17 @@ function otherUnsupportedOperations(
         }),
     ],
     [
-      'repin',
+      'does not support repin',
       () =>
         repinWorkflowCursor({ row, reason: 'Use the current definition.', context, database: d }),
     ],
     [
-      'attach-text',
+      'does not support attach-text',
       () => attachWorkflowText(target, cursor, 'A complete working note.', context, d),
     ],
-    ['adoption', () => adoptWorkflowTask(row, 'DEV-999', null, d, context.taskFlowClient)],
     [
-      'rebind',
-      () =>
-        bindCursorArguments(
-          { project, cursorRecordId: row.record_id, worktree: '/fixture/tree' },
-          d,
-          context.taskFlowClient,
-        ),
+      'does not support adoption',
+      () => adoptWorkflowTask(row, 'DEV-999', null, d, context.taskFlowClient),
     ],
   ]
 }
@@ -451,6 +567,21 @@ async function refuseFlowOperations(
     expect(d.serialize()).toEqual(before)
     expect(writes).toEqual([])
   }
+  expect(
+    await bindCursorArguments(
+      { project, cursorRecordId: row.record_id, worktree: '/fixture/tree' },
+      d,
+      context.taskFlowClient,
+    ),
+  ).toMatchObject({
+    action: 'refused',
+    warning: expect.stringContaining('does not support rebind'),
+  })
+  expect(() =>
+    refuseUnsupportedFlow({ ...row, session_id: null }, 'next', { session: null }),
+  ).toThrow('owned by session (none)')
+  expect(d.serialize()).toEqual(before)
+  expect(writes).toEqual([])
   const read = await getWorkflowStepWithCursor(
     slug,
     project,
@@ -701,7 +832,8 @@ export function flowCommandContract(
   localDatabase?: () => Database,
 ) {
   if (localDatabase) cursorRequestContract(client, localDatabase, seed)
-  test.each(['advance', 'abandon', 'refuse', 'save'] as const)(
+  const verbs = ['advance', 'abandon', 'refuse', 'save'] as const
+  test.each(localDatabase ? [...verbs, 'race' as const] : verbs)(
     'workflow services %s a lifecycle flow',
     async (verb) => {
       const d = localDatabase ? localDatabase() : migratedTestDatabase()
@@ -728,13 +860,15 @@ export function flowCommandContract(
           )
           if (!isFlowCursor(row)) throw new Error('fixture flow is missing')
           const reads = taskFlowReadStore(d, taskFlowClient, row)
-          expect(await reads.textRecordIdsForStage(change.id)).toEqual([children.textId])
-          expect(await reads.openObligationRecordIds(change.id)).toEqual([children.id])
+          await expectFlowChildren(reads, change.id, children)
           await advanceFlow(d, change.number!, context, children)
         } else if (verb === 'refuse') {
           await refuseFlowOperations(d, change, context, writes)
+          await refuseUnreadableFlows(d, record, change, pin, taskFlowClient)
           await refuseWaitingFlow(d, change, context, record, writes)
-        } else if (verb === 'save') await proveFlowSave(d, change.number!, context)
+        } else if (verb === 'save') {
+          await proveFlowSave(d, change.number!, context)
+        } else if (verb === 'race') await refuseChangedAttempt(d, record, change)
         else {
           const result = await closeCursorResult(
             {

@@ -12,10 +12,11 @@ import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
+import { showPinnedWorkflow } from './workflow-pinned-versions.ts'
 import { decideStepPlan, storedStepPlan } from './workflow-step-plan.ts'
 import { expandWorkflowModeSteps } from './workflow-step-sequences.ts'
 import type { StepCopyLink, StepCopyStage } from './workflow-text-restore-decision.ts'
-import { selectCatalogueVersion, showPinnedWorkflow } from './workflow-version-selection.ts'
+import { selectCatalogueVersion } from './workflow-version-selection.ts'
 
 type RestoredText = {
   textId: string

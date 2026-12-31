@@ -9,10 +9,7 @@ import type {
 import { undeclaredProjectSpaceRefusal } from '../../../shared/record-remedies.ts'
 import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { projectByName } from '../project/project-read.ts'
-import {
-  LOCAL_LIFECYCLE_DESTINATION,
-  selectLifecycleClient,
-} from '../record/lifecycle-client-selection.ts'
+import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import type { RecordWriteDestination } from '../record/record-api-client-paths.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
@@ -92,7 +89,7 @@ export function flowCursorStore(
       projectId?: string,
     ) {
       const saved = await readFlow(client, destination, changeId, projectId)
-      if (!saved || (projectId && saved.change.projectId !== projectId)) return null
+      if (!saved) return null
       const { change, attempts } = saved
       const definition = await readDefinition(change)
       const taskRecordId =
@@ -124,11 +121,11 @@ export function flowCursorStore(
   }
 }
 
-function flowReadDestination(project: NonNullable<ReturnType<typeof projectByName>>) {
+function declaredReadSpace(project: NonNullable<ReturnType<typeof projectByName>>) {
   // The record authenticates the declared destination slug or id on the read itself.
   const declared = declaredRecordSpace(project.settings)
   if (!declared) throw new Error(undeclaredProjectSpaceRefusal(project.name))
-  return { destinationSpaceId: declared }
+  return declared
 }
 
 export async function flowProjectClient(
@@ -139,12 +136,14 @@ export async function flowProjectClient(
 ) {
   const registered = projectByName(project, database)
   if (!registered) throw new Error(`project ${project} is not registered; register it, then retry`)
-  const selected = selectLifecycleClient(database)
-  const destination = selected.local
-    ? LOCAL_LIFECYCLE_DESTINATION
-    : readOnly
-      ? flowReadDestination(registered)
-      : await resolveTaskFlowDestination(taskFlowWriteTarget(project, database), overrides)
+  const selected = await lifecycleProjectClient(registered, {
+    database,
+    hostedDestination: async () =>
+      readOnly
+        ? declaredReadSpace(registered)
+        : (await resolveTaskFlowDestination(taskFlowWriteTarget(project, database), overrides))
+            .destinationSpaceId,
+  })
   const client = selected.local ? selected.client : { ...selected.client, ...overrides }
-  return { client, destination, project: registered }
+  return { client, destination: selected.destination, project: registered }
 }

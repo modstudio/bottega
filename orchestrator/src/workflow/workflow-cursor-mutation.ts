@@ -26,7 +26,7 @@ import {
   workflowTextLinkState,
 } from './workflow-text.ts'
 
-export async function closeOpenWorkflowQuestion(
+async function closeOpenWorkflowQuestion(
   cursorId: string,
   reason: 'advanced-without-ruling' | 'abandoned',
   at: string,

@@ -87,11 +87,7 @@ import {
   followTaskCursorClaim,
   type TaskCursorClaimPorts,
 } from './workflow-task-claim.ts'
-import {
-  linkResolvedWorkflowTask,
-  linkSelectedWorkflowTask,
-  withLinkedWorkflowTask,
-} from './workflow-task-linking.ts'
+import { linkResolvedWorkflowTask, withLinkedWorkflowTask } from './workflow-task-linking.ts'
 import { advanceTextDeletionIds, unresolvedWorkflowTextReportForStage } from './workflow-text.ts'
 import { closeUnboundStep } from './workflow-unbound-step-close.ts'
 import { composeWorkflow } from './workflows.ts'
@@ -818,13 +814,14 @@ export async function nextWorkflowStep(
   const taskLinkNotice = isFlowCursor(selected)
     ? null
     : await linkResolvedWorkflowTask(project, context, d)
-  await reselectCursor(selected, args, context, d)
+  const checked = await reselectCursor(selected, args, context, d)
   return withReplayedFloorEvidenceAsync(ports, async (replayPorts) => {
-    const row = (await taskFlowReadStore(
-      d,
-      context.taskFlowClient,
-      isFlowCursor(selected) ? selected : { project, ...context },
-    ).stageByRecordId(selected.record_id)) as CursorRow
+    // A flow keeps the checked row, so its write refuses an attempt that changed meanwhile.
+    const row = isFlowCursor(checked)
+      ? structuredClone(checked)
+      : ((await taskFlowReadStore(d, context.taskFlowClient).stageByRecordId(
+          selected.record_id,
+        )) as CursorRow)
     adoptLinkedTask(row, args, context)
     return nextWorkflowStepImpl(
       row,
@@ -873,16 +870,13 @@ async function awaitWorkflowRulingImpl(
   cursor?: number,
 ): Promise<{ summary: CursorSummary & { questionId: number }; cursorId: string }> {
   if (!question?.trim()) throw new Error('--question is required')
-  if (cursor === undefined) await linkResolvedWorkflowTask(project, context, d)
-  const select = () => findWorkflowCursor(project, slug, mode, args, context, d, cursor)
-  let row = await select()
+  await linkResolvedWorkflowTask(project, context, d)
+  const row = await findWorkflowCursor(project, slug, mode, args, context, d, cursor)
   if (!row)
     throw new Error(
       `${cursorName(slug, mode, keyOf(args))} has no cursor; compose the workflow first`,
     )
   refuseUnsupportedFlow(row, 'await')
-  if (cursor !== undefined)
-    row = (await linkSelectedWorkflowTask(row, project, context, d, select))!
   refuseTerminalCursor(row)
   await followTaskCursorClaim({
     project: row.project,

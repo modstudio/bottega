@@ -461,6 +461,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-step-plan.ts',
     './workflow-step-sequences.ts',
     './workflow-text-restore-decision.ts',
+    './workflow-pinned-versions.ts',
     './workflow-version-selection.ts',
   ]),
   module('orchestrator/src/workflow/workflow-text-restore.ts', [

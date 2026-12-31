@@ -223,8 +223,8 @@ export async function bindCursorArguments(
     input.project ? { project: input.project } : undefined,
   ).stageByRecordId(input.cursorRecordId)
   if (!row) return { action: 'unbound' }
-  refuseUnsupportedFlow(row, 'rebind')
   try {
+    refuseUnsupportedFlow(row, 'rebind')
     const stored = JSON.parse(row.args) as Record<string, string>
     if (input.change?.trim()) {
       const rebound = changeBoundCursorArguments(stored, input.change.trim())

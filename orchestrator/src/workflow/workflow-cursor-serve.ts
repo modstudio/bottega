@@ -25,7 +25,7 @@ import {
   formatCursorOpened,
   formatCursorResumed,
 } from './workflow-cursor-format.ts'
-import { closeOpenWorkflowQuestion } from './workflow-cursor-mutation.ts'
+import { closeQuestionBeforeAdvance } from './workflow-cursor-mutation.ts'
 import { refuseInvalidServe } from './workflow-cursor-result.ts'
 import {
   findWorkflowCursor,
@@ -354,8 +354,7 @@ async function applyServeTransition(
     target: taskFlowWriteTarget(row, database),
     client: context.taskFlowClient,
     between: async () => {
-      if (move && row.state === 'awaiting-ruling')
-        await closeOpenWorkflowQuestion(row.record_id, 'advanced-without-ruling', at, database)
+      if (move) await closeQuestionBeforeAdvance(row, at, database)
     },
     after: (_store, result) => {
       const revision = result.revisions[row.record_id]!
@@ -482,7 +481,7 @@ async function serveWorkflowStepWithCursor(
   resolveChange?: WorkflowChangeTreeResolver,
 ) {
   await readThroughWorkflowCursorContext(project, context, database)
-  if (cursor === undefined) await linkResolvedWorkflowTask(project, context, database)
+  await linkResolvedWorkflowTask(project, context, database)
   const selectedCursor = await prepareWorkflowStepKeyAdoption({
     slug,
     project,
@@ -506,8 +505,6 @@ async function serveWorkflowStepWithCursor(
     live,
     resolveChange,
   )
-  if (cursor !== undefined && !isFlowCursor(prepared.row))
-    await linkResolvedWorkflowTask(project, context, database)
   if (!(prepared.index === 0 && prepared.row && decideCursorStart(prepared.row.state) === 'retire'))
     serveDecision(prepared, slug, mode, args)
   prepared = await refreshStepServe(

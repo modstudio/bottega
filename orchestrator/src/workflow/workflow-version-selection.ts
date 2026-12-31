@@ -8,9 +8,6 @@ import {
   showPinnedStepCatalogue,
 } from './step-catalogue.ts'
 import { showPinnedWorkflow } from './workflow-pinned-versions.ts'
-
-export { showPinnedWorkflow } from './workflow-pinned-versions.ts'
-
 import type { StepPlan } from './workflow-step-plan.ts'
 
 export type WorkflowSelection = {

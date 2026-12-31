@@ -74,6 +74,7 @@ export async function resolveCursorLiveAutonomy(
     input.context.taskRecordId,
     input.context.taskStatusCategory,
     input.context.taskFlowClient,
+    input.context.workflowKey,
   )
   const autonomyRow = row && decideCursorStart(row.state) === 'reuse' ? row : null
   try {

@@ -60,7 +60,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-arguments.ts',
     './workflow-cursor-format.ts',
     './workflow-cursor-trail.ts',
-    './workflow-version-selection.ts',
+    './workflow-pinned-versions.ts',
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-binding.ts', [

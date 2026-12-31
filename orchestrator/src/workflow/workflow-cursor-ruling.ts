@@ -30,7 +30,7 @@ import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
 import { decideWorkflowRuleAnswer, pinnedWorkflowRuleStep } from './workflow-rule-answer.ts'
 import { strandedWorkflowQuestionRemedy } from './workflow-stranded-question.ts'
 import { followTaskCursorClaim } from './workflow-task-claim.ts'
-import { linkResolvedWorkflowTask, linkSelectedWorkflowTask } from './workflow-task-linking.ts'
+import { linkResolvedWorkflowTask } from './workflow-task-linking.ts'
 
 function selectOpenWorkflowQuestion(
   cursor: Pick<SelectableCursorRow, 'record_id' | 'ordinal' | 'step_slug'>,
@@ -59,16 +59,13 @@ export async function ruleWorkflow(
   if (ruling?.trim())
     await assertOrchestratorProse([{ field: 'ruling text', text: ruling, prior: null }])
   if (!ruling?.trim()) throw new Error('--ruling is required')
-  if (cursor === undefined) await linkResolvedWorkflowTask(project, context, database)
-  const select = () => findWorkflowCursor(project, slug, mode, args, context, database, cursor)
-  let row = await select()
+  await linkResolvedWorkflowTask(project, context, database)
+  const row = await findWorkflowCursor(project, slug, mode, args, context, database, cursor)
   if (!row)
     throw new Error(
       `${cursorName(slug, mode, workflowKeyOf(args))} has no cursor; compose the workflow first`,
     )
   refuseUnsupportedFlow(row, 'rule')
-  if (cursor !== undefined)
-    row = (await linkSelectedWorkflowTask(row, project, context, database, select))!
   const questions = await questionsForWorkflowCursor(database, row.record_id)
   const strandedQuestion = strandedWorkflowQuestionRemedy(questions, row.state)
   if (row.state !== 'awaiting-ruling')
