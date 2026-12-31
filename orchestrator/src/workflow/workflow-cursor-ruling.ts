@@ -25,6 +25,7 @@ import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-argumen
 import { cursorName } from './workflow-cursor-format.ts'
 import { refuseTerminalCursor } from './workflow-cursor-result.ts'
 import {
+  findBeforeTaskLink,
   findWorkflowCursor,
   type SelectableCursorRow,
   type WorkflowCursorContext,
@@ -107,13 +108,11 @@ async function findRulingCursor(
   database: Database,
   cursor: number | undefined,
 ) {
-  const find = () => findWorkflowCursor(project, slug, mode, args, context, database, cursor)
-  if (cursor !== undefined) {
-    const explicit = await find()
-    if (isFlowCursor(explicit)) return explicit
-  }
-  await linkResolvedWorkflowTask(project, context, database)
-  return find()
+  return findBeforeTaskLink(
+    cursor,
+    () => findWorkflowCursor(project, slug, mode, args, context, database, cursor),
+    () => linkResolvedWorkflowTask(project, context, database),
+  )
 }
 
 export async function ruleWorkflow(

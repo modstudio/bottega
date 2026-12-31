@@ -132,8 +132,13 @@ test('rule and self-ruling write durable decisions through command seams', async
 })
 
 describe('taskless flow positions', () => {
+  const previousSession = process.env.CLAUDE_CODE_SESSION_ID
   beforeEach(() => {
     process.env.CLAUDE_CODE_SESSION_ID = newRecordId()
+  })
+  afterEach(() => {
+    if (previousSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = previousSession
   })
   test('workflow rule and next record positions in the flow project', async () => {
     const project = 'flow-context-moments-project'

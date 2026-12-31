@@ -558,3 +558,17 @@ export async function resolveOptionalWorkflowCursorMode(input: {
     return undefined
   }
 }
+
+/** A flow named by number needs no task link; every other cursor is linked to its task, then found again. */
+export async function findBeforeTaskLink<T extends object | null | undefined>(
+  cursor: number | undefined,
+  find: () => Promise<T>,
+  link: () => Promise<unknown>,
+): Promise<T> {
+  if (cursor !== undefined) {
+    const explicit = await find()
+    if (isFlowCursor(explicit)) return explicit
+  }
+  await link()
+  return find()
+}

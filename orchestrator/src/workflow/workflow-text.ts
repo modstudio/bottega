@@ -17,7 +17,7 @@ import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
 import { unresolvedHubTaskKeyRefusal } from './workflow-cursor-format.ts'
 import { hubTrackerKeyNamesNoTask } from './workflow-cursor-project.ts'
 import type { WorkflowCursorContext } from './workflow-cursor-selection.ts'
-import { selectWorkflowCursor } from './workflow-cursor-selection.ts'
+import { findBeforeTaskLink, selectWorkflowCursor } from './workflow-cursor-selection.ts'
 import type { CursorState } from './workflow-cursor-transition.ts'
 import { renewOwnedFlow } from './workflow-lease-renewal.ts'
 import { linkResolvedWorkflowTask } from './workflow-task-linking.ts'
@@ -386,13 +386,10 @@ async function attachWorkflowTextUnchecked(
       context.taskFlowClient,
       context.workflowKey,
     )
-  if (cursor !== undefined) {
-    const explicit = await select()
-    if (isFlowCursor(explicit)) return attachFlowText(explicit, body, context, d)
-  }
-  const link = { ...context, workflowKey: identity.key }
-  await linkResolvedWorkflowTask(identity.project, link, d)
-  const row = await select()
+  const row = await findBeforeTaskLink(cursor, select, () =>
+    linkResolvedWorkflowTask(identity.project, { ...context, workflowKey: identity.key }, d),
+  )
+  if (isFlowCursor(row)) return attachFlowText(row, body, context, d)
   if (!row) throw new Error('workflow has no live cursor; fetch its current step first')
   const { recordId, createdAt, input } = attachTextIntent(row, body)
   const token = await attachSelectedWorkflowText(row, body, context, recordId, createdAt, d)

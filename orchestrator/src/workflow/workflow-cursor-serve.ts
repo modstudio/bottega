@@ -313,7 +313,10 @@ async function applyServeTransition(
   const argumentsChanged =
     resolvedArguments !== null &&
     (resolvedArguments.encoded !== row.args || resolvedArguments.closed !== row.closed)
-  const resume = decision.resume && (!isFlowCursor(row) || row.state === 'awaiting-ruling')
+  // Only its holder resumes a waiting flow; for another session a fetch reads the step.
+  const resume =
+    decision.resume &&
+    (!isFlowCursor(row) || (row.state === 'awaiting-ruling' && row.session_id === context.session))
   const move = decision.move || resume
   const readOnly = !move && !argumentsChanged
   refuseUnsupportedFlow(row, 'serve', {

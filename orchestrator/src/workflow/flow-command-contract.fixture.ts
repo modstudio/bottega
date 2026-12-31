@@ -455,7 +455,11 @@ function flowOwnershipRefusals(
             note: 'Reviewed.',
             outcome: 'skip',
             evidence: { artifacts: [artifact] },
-            floorPorts: { resolveCommit: () => artifact },
+            floorPorts: {
+              resolveCommit: () => {
+                throw new Error('a floor was checked before the flow holder')
+              },
+            },
           },
           d,
         ),
@@ -788,7 +792,6 @@ export function flowCommandContract(
     'take attach',
     'take next',
     'take abandon',
-    'take serve',
     'take released',
   ] as const
   test.each(localDatabase ? [...verbs, 'race' as const] : verbs)(

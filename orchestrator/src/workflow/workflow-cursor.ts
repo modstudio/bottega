@@ -57,7 +57,7 @@ import { type FloorEvidencePorts, productionFloorPorts } from './workflow-floor-
 import { withReplayedFloorEvidenceAsync } from './workflow-floor-evidence-replay.ts'
 import type { CursorSummary } from './workflow-handoff-types.ts'
 import { refuseKeylessStepClose } from './workflow-keyless-close.ts'
-import { renewOwnedFlow } from './workflow-lease-renewal.ts'
+import { refuseHeldFlow, renewOwnedFlow } from './workflow-lease-renewal.ts'
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
 import {
   prepareWorkflowSelfRuling,
@@ -542,6 +542,7 @@ async function prepareAdvance(
 ) {
   refuseUnsupportedFlow(row, 'next', { args })
   const originalFlow = isFlowCursor(row) ? { ...row } : undefined
+  if (originalFlow) refuseHeldFlow(originalFlow, context.session)
   const takeover = workflowTakeoverForAdvance(row, context)
   prepareWorkflowAdvanceRow(row, args, context, evidence, live, d)
   row = await adoptAndRefreshWorkflowTask(row, evidence.task, context, d)

@@ -91,6 +91,18 @@ async function prepare(input: Contract, database: Database) {
         database,
         cursor,
       ),
+    read: (caller: string) =>
+      getWorkflowStepWithCursor(
+        workflow,
+        project,
+        'first',
+        args,
+        mode,
+        { ...context, session: caller },
+        database,
+        {},
+        cursor,
+      ),
     questions: () => questionsForWorkflowCursor(database, change.id),
     next: (selfRuling?: { channel: 'cli'; basis: string; ruling: string }) =>
       closeCursorResult(
@@ -366,6 +378,10 @@ function leaseQuestionContract(input: Contract) {
     expect((await fixture.questions())[0]?.answer).toBeNull()
     input.expire(change.id)
     const expiredAsk = await lease()
+    const read = await fixture.read('reader')
+    expect(read.slug).toBe('first')
+    expect(await lease()).toEqual(expiredAsk)
+    expect(await fixture.questions()).toMatchObject([{ number: asked.questionId, answer: null }])
     const ruled = await fixture.rule('answerer')
     expect(ruled.questionId).toBe(asked.questionId)
     expect(ruled.summary).toContain(
@@ -377,5 +393,19 @@ function leaseQuestionContract(input: Contract) {
       project,
       session_id: 'answerer',
     })
+  })
+  run('a lease about to end is extended before a question is written', async (fixture) => {
+    const { change, record } = fixture
+    await record.renewLifecycleLease(
+      change.id,
+      { session, epoch: change.epoch, ttlSeconds: 30 },
+      destination,
+    )
+    const notices: string[] = []
+    await fixture.awaitQuestion(session, (line) => notices.push(line))
+    const held = await record.getLifecycleChange(change.id, destination)
+    expect(held).toMatchObject({ ownerSession: session, epoch: change.epoch + 1 })
+    expect(Date.parse(held.leaseUntil!)).toBeGreaterThan(Date.now() + 60_000)
+    expect(notices).toEqual([])
   })
 }
