@@ -17,7 +17,8 @@ function call({ kind, input }: TaskShapeExample): [string, Record<string, unknow
     return input.hasRequirementsDocument
       ? null
       : ['task_create', { title: 'A title', description: input.body }]
-  if (kind !== 'document') return null
+  // The hook never reads the stored document, so it cannot see a stored title.
+  if (kind !== 'document' || input.storedTitle !== undefined) return null
   const { title, body, declaredType, create } = input
   const tool = title === undefined && !create ? 'update-task-document-tool' : 'task_addDocument'
   const field = tool === 'task_addDocument' ? 'body' : 'content'
