@@ -35,6 +35,10 @@
     "orchestrator/src/question-store/question-store-types.ts": ["files"],
     "orchestrator/src/question-store/question-store-sqlite.ts": ["files"],
     "orchestrator/src/question-store/question-store-record.ts": ["files"],
+    // DEV-3131 lands the flow row adapter; the DEV-3126 commands on a flow are its caller and remove these lines.
+    "orchestrator/src/workflow/flow-cursor-move.ts": ["files"],
+    "orchestrator/src/workflow/flow-cursor-row.ts": ["files"],
+    "orchestrator/src/workflow/flow-cursor-store.ts": ["files"],
     // DEV-2759 lands the provider client before the sleep and wake callers.
     "orchestrator/src/machine-sleep/hetzner-client.ts": ["files", "types"],
     // Lazy-required from transport.ts; knip does not follow that require as export use.
