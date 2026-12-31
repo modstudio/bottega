@@ -301,10 +301,9 @@ function checkCiCheckoutCliConfinement(source: string): void {
   if (!/^ {4}runs-on:\s*ubuntu-24\.04\s*$/m.test(checkoutCliConfinement)) {
     throw new Error('checkout-cli-confinement CI job must run on ubuntu-24.04')
   }
-  if (!/^ {4}if:\s*github\.event_name == 'pull_request'\s*$/m.test(checkoutCliConfinement)) {
-    throw new Error(
-      "checkout-cli-confinement CI job must keep if: github.event_name == 'pull_request'",
-    )
+  const condition = `if: \${{ !cancelled() && github.event_name == 'pull_request' }}`
+  if (!checkoutCliConfinement.split('\n').includes(`    ${condition}`)) {
+    throw new Error(`checkout-cli-confinement CI job must keep ${condition}`)
   }
   for (const command of checkoutCliConfinementCommands) {
     if (!workflowRunCommands(checkoutCliConfinement).includes(command)) {
