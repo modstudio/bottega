@@ -27,8 +27,10 @@ function gitText(args: string[], cwd: string): string {
   // The caller's environment is kept: it carries the identity git will stamp.
   const result = gitAt(cwd, args, { budget: 'git-plumbing', env: { ...process.env } })
   if (result.code !== 0) {
+    // git's own words go to the terminal; the thrown refusal states the condition and the fix.
+    process.stderr.write(result.stderr)
     throw new Error(
-      `git ${args.join(' ')} failed with exit ${result.code}: ${result.stderr.trim()}; cleared by: git config user.name "<name>" and git config user.email "<address>"`,
+      `git ${args.join(' ')} failed with exit ${result.code}; set user.name and user.email with git config`,
     )
   }
   return result.stdout.trim()
