@@ -22,6 +22,7 @@ import { resolveReviewIdentifier } from '../review/review-identifier.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { assertKeylessCursorIdleAdmission } from '../session/keyless-cursor-idle-admission.ts'
 import { parseAutonomy } from './autonomy.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
 import { assignFlowTask } from './flow-task.ts'
 import { promoteStepCatalogue, retireStepCatalogue, setStepCatalogue } from './step-catalogue.ts'
 import { queueWorkflowChild, startWorkflowChild } from './workflow-child-service.ts'
@@ -174,6 +175,8 @@ export async function attachCommand(
   argv: string[],
   print: (value: unknown, line?: string) => void,
   options: WorkflowCommandOptions,
+  json = false,
+  noticeOutput = console.error,
 ): Promise<void> {
   const cursor = positive(flagValue(argv, 'cursor'), '--cursor')
   if (argv[2] && !argv[2].startsWith('--') && argv[3] && !argv[3].startsWith('--'))
@@ -221,13 +224,20 @@ export async function attachCommand(
     undefined,
     selectedRow,
   )
+  let notice: string | undefined
   const reference = await attachWorkflowText(
     { project, workflow: slug, mode, key: workflowKeyOf(args) || undefined },
     cursor,
     body,
-    context,
+    {
+      ...context,
+      flowTakeoverNotice: (line) => {
+        notice = line
+      },
+    },
   )
-  print(reference, reference)
+  if (notice && json) noticeOutput(notice)
+  print(reference, [notice, reference].filter(Boolean).join('\n'))
 }
 
 export async function execCommand(
@@ -479,6 +489,7 @@ export async function ruleCommand(
   print(result, `${result.summary} Question ${result.questionId}.`)
   return workflowQuestionContextMoment({
     taskKey: context.workflowKey,
+    cursorProject: isFlowCursor(selectedRow) ? project : undefined,
     cursorRecordId: result.cursorRecordId,
     questionId: result.questionId,
     operatorRuled,
@@ -734,6 +745,7 @@ export async function nextCommand(
     selfRulingQuestionNumber: result.selfRulingQuestionNumber,
     selfRuling: storedSelfRuling,
     taskKey: result.workflowKey,
+    cursorProject: isFlowCursor(selectedRow) ? project : undefined,
   }
 }
 
@@ -777,20 +789,31 @@ export async function awaitCommand(
     undefined,
     selectedRow,
   )
+  let takeoverNotice: string | undefined
   const result = await awaitWorkflowRuling(
     slug,
     project,
     mode,
     args,
     question,
-    context,
+    {
+      ...context,
+      flowTakeoverNotice: (line) => {
+        takeoverNotice = line
+      },
+    },
     undefined,
     undefined,
     cursor,
   )
   print(
-    result,
-    `workflow ${slug} is awaiting ruling question ${result.questionId} at step ${result.n} ${result.slug}`,
+    takeoverNotice ? { ...result, notice: takeoverNotice } : result,
+    [
+      takeoverNotice,
+      `workflow ${slug} is awaiting ruling question ${result.questionId} at step ${result.n} ${result.slug}`,
+    ]
+      .filter(Boolean)
+      .join('\n'),
   )
 }
 
@@ -866,7 +889,7 @@ export async function flowTaskCommand(
   const line = result.alreadyAssigned
     ? `Flow ${result.cursor} already has task ${result.key}.`
     : `Assigned task ${result.key} to flow ${result.cursor}.`
-  print(result, result.warning ? `${line}\n${result.warning}` : line)
+  print(result, [result.notice, line, result.warning].filter(Boolean).join('\n'))
 }
 
 export async function composeCommand(

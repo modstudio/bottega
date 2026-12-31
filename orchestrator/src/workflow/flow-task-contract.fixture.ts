@@ -207,15 +207,21 @@ function assignmentCases(project: string, withFixture: WithFixture) {
 }
 
 function leaseCase(project: string, withFixture: WithFixture) {
-  test('retakes an expired lease and assigns under its renewed epoch', () =>
+  test('takes an expired lease and assigns under its new owner and epoch', () =>
     withFixture(async ({ database, open, record, expire }) => {
       machineId()
       const input = command(project, database)
       const opened = await open(input.session)
       expire(opened.id)
-      await expect(assignFlowTask(input)).resolves.toMatchObject({ warning: null })
+      const expired = await changeReader(record, opened.id)()
+      await expect(
+        assignFlowTask({ ...input, session: 'new-holder', cursor: opened.number! }),
+      ).resolves.toMatchObject({
+        warning: null,
+        notice: `Took over flow ${opened.number} from session ${input.session}, whose hold ended at ${expired.leaseUntil}.`,
+      })
       expect(await changeReader(record, opened.id)()).toMatchObject({
-        ownerSession: input.session,
+        ownerSession: 'new-holder',
         taskKey: input.key,
         epoch: opened.epoch + 1,
       })
@@ -234,7 +240,7 @@ function selectionRefusals(project: string, withFixture: WithFixture) {
         fixture,
         opened,
         { ...input, session: 'different', cursor: opened.number! },
-        input.session,
+        `held by session ${input.session} until ${opened.leaseUntil}`,
       )
       const other = await fixture.open(input.session)
       const message = `${opened.number}, ${other.number}`

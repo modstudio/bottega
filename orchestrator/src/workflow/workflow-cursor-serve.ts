@@ -135,7 +135,7 @@ async function prepareStepServe(
     cursor === undefined
       ? null
       : await findWorkflowCursor(project, slug, mode, args, context, database, cursor)
-  if (handled) refuseUnsupportedFlow(handled, 'serve', { readOnly: true, args })
+  if (handled) refuseUnsupportedFlow(handled, 'serve', { args })
   const preliminary =
     handled && decideCursorStart(handled.state) === 'reuse'
       ? await cursorComposition(handled, database, live, resolveChange)
@@ -309,7 +309,7 @@ async function applyServeTransition(
   context: WorkflowCursorContext,
   database: Database,
   resolvedArguments: ReturnType<typeof resolveCursorArguments> | null,
-): Promise<void> {
+): Promise<string | undefined> {
   const argumentsChanged =
     resolvedArguments !== null &&
     (resolvedArguments.encoded !== row.args || resolvedArguments.closed !== row.closed)
@@ -317,11 +317,11 @@ async function applyServeTransition(
   const move = decision.move || resume
   const readOnly = !move && !argumentsChanged
   refuseUnsupportedFlow(row, 'serve', {
-    session: context.session,
-    readOnly,
     args: resolvedArguments?.args,
   })
   if (readOnly) return
+  if (isFlowCursor(row) && move && decision.slug !== row.step_slug)
+    throw new Error('flow cursor does not support stage-update changing step')
   const at = nowIso()
   const payload: TaskFlowIntentInput<'stage-update'> = {
     requestId: taskFlowRequestId('stage-update', [row.record_id, String(row.revision)]),
@@ -336,7 +336,9 @@ async function applyServeTransition(
                 activeSlug: decision.slug,
                 state: 'running' as const,
                 question: null,
-                sessionId: cursorOwnerAfter('serve', row.session_id, context.session),
+                sessionId: isFlowCursor(row)
+                  ? cursorOwnerAfter('serve', null, context.session)
+                  : cursorOwnerAfter('serve', row.session_id, context.session),
                 lastAdvancedMachineId: machineId(),
               }
             : {}),
@@ -351,8 +353,11 @@ async function applyServeTransition(
       },
     ],
   }
+  let notice: string | undefined
   const writeRow = isFlowCursor(row)
-    ? await renewOwnedFlow(row, 'serve', context.session, database, context.taskFlowClient)
+    ? await renewOwnedFlow(row, context.session, database, context.taskFlowClient, (line) => {
+        notice = line
+      })
     : row
   if (move) await closeFlowQuestion(writeRow, 'advanced-without-ruling', at, database)
   await saveTaskFlow('stage-update', payload, {
@@ -364,6 +369,7 @@ async function applyServeTransition(
     after: (_store, result) => {
       const revision = result.revisions[row.record_id]!
       row.revision = revision
+      row.session_id = writeRow.session_id
       if (resolvedArguments) {
         row.args = resolvedArguments.encoded
         row.closed = resolvedArguments.closed
@@ -375,6 +381,7 @@ async function applyServeTransition(
       }
     },
   })
+  return notice
 }
 
 async function prepareWorkflowStepKeyAdoption(input: {
@@ -470,6 +477,30 @@ async function servedWorkflowStep(
   )
 }
 
+async function servePreparedStep(
+  prepared: Awaited<ReturnType<typeof refreshStepServe>>,
+  row: CursorRow,
+  decision: Extract<ReturnType<typeof decideCursorTransition>, { action: 'serve' }>,
+  live: LiveCursorAutonomy | undefined,
+  context: WorkflowCursorContext,
+  database: Database,
+) {
+  const render = (current: CursorRow) =>
+    servedWorkflowStep(prepared, current, decision, live, context, database)
+  const flowStep = isFlowCursor(row)
+    ? await render({ ...row, closed: prepared.resolvedArguments?.closed ?? row.closed })
+    : null
+  const takeoverNotice = await applyServeTransition(
+    row,
+    decision,
+    context,
+    database,
+    prepared.resolvedArguments,
+  )
+  const served = flowStep ?? (await render(row))
+  return { served, takeoverNotice }
+}
+
 async function serveWorkflowStepWithCursor(
   slug: string,
   project: string,
@@ -528,7 +559,7 @@ async function serveWorkflowStepWithCursor(
     resolveChange,
   )
   let { row } = prepared
-  const { opensCursor, composition, requested, index, resolvedArguments, expanded } = prepared
+  const { opensCursor, composition, requested, index, expanded } = prepared
   const decision = serveDecision(prepared, slug, mode, args)
   if (!row) {
     refuseMissingWorkflowStepArguments(
@@ -537,8 +568,14 @@ async function serveWorkflowStepWithCursor(
     )
     row = await openWorkflowCursor(composition, context, database, autonomy, commitCount, listNotes)
   }
-  await applyServeTransition(row, decision, context, database, resolvedArguments)
-  const served = await servedWorkflowStep(prepared, row, decision, live, context, database)
+  const { served, takeoverNotice } = await servePreparedStep(
+    prepared,
+    row,
+    decision,
+    live,
+    context,
+    database,
+  )
   const flow = (JSON.parse(row.closed) as CursorTrailEntry[]).filter(isClosedStep)
   return {
     ...served,
@@ -546,17 +583,22 @@ async function serveWorkflowStepWithCursor(
     cursor: row.id,
     flow,
     pass: stepPass(flow, composition.steps, decision.ordinal),
-    notice: serveNotices({
-      row,
-      session: context.session,
-      opensCursor,
-      suppliedCursor: cursor,
-      slug,
-      mode,
-      requested,
-      requestedIndex: index,
-      decision,
-    }),
+    notice: [
+      takeoverNotice,
+      serveNotices({
+        row,
+        session: context.session,
+        opensCursor,
+        suppliedCursor: cursor,
+        slug,
+        mode,
+        requested,
+        requestedIndex: index,
+        decision,
+      }),
+    ]
+      .filter(Boolean)
+      .join('\n'),
   }
 }
 

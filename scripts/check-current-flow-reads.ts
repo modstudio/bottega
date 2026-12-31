@@ -12,9 +12,6 @@ const exceptions: Record<string, Record<string, string>> = {
   'context-health/context-health-adapter.ts': {
     listStages: 'Reports context health against stages in every state.',
   },
-  'doc/context-write-adapter.ts': {
-    stageByRecordId: 'Resolves the owner of an explicitly named holder, including closed stages.',
-  },
   'monitor/monitor-cursor-claims.ts': {
     listStages: 'A closed child stage can prove an epic.',
   },

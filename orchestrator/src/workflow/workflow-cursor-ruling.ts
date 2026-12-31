@@ -18,7 +18,7 @@ import {
   upsertWorkflowQuestion,
 } from '../run/question-mutation.ts'
 import { requireSelfDeclaredAllowed, resolvedRulingPersonName } from '../run/ruling-attribution.ts'
-import { isFlowCursor } from './flow-cursor-row.ts'
+import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-arguments.ts'
@@ -84,7 +84,8 @@ function ruleQuestionAuthority(
     operatorRuling: Boolean(step.operatorRuling),
   })
   if (refusal) throw new RefusalError(refusal)
-  const actor = isFlowCursor(row) ? (context.session ?? null) : sessionId()
+  if (isFlowCursor(row)) return { actor: context.session ?? null, adoptionReason: null }
+  const actor = sessionId()
   const adoptionReason = authorizeWorkflowQuestionMutation({
     owner: row.session_id,
     actor,
@@ -95,6 +96,24 @@ function ruleQuestionAuthority(
     database,
   })
   return { actor, adoptionReason }
+}
+
+async function findRulingCursor(
+  project: string,
+  slug: string,
+  mode: string,
+  args: Record<string, string>,
+  context: WorkflowCursorContext,
+  database: Database,
+  cursor: number | undefined,
+) {
+  const find = () => findWorkflowCursor(project, slug, mode, args, context, database, cursor)
+  if (cursor !== undefined) {
+    const explicit = await find()
+    if (isFlowCursor(explicit)) return explicit
+  }
+  await linkResolvedWorkflowTask(project, context, database)
+  return find()
 }
 
 export async function ruleWorkflow(
@@ -114,30 +133,36 @@ export async function ruleWorkflow(
     await assertOrchestratorProse([{ field: 'ruling text', text: ruling, prior: null }])
   if (!ruling?.trim()) throw new Error('--ruling is required')
   requireSelfDeclaredAllowed(fromOperator)
-  await linkResolvedWorkflowTask(project, context, database)
-  const selected = await findWorkflowCursor(project, slug, mode, args, context, database, cursor)
+  const selected = await findRulingCursor(project, slug, mode, args, context, database, cursor)
   if (!selected)
     throw new Error(
       `${cursorName(slug, mode, workflowKeyOf(args))} has no cursor; compose the workflow first`,
     )
-  const row = isFlowCursor(selected)
-    ? await renewOwnedFlow(selected, 'rule', context.session, database, context.taskFlowClient)
-    : selected
-  const subject = isFlowCursor(row)
-    ? `flow ${row.id} step ${row.step_slug}`
-    : cursorName(slug, mode, row.workflow_key)
+  refuseUnsupportedFlow(selected, 'rule', { args })
+  const subject = isFlowCursor(selected)
+    ? `flow ${selected.id} step ${selected.step_slug}`
+    : cursorName(slug, mode, selected.workflow_key)
   const { question, actor, adoptionReason } = await ruleQuestionAtStep(
-    row,
+    selected,
     subject,
     context,
     fromOperator,
     database,
   )
+  let notice: string | undefined
+  const row = isFlowCursor(selected)
+    ? await renewOwnedFlow(selected, context.session, database, context.taskFlowClient, (line) => {
+        notice = line
+      })
+    : selected
   const at = nowIso()
   await followTaskCursorClaim({
     project: row.project,
     taskKey: row.workflow_key || null,
-    session: row.session_id && row.session_id !== context.session ? null : context.session,
+    session:
+      selected.session_id === context.session || (!isFlowCursor(selected) && !selected.session_id)
+        ? context.session
+        : null,
     verb: 'rule',
     database,
   })
@@ -156,7 +181,7 @@ export async function ruleWorkflow(
       },
     ],
   }
-  return applyWorkflowRulingLocally({
+  const result = await applyWorkflowRulingLocally({
     row,
     question,
     ruling: ruling.trim(),
@@ -170,6 +195,7 @@ export async function ruleWorkflow(
     payload,
     database,
   })
+  return notice ? { ...result, summary: `${notice}\n${result.summary}` } : result
 }
 
 async function applyWorkflowRulingLocally(input: {
@@ -231,24 +257,33 @@ export async function awaitWorkflowRulingImpl(
   cursor?: number,
 ): Promise<{ summary: CursorSummary & { questionId: number }; cursorId: string }> {
   if (!question?.trim()) throw new Error('--question is required')
-  await linkResolvedWorkflowTask(project, context, d)
-  const selected = await findWorkflowCursor(project, slug, mode, args, context, d, cursor)
+  const selected = await findRulingCursor(project, slug, mode, args, context, d, cursor)
   if (!selected)
     throw new Error(
       `${cursorName(slug, mode, workflowKeyOf(args))} has no cursor; compose the workflow first`,
     )
+  refuseUnsupportedFlow(selected, 'await', { args })
+  refuseTerminalCursor(selected)
+  const resolved = resolveCursorArguments(selected, args, d)
   const row = isFlowCursor(selected)
-    ? await renewOwnedFlow(selected, 'await', context.session, d, context.taskFlowClient)
+    ? await renewOwnedFlow(
+        selected,
+        context.session,
+        d,
+        context.taskFlowClient,
+        context.flowTakeoverNotice,
+      )
     : selected
-  refuseTerminalCursor(row)
   await followTaskCursorClaim({
     project: row.project,
     taskKey: row.workflow_key || null,
-    session: row.session_id && row.session_id !== context.session ? null : context.session,
+    session:
+      selected.session_id === context.session || (!isFlowCursor(selected) && !selected.session_id)
+        ? context.session
+        : null,
     verb: 'await',
     database: d,
   })
-  const resolved = resolveCursorArguments(row, args, d)
   const at = resolved.updatedAt
   const payload: TaskFlowIntentInput<'await-ruling'> = {
     requestId: taskFlowRequestId('await-ruling', [row.record_id, String(row.revision)]),

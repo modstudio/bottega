@@ -441,6 +441,8 @@ function registerWorkflowAdvancement({
         workflowArgv('attach', slug === undefined ? [] : [slug], options),
         output(options),
         handlerOptions,
+        Boolean(options.json ?? handlerOptions.json),
+        workflowPresentation.error,
       ),
     )
 

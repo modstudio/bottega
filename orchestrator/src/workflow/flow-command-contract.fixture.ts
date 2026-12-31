@@ -12,7 +12,7 @@ import type { RecordLifecycleClient } from '../record/record-api-client-lifecycl
 import type { RecordQuestionClient } from '../record/record-api-client-question.ts'
 import { identity } from '../record/record-api-identity.fixture.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
-import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
 import { flowTaskContract } from './flow-task-contract.fixture.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
@@ -405,7 +405,7 @@ function otherUnsupportedOperations(
   row: SelectableCursorRow,
   target: FlowTestTarget,
 ): RefusalCase[] {
-  const { cursor, context } = target
+  const { context } = target
   return [
     [
       'does not support handoff',
@@ -426,10 +426,6 @@ function otherUnsupportedOperations(
         repinWorkflowCursor({ row, reason: 'Use the current definition.', context, database: d }),
     ],
     [
-      'does not support attach-text',
-      () => attachWorkflowText(target, cursor, 'A complete working note.', context, d),
-    ],
-    [
       'does not support adoption',
       () => adoptWorkflowTask(row, 'DEV-999', null, d, context.taskFlowClient),
     ],
@@ -440,13 +436,32 @@ function flowOwnershipRefusals(
   d: Database,
   target: FlowTestTarget,
   foreign: FlowTestTarget,
-  changeId: string,
+  change: Awaited<ReturnType<typeof open>>,
 ): RefusalCase[] {
   const { cursor } = target
+  const held = `held by session ${session} until ${change.leaseUntil}`
   return [
-    [session, () => closeCursorResult({ ...foreign, action: 'next', note: 'Reviewed.' }, d)],
     [
-      session,
+      held,
+      () => attachWorkflowText(target, cursor, 'A complete working note.', foreign.context, d),
+    ],
+    [
+      held,
+      () =>
+        closeCursorResult(
+          {
+            ...foreign,
+            action: 'next',
+            note: 'Reviewed.',
+            outcome: 'skip',
+            evidence: { artifacts: [artifact] },
+            floorPorts: { resolveCommit: () => artifact },
+          },
+          d,
+        ),
+    ],
+    [
+      held,
       () =>
         closeCursorResult(
           {
@@ -460,7 +475,7 @@ function flowOwnershipRefusals(
         ),
     ],
     [
-      session,
+      held,
       () =>
         getWorkflowStepWithCursor(
           slug,
@@ -480,7 +495,7 @@ function flowOwnershipRefusals(
         closeCursorResult(
           {
             ...target,
-            args: { ...pinArguments, change: changeId },
+            args: { ...pinArguments, change: change.id },
             action: 'next',
             note: 'Reviewed.',
           },
@@ -506,7 +521,7 @@ async function refuseFlowOperations(
   const foreign = { ...target, context: { ...context, session: 'foreign' } }
   const operations = [
     ...otherUnsupportedOperations(d, row, target),
-    ...flowOwnershipRefusals(d, target, foreign, change.id),
+    ...flowOwnershipRefusals(d, target, foreign, change),
   ]
   const before = d.serialize()
   for (const [reason, run] of operations) {
@@ -524,9 +539,6 @@ async function refuseFlowOperations(
     action: 'refused',
     warning: expect.stringContaining('does not support rebind'),
   })
-  expect(() =>
-    refuseUnsupportedFlow({ ...row, session_id: null }, 'next', { session: null }),
-  ).toThrow('owned by session (none)')
   expect(d.serialize()).toEqual(before)
   expect(writes).toEqual([])
   const read = await getWorkflowStepWithCursor(
@@ -768,7 +780,17 @@ export function flowCommandContract(
 ) {
   if (localDatabase) cursorRequestContract(client, localDatabase, seed)
   assignmentContract(client, projectId, seed, expire, store, localDatabase)
-  const verbs = ['advance', 'abandon', 'refuse', 'save'] as const
+  const verbs = [
+    'advance',
+    'abandon',
+    'refuse',
+    'save',
+    'take attach',
+    'take next',
+    'take abandon',
+    'take serve',
+    'take released',
+  ] as const
   test.each(localDatabase ? [...verbs, 'race' as const] : verbs)(
     'workflow services %s a lifecycle flow',
     async (verb) => {
@@ -804,7 +826,16 @@ export function flowCommandContract(
         } else if (verb === 'save') {
           await proveFlowSave(d, change.number!, context)
         } else if (verb === 'race') await refuseChangedAttempt(d, record, change)
-        else {
+        else if (verb.startsWith('take ')) {
+          if (verb === 'take released')
+            await record.releaseLifecycleLease(
+              change.id,
+              { session, epoch: change.epoch },
+              { destinationSpaceId: '' },
+            )
+          else expire(change.id)
+          await takeoverCommand({ d, record, change, context, verb })
+        } else {
           const result = await closeCursorResult(
             {
               cursor: change.number!,
@@ -838,4 +869,84 @@ export function flowCommandContract(
       }
     },
   )
+}
+
+async function takeoverCommand({
+  d,
+  record,
+  change,
+  context,
+  verb,
+}: {
+  d: Database
+  record: RecordLifecycleClient
+  change: Awaited<ReturnType<typeof open>>
+  context: FlowTestContext
+  verb: string
+}) {
+  const destination = { destinationSpaceId: '' }
+  const cursor = change.number!
+  const expired = await record.getLifecycleChange(change.id, destination)
+  const notices: string[] = []
+  const foreign = {
+    ...context,
+    session: 'foreign',
+    flowTakeoverNotice: (line: string) => notices.push(line),
+  }
+  const target = { project, workflow: slug, mode: 'default', cursor, args: pinArguments }
+  const attached = 'The reviewed option has supporting evidence.'
+  const attach = (caller: FlowTestContext) =>
+    attachWorkflowText(target, cursor, attached, caller, d)
+  const step = (args: Record<string, string>) =>
+    getWorkflowStepWithCursor(slug, project, 'first', args, 'default', foreign, d, {}, cursor)
+  const advance = (token: string) =>
+    closeCursorResult(
+      {
+        ...target,
+        context: foreign,
+        action: 'next',
+        note: 'Reviewed the change.',
+        outcome: 'skip',
+        evidence: { artifacts: [token] },
+        floorPorts: { resolveCommit: () => artifact },
+      },
+      d,
+    )
+  const read = await step(pinArguments)
+  expect(read.slug).toBe('first')
+  expect(await record.getLifecycleChange(change.id, destination)).toEqual(expired)
+  if (verb === 'take attach') {
+    const token = await attach(foreign)
+    expect(token).toStartWith('attached-text:')
+    expect(await attach(foreign)).toBe(token)
+    const { items } = await record.listLifecycleStepTexts({ changeId: change.id }, destination)
+    expect(items).toMatchObject([{ body: attached, stepSlug: 'first' }])
+    await expect(attach(context)).rejects.toThrow('held by session foreign until')
+    await expect(advance(token)).resolves.toMatchObject({ stepSlug: 'last' })
+  } else if (verb === 'take next') {
+    notices.push((await advance(artifact)).text)
+  } else if (verb === 'take abandon') {
+    notices.push(
+      (
+        await closeCursorResult(
+          {
+            ...target,
+            context: foreign,
+            action: 'abandon',
+            reason: 'Stop here.',
+            surface: 'cli',
+          },
+          d,
+        )
+      ).text,
+    )
+  } else {
+    notices.push((await step({ label: 'taken' })).notice)
+  }
+  expect(notices.join('\n')).toContain(
+    verb === 'take released'
+      ? `Took over flow ${cursor} after its lease was released.`
+      : `Took over flow ${cursor} from session ${session}, whose hold ended at ${expired.leaseUntil}.`,
+  )
+  expect((await record.getLifecycleChange(change.id, destination)).epoch).toBe(change.epoch + 1)
 }

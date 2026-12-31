@@ -55,6 +55,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-cursor-format.ts',
   ]),
   module('orchestrator/src/workflow/flow-question-contract.fixture.ts', [
+    '../doc/context-write-adapter.ts',
     './workflow-cursor-format.ts',
     '../operator/operator-waiting.ts',
     'bun:sqlite',

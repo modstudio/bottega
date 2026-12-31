@@ -133,6 +133,7 @@ export const mcpModules: McpModule[] = [
     './mcp.ts',
   ]),
   module('orchestrator/src/mcp/mcp-workflow-context-tools.ts', [
+    '../workflow/flow-cursor-row.ts',
     // The for_override value schema and the user-binding refusal, owned by the binding module.
     '../refusal-override/override-binding.ts',
     '@modelcontextprotocol/server',

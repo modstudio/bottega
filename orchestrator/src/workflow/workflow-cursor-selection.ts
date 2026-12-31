@@ -47,6 +47,7 @@ export type WorkflowCursorSelector = {
 
 export type WorkflowCursorContext = {
   session?: string | null
+  flowTakeoverNotice?: (line: string) => void
   instance?: string
   workflowKey?: string
   /** The key as the tracker spells it; the typed key may differ in case. */

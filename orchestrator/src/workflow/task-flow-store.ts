@@ -208,6 +208,7 @@ export interface TaskFlowLocalStore
 
 /** Async task-flow reads, implemented locally now and by the hosted record in the next slice. */
 export interface TaskFlowReadStore extends AsyncTaskFlowReads {
+  stageOwnerByRecordId(id: string): Promise<{ session_id: string | null; project: string } | null>
   listCursorStages: AsyncTaskFlowReads['listStages']
   listOpenCursorStages: AsyncTaskFlowReads['listOpenStages']
   listOpenMemberFlows(

@@ -45,14 +45,14 @@ async function readAttempts(
   return attempts
 }
 
-/** The change and its attempts are separate reads, so a move between them is read again. */
-async function readFlow(
-  client: LifecycleClient,
+/** Read a single pinned lifecycle flow without fetching its steps. */
+export async function readFlowChange(
+  client: Pick<LifecycleClient, 'getLifecycleChange'>,
   destination: RecordWriteDestination,
   changeId: string,
   projectId?: string,
 ) {
-  let before = await client.getLifecycleChange(changeId, destination).catch((error) => {
+  const change = await client.getLifecycleChange(changeId, destination).catch((error) => {
     if (
       error instanceof RecordApiRequestError &&
       error.status === 404 &&
@@ -61,9 +61,20 @@ async function readFlow(
       return null
     throw error
   })
-  if (!before?.workflowVersionId || !before.catalogueVersionId || before.number === null)
+  if (!change?.workflowVersionId || !change.catalogueVersionId || change.number === null)
     return null
-  if (projectId && before.projectId !== projectId) return null
+  return projectId && change.projectId !== projectId ? null : change
+}
+
+/** The change and its attempts are separate reads, so a move between them is read again. */
+export async function readFlowPosition(
+  client: LifecycleClient,
+  destination: RecordWriteDestination,
+  changeId: string,
+  projectId?: string,
+) {
+  let before = await readFlowChange(client, destination, changeId, projectId)
+  if (!before) return null
   for (let tries = 0; tries < READ_TRIES; tries += 1) {
     const attempts = await readAttempts(client, destination, changeId)
     const change = await client.getLifecycleChange(changeId, destination)
@@ -88,7 +99,7 @@ export function flowCursorStore(
       resolveTaskId?: (key: string) => Promise<string>,
       projectId?: string,
     ) {
-      const saved = await readFlow(client, destination, changeId, projectId)
+      const saved = await readFlowPosition(client, destination, changeId, projectId)
       if (!saved) return null
       const { change, attempts } = saved
       const definition = await readDefinition(change)

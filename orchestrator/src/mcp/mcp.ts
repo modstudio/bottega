@@ -618,16 +618,17 @@ function registerWorkflowActionTools(server: McpServer, ports: DocsMcpPorts): vo
         text: z.string().min(1).max(WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES),
       }),
     },
-    async ({ cursor, text: body }) =>
-      text(
-        await attachWorkflowTextByHandle(
-          cursor,
-          body,
-          mcpWorkflowCursorContext(),
-          undefined,
-          checkCommandProjectSpace,
-        ),
-      ),
+    async ({ cursor, text: body }) => {
+      const notices: string[] = []
+      const token = await attachWorkflowTextByHandle(
+        cursor,
+        body,
+        { ...mcpWorkflowCursorContext(), flowTakeoverNotice: (line) => notices.push(line) },
+        undefined,
+        checkCommandProjectSpace,
+      )
+      return { content: [...text(token).content, ...notices.flatMap((line) => text(line).content)] }
+    },
   )
 
   server.registerTool(

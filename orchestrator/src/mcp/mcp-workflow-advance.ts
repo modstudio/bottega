@@ -11,6 +11,7 @@ import {
 import { resolveGateIdentifier } from '../gate/gate-identifier.ts'
 import { resolveReviewIdentifier } from '../review/review-identifier.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
+import { isFlowCursor } from '../workflow/flow-cursor-row.ts'
 import { workflowNextContextMoment } from '../workflow/workflow-context-moment.ts'
 import { workflowKeyOf } from '../workflow/workflow-cursor-arguments.ts'
 import { closeCursorResult } from '../workflow/workflow-cursor-close.ts'
@@ -70,7 +71,7 @@ export async function advanceWorkflow(
       'self_ruling_basis requires self_ruling; pass both inputs, or omit self_ruling_basis',
     )
   const workflowArgs = args ?? {}
-  const { context, effectiveMode } = await resolveMcpLinkedWorkflowCursor(
+  const { context, effectiveMode, selectedRow } = await resolveMcpLinkedWorkflowCursor(
     slug,
     project,
     mode,
@@ -132,6 +133,7 @@ export async function advanceWorkflow(
       {
         workflowKey: result.workflowKey,
         cursorRecordId: result.cursorRecordId,
+        cursorProject: isFlowCursor(selectedRow) ? project : undefined,
       },
       result.selfRulingQuestionNumber,
       storedSelfRuling,

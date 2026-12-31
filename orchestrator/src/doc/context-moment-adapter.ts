@@ -1,6 +1,10 @@
 // concern: context-service
 /** Applies a verb's context effect without coupling its primary mutation to context storage. */
-import type { ContextMomentEffect, ContextMomentOutput } from './context-moment.ts'
+import type {
+  ContextMomentEffect,
+  ContextMomentHolder,
+  ContextMomentOutput,
+} from './context-moment.ts'
 import { contextItemRevision, setContextItem } from './context-service.ts'
 import { ContextWriteRefusalError } from './doc-context-write.ts'
 
@@ -19,17 +23,23 @@ const resultWarning = (result: object) =>
 const writeLine = (line: string, json: boolean, output: ContextMomentOutput) =>
   json ? output.error(line) : output.log(line)
 
+function momentSelection(holder: ContextMomentHolder, cursorProject?: string) {
+  return holder.kind === 'task'
+    ? { task: holder.value }
+    : { cursor: holder.value, ...(cursorProject ? { cursorProject } : {}) }
+}
+
 /** Applies each mutation independently and reports storage failures without throwing. */
 export async function applyContextMomentEffect(
   effect: ContextMomentEffect,
   json: boolean,
   output: ContextMomentOutput = { log: console.log, error: console.error },
   ports: ContextMomentPorts = productionPorts,
+  cursorProject?: string,
 ): Promise<void> {
   for (const line of effect.reports) writeLine(line, json, output)
   for (const item of effect.writes) {
-    const selection =
-      item.holder.kind === 'task' ? { task: item.holder.value } : { cursor: item.holder.value }
+    const selection = momentSelection(item.holder, cursorProject)
     const target = item.holder.kind === 'task' ? item.holder.value : `cursor ${item.holder.value}`
     try {
       const expectedRevision = await ports.revision({ ...selection, id: item.id })
@@ -51,12 +61,17 @@ export async function applyContextMomentEffect(
 
 /** Applies one gathered moment through the common CLI report path. */
 export function applyContextMoment(
-  moment: { taskKey: string | null; cursorRecordId: string | null; effect: ContextMomentEffect },
+  moment: {
+    taskKey: string | null
+    cursorRecordId: string | null
+    effect: ContextMomentEffect
+    cursorProject?: string
+  },
   json: boolean,
   output: ContextMomentOutput = { log: console.log, error: console.error },
   ports?: ContextMomentPorts,
 ): Promise<void> {
-  return applyContextMomentEffect(moment.effect, json, output, ports)
+  return applyContextMomentEffect(moment.effect, json, output, ports, moment.cursorProject)
 }
 
 /** Renders the non-fatal report for a moment that could not be gathered after an advance. */

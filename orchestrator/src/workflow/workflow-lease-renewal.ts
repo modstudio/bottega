@@ -3,7 +3,10 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type {
+  LifecycleChangeRecord,
+  ListedLifecycleFlow,
+} from '../../../shared/lifecycle-contract.ts'
 import { LIFECYCLE_LEASE_MAX_SECONDS } from '../../../shared/lifecycle-contract.ts'
 import { renderRefusalLine } from '../../../shared/refusal.ts'
 import { foreignChangeLeaseHeld } from '../lifecycle/change-lease.ts'
@@ -17,13 +20,12 @@ import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.t
 import type { RecordWriteDestination } from '../record/record-api-client-paths.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
-import { LifecycleMoveRefusal, lifecycleRefusal } from '../record/record-lifecycle-refusal.ts'
 import {
   resolveTaskFlowDestination,
   taskFlowWriteTarget,
 } from '../record/record-task-flow-write-target.ts'
-import { type FlowCursorRow, refuseUnsupportedFlow } from './flow-cursor-row.ts'
-import { flowCursorStore, flowProjectClient } from './flow-cursor-store.ts'
+import type { FlowCursorRow } from './flow-cursor-row.ts'
+import { flowProjectClient, readFlowPosition } from './flow-cursor-store.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
 import { listedRowChange } from './workflow-cursor-change-arguments.ts'
@@ -77,7 +79,6 @@ type LeaseRenewal = {
   row: TaskFlowStageCursorRow & {
     listed_flow?: import('../../../shared/lifecycle-contract.ts').ListedLifecycleFlow
   }
-  flow?: FlowCursorRow
   session: string | null | undefined
   database: Database
   lifecycle?: RecordLifecycleClient
@@ -106,7 +107,7 @@ async function boundCursorTarget(input: LeaseRenewal) {
 }
 
 export async function renewBoundCursorLease(input: LeaseRenewal): Promise<number | undefined> {
-  const changeId = input.flow?.record_id ?? listedRowChange(input.row)
+  const changeId = listedRowChange(input.row)
   if (!changeId) return
   if (!input.session)
     throw new Error(
@@ -114,9 +115,7 @@ export async function renewBoundCursorLease(input: LeaseRenewal): Promise<number
     )
   const { client, destination } = await boundCursorTarget(input)
   const change =
-    input.flow?.position.change ??
-    input.row.listed_flow?.change ??
-    (await client.getLifecycleChange(changeId, destination))
+    input.row.listed_flow?.change ?? (await client.getLifecycleChange(changeId, destination))
   try {
     await client.renewLifecycleLease(
       changeId,
@@ -134,8 +133,6 @@ export async function renewBoundCursorLease(input: LeaseRenewal): Promise<number
     const current = await client.getLifecycleChange(changeId, destination)
     // A flow closed after it was listed has no owner; retaking would lease finished work.
     if (input.row.listed_flow && current.outcome !== null) return
-    if (input.flow && current.ownerSession !== input.session)
-      throw new LifecycleMoveRefusal(lifecycleRefusal.fenced(current))
     if (foreignChangeLeaseHeld(current, input.session, Date.now())) {
       handleHeldLease(
         current,
@@ -177,36 +174,95 @@ export async function renewSessionBoundCursorLeases(input: {
   }
 }
 
-/** Re-read the attempt after renewing so its move uses the current owner epoch. */
-export async function renewOwnedFlow(
-  row: FlowCursorRow,
-  operation: 'serve' | 'next' | 'abandon' | 'await' | 'rule',
+type FlowLeaseFacts = Pick<LifecycleChangeRecord, 'ownerSession' | 'leaseUntil'>
+
+function flowWriteDecision(
+  { ownerSession, leaseUntil }: FlowLeaseFacts,
+  session: string | null | undefined,
+  now: number,
+): 'hold' | 'take' | 'refuse' {
+  if (!session) return 'refuse'
+  if (session === ownerSession) return 'hold'
+  return ownerSession && leaseUntil && Date.parse(leaseUntil) >= now ? 'refuse' : 'take'
+}
+
+function flowLeaseRefusal(number: number, { ownerSession, leaseUntil }: FlowLeaseFacts) {
+  return new Error(
+    `flow ${number} is held by session ${ownerSession} until ${leaseUntil}; run the command again after that time or ask the holder`,
+  )
+}
+
+type FlowLeaseRow =
+  | FlowCursorRow
+  | (TaskFlowStageCursorRow & {
+      listed_flow: ListedLifecycleFlow
+    })
+
+/** Decide ownership without writing, then re-read the step after taking its lease. */
+export async function renewOwnedFlow<T extends FlowLeaseRow>(
+  row: T,
   session: string | null | undefined,
   database: Database,
   overrides?: RecordTaskFlowClient,
-): Promise<FlowCursorRow> {
-  const { change } = row.position
+  notice?: (line: string) => void,
+): Promise<T> {
+  const change = 'position' in row ? row.position.change : row.listed_flow.change
+  const now = Date.now()
+  const decision = flowWriteDecision(change, session, now)
+  if (!session)
+    throw new Error(`flow ${row.id} needs a caller session; run the command from a session`)
+  if (decision === 'refuse') throw flowLeaseRefusal(row.id, change)
+  if (decision === 'hold' && change.leaseUntil && Date.parse(change.leaseUntil) >= now) return row
+  const target = await flowProjectClient(row.project, database, overrides)
+  const { client, destination } = target
+  const lease = await takeFlowLease(row.id, change.id, session, target)
+  const current = await readFlowPosition(client, destination, change.id, change.projectId)
+  const previous = 'position' in row ? row.position.attempt : row.listed_flow.attempts.at(-1)
+  const attempt = current?.attempts.find(
+    ({ step, status }) => step !== null && (status === 'running' || status === 'waiting'),
+  )
   if (
-    (operation === 'await' || operation === 'rule') &&
-    (!session || change.ownerSession !== session)
+    !current ||
+    !attempt ||
+    !previous ||
+    attempt.id !== previous.id ||
+    Date.parse(attempt.updatedAt) !== row.revision ||
+    current.change.taskKey !== change.taskKey
   )
-    throw new LifecycleMoveRefusal(lifecycleRefusal.fenced(change))
-  refuseUnsupportedFlow(row, operation, { session })
-  if (change.leaseUntil && Date.parse(change.leaseUntil) >= Date.now()) return row
-  const { client, destination } = await flowProjectClient(row.project, database, overrides)
-  await renewBoundCursorLease({ row, flow: row, session, database, lifecycle: client, destination })
-  const store = flowCursorStore(
-    client,
-    destination,
-    {
-      project: row.project,
-      taskRecordId: row.task_record_id,
-    },
-    () => row.definition,
-  )
-  const current = await store.read(row.record_id)
-  if (!current || current.revision !== row.revision || current.attempt_id !== row.attempt_id)
     throw new Error(`flow ${row.id} step ${row.step_slug} changed; rerun the command`)
-  refuseUnsupportedFlow(current, operation, { session })
-  return current
+  if (current.change.ownerSession !== session || current.change.epoch !== lease.epoch)
+    throw flowLeaseRefusal(row.id, current.change)
+  if (decision === 'take') {
+    const { ownerSession, leaseUntil } = change
+    notice?.(
+      ownerSession && leaseUntil
+        ? `Took over flow ${row.id} from session ${ownerSession}, whose hold ended at ${leaseUntil}.`
+        : `Took over flow ${row.id} after its lease was released.`,
+    )
+  }
+  return 'position' in row
+    ? { ...row, session_id: session, position: { change: current.change, attempt } }
+    : { ...row, session_id: session, listed_flow: { ...row.listed_flow, change: current.change } }
+}
+
+async function takeFlowLease(
+  number: number,
+  id: string,
+  session: string,
+  { client, destination }: Awaited<ReturnType<typeof flowProjectClient>>,
+) {
+  try {
+    return await client.takeLifecycleLease(
+      id,
+      {
+        session,
+        machine: machineId(),
+        ttlSeconds: LIFECYCLE_LEASE_MAX_SECONDS,
+      },
+      destination,
+    )
+  } catch (error) {
+    if (error instanceof LifecycleLeaseHeldError) throw flowLeaseRefusal(number, error)
+    throw error
+  }
 }

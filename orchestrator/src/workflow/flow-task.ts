@@ -6,7 +6,7 @@ import { openProjectFlowRows } from './current-flow.ts'
 import { flowProjectClient } from './flow-cursor-store.ts'
 import type { TaskFlowListedStageRow } from './task-flow-store-types.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
-import { renewBoundCursorLease } from './workflow-lease-renewal.ts'
+import { renewOwnedFlow } from './workflow-lease-renewal.ts'
 import { followTaskCursorClaimWithWarning } from './workflow-task-claim.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from './workflow-task-reference.ts'
 
@@ -31,7 +31,7 @@ function isFlow(row: TaskFlowListedStageRow): row is Flow {
 }
 
 function flowAtNumber(rows: readonly TaskFlowListedStageRow[], input: Selection): Flow {
-  const { project, session, key, cursor } = input
+  const { project, key, cursor } = input
   const row = rows.find(({ id }) => id === cursor)
   if (!row)
     throw new Error(
@@ -47,10 +47,6 @@ function flowAtNumber(rows: readonly TaskFlowListedStageRow[], input: Selection)
       `cursor ${cursor} takes its task through ${PLATFORM_SLUG} workflow compose ${row.workflow_slug}${handle} --mode ${row.mode_slug} --arg key=${key}`,
     )
   }
-  if (row.session_id !== session)
-    throw new Error(
-      `flow ${cursor} is held by session ${row.session_id ?? '(none)'}; run the command in the owner session`,
-    )
   return row
 }
 
@@ -145,33 +141,28 @@ export async function assignFlowTask(input: Assignment) {
   const target = await flowProjectClient(project, database)
   await refuseUnlistedFlow(target, key, row)
   const { client, destination } = target
-  const epoch = await renewBoundCursorLease({
-    row,
-    session,
-    database,
-    lifecycle: client,
-    destination,
+  let notice: string | undefined
+  // The listed row carries the hosted project name; this machine may register another.
+  const held = await renewOwnedFlow({ ...row, project }, session, database, undefined, (line) => {
+    notice = line
   })
   if (!alreadyAssigned) {
     await client.assignLifecycleFlow(
       {
         id: row.record_id,
         session,
-        epoch: epoch ?? row.listed_flow.change.epoch,
+        epoch: held.listed_flow.change.epoch,
         taskKey: key,
         kind,
       },
       destination,
-    )
-  } else if (epoch === undefined) {
-    throw new Error(
-      `flow ${row.id} lost its lease; run ${PLATFORM_SLUG} change show ${row.record_id}`,
     )
   }
   return {
     cursor: row.id,
     key,
     alreadyAssigned,
+    ...(notice ? { notice } : {}),
     warning: await followTaskCursorClaimWithWarning({
       project,
       taskKey: key,

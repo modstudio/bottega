@@ -54,10 +54,7 @@ import {
   pullRequestCreateArgv,
   type ValidatedEvidence,
 } from './workflow-floor.ts'
-import {
-  requireAttachedTextFreshness,
-  requireMutableArtifactFreshness,
-} from './workflow-floor-artifact-freshness.ts'
+import { requireMutableArtifactFreshness } from './workflow-floor-artifact-freshness.ts'
 import { gitText, productionResolveCheckout } from './workflow-floor-evidence-checkout.ts'
 import { positiveEvidenceId } from './workflow-floor-evidence-input.ts'
 import { gatherPassingGateForTree } from './workflow-floor-evidence-passing-gate.ts'
@@ -80,6 +77,7 @@ import {
 } from './workflow-floor-recorded-command.ts'
 import { resolveTaskArtifact } from './workflow-floor-task-artifact-evidence.ts'
 import { readHubTask, readHubTaskDocument } from './workflow-floor-task-read.ts'
+import { resolveAttachedTextArtifact } from './workflow-floor-text-evidence.ts'
 import { floorFromObligationRow } from './workflow-obligation-floor.ts'
 import { resolvedOfferedArtifact } from './workflow-offered-artifacts.ts'
 import {
@@ -88,7 +86,6 @@ import {
   type SessionMatch,
   sessionOrAdopterMatch,
 } from './workflow-run-binding.ts'
-import { attachedTextReferenceMeetsFloor, type WorkflowTextRow } from './workflow-text.ts'
 
 export type { FloorEvidencePorts } from './workflow-floor-evidence-replay.ts'
 
@@ -520,30 +517,12 @@ async function resolveNumericArtifact(
 
 async function resolveStoredArtifact(
   ref: Extract<ArtifactRef, { kind: 'attached-text' | 'doc' | 'review-read' }>,
-  identity: CursorIdentity,
-  binding: { cursorId: string; stepOrdinal: number; stepSlug: string },
+  input: GatherValidatedEvidenceInput,
   d: Database,
   branchTip: string | null,
 ): Promise<ArtifactEvidence> {
-  if (ref.kind === 'attached-text') {
-    const row = await taskFlowReadStore(d).textAttachmentByRecordId(ref.id)
-    const attachment: WorkflowTextRow | null = row
-      ? {
-          id: row.id,
-          cursorId: row.cursor_record_id,
-          stepOrdinal: row.step_ordinal,
-          stepSlug: row.step_slug,
-          body: row.body,
-          writtenAt: row.created_at,
-        }
-      : null
-    requireAttachedTextFreshness(attachment, identity.stepActivatedAt)
-    return {
-      ref: 'attached-text',
-      exists: attachedTextReferenceMeetsFloor({ ...binding, attachment }),
-      ...(attachment ? { attachedText: { body: attachment.body } } : {}),
-    }
-  }
+  const { identity } = input
+  if (ref.kind === 'attached-text') return resolveAttachedTextArtifact(ref.id, input, d)
   if (ref.kind === 'doc')
     return { ref: `doc:${await resolveDocArtifact(ref.address, identity, d)}`, exists: true }
   const row = d
@@ -562,8 +541,7 @@ async function resolveStoredArtifact(
 async function resolveArtifact(
   ref: ArtifactRef,
   raw: string,
-  identity: CursorIdentity,
-  binding: { cursorId: string; stepOrdinal: number; stepSlug: string },
+  input: GatherValidatedEvidenceInput,
   d: Database,
   ports: FloorEvidencePorts,
   resolveCheckout: NonNullable<FloorEvidencePorts['resolveCheckout']>,
@@ -571,9 +549,10 @@ async function resolveArtifact(
   requireCommandCheckout: boolean,
   hasTrackerTransitionFloor: boolean,
 ): Promise<ArtifactEvidence> {
+  const { identity, cursorId } = input
   if (ref.kind === 'attached-text' || ref.kind === 'doc' || ref.kind === 'review-read')
-    return resolveStoredArtifact(ref, identity, binding, d, branchTip)
-  if (ref.kind === 'id') return await resolveNumericArtifact(ref.id, identity, binding.cursorId, d)
+    return resolveStoredArtifact(ref, input, d, branchTip)
+  if (ref.kind === 'id') return await resolveNumericArtifact(ref.id, identity, cursorId, d)
   if (ref.kind === 'pull-request') return { ref: ref.url, exists: true }
   if (ref.kind === 'commit') {
     const project = projectByName(identity.project, d)
@@ -623,7 +602,7 @@ async function resolveArtifact(
     const recordId = resolveRunArtifactIdentifier(ref.id, raw, d)
     const run = loadRunBinding(recordId, d)
     if (!run) throw new Error(`--artifact ${raw} does not exist`)
-    await requireRunBinding(`--artifact ${raw}`, run, identity, binding.cursorId, d)
+    await requireRunBinding(`--artifact ${raw}`, run, identity, cursorId, d)
     return {
       ref: raw,
       exists: true,
@@ -925,12 +904,7 @@ async function gatherArtifactEntry(
       : await resolveArtifact(
           parsed,
           offeredArtifact,
-          input.identity,
-          {
-            cursorId: input.cursorId,
-            stepOrdinal: input.stepOrdinal,
-            stepSlug: input.stepSlug,
-          },
+          input,
           d,
           ports,
           resolveCheckout,

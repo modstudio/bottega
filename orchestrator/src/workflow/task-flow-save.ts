@@ -132,7 +132,8 @@ async function writeTaskFlow<K extends TaskFlowLiveIntent>(
     intent === 'advance' ||
     intent === 'abandon' ||
     intent === 'stage-update' ||
-    intent === 'await-ruling'
+    intent === 'await-ruling' ||
+    intent === 'attach-text'
   const result = await writer.write(
     row,
     (supported ? { intent, payload: input } : { intent }) as FlowCursorWrite,

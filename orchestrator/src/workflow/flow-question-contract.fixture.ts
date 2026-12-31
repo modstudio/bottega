@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { installRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { fixtureProjectRecordId, migratedTestDatabase } from '../database/test-database.fixture.ts'
+import { contextCursorOwner } from '../doc/context-write-adapter.ts'
 import { operatorWaiting } from '../operator/operator-waiting.ts'
 import { localQuestionHistory, questionStore } from '../question-store/question-store.ts'
 import { mutateQuestion } from '../question-store/question-store-mutation.ts'
@@ -65,14 +66,14 @@ async function prepare(input: Contract, database: Database) {
     record,
     change,
     target,
-    awaitQuestion: () =>
+    awaitQuestion: (caller = session, flowTakeoverNotice?: (line: string) => void) =>
       awaitWorkflowRuling(
         workflow,
         project,
         mode,
         args,
         question,
-        context,
+        { ...context, session: caller, flowTakeoverNotice },
         database,
         () => {},
         cursor,
@@ -179,11 +180,11 @@ export function flowQuestionContract(input: Contract) {
       const asked = await fixture.awaitQuestion()
       expect(await fixture.questions()).toHaveLength(1)
       await checkReads(database, change.number!, asked.questionId)
-      input.expire(change.id)
-      await expect(fixture.rule('foreign')).rejects.toMatchObject({
-        response: [expect.objectContaining({ code: 'lifecycle_write_fenced' }), 409],
-      })
+      await expect(fixture.rule('foreign')).rejects.toThrow(
+        `held by session ${session} until ${change.leaseUntil}`,
+      )
       expect((await fixture.questions())[0]?.answer).toBeNull()
+      input.expire(change.id)
       await interrupt(() => input.fault('question', 'UPDATE'), fixture.rule)
       expect(await record.getLifecycleChange(change.id, destination)).toMatchObject({
         ownerSession: session,
@@ -210,6 +211,7 @@ export function flowQuestionContract(input: Contract) {
     },
   )
 
+  leaseQuestionContract(input)
   taskQuestionContract(input)
   waitingFlowContract(run)
   interruptedFlowContract(input)
@@ -338,5 +340,42 @@ function waitingFlowContract(run: ReturnType<typeof questionTest>) {
     expect(await fixture.questions()).toMatchObject([
       { number: asked.questionId, answer, answerer_kind: 'agent' },
     ])
+  })
+}
+
+function leaseQuestionContract(input: Contract) {
+  const run = questionTest(input)
+  run('asking and ruling each take an expired flow lease', async (fixture, database) => {
+    const { change, record } = fixture
+    const lease = () => record.getLifecycleChange(change.id, destination)
+    await expect(fixture.awaitQuestion('asker')).rejects.toThrow(
+      `held by session ${session} until ${change.leaseUntil}`,
+    )
+    expect(await fixture.questions()).toEqual([])
+    input.expire(change.id)
+    const expired = await lease()
+    const notices: string[] = []
+    const asked = await fixture.awaitQuestion('asker', (line) => notices.push(line))
+    expect(notices).toEqual([
+      `Took over flow ${change.number} from session ${session}, whose hold ended at ${expired.leaseUntil}.`,
+    ])
+    const held = await lease()
+    await expect(fixture.rule(session)).rejects.toThrow(
+      `held by session asker until ${held.leaseUntil}`,
+    )
+    expect((await fixture.questions())[0]?.answer).toBeNull()
+    input.expire(change.id)
+    const expiredAsk = await lease()
+    const ruled = await fixture.rule('answerer')
+    expect(ruled.questionId).toBe(asked.questionId)
+    expect(ruled.summary).toContain(
+      `Took over flow ${change.number} from session asker, whose hold ended at ${expiredAsk.leaseUntil}.`,
+    )
+    expect(await lease()).toMatchObject({ ownerSession: 'answerer', epoch: change.epoch + 2 })
+    expect((await fixture.questions())[0]?.answer).toBe(answer)
+    expect(await contextCursorOwner(`cursor:${change.id}`, database, project)).toEqual({
+      project,
+      session_id: 'answerer',
+    })
   })
 }

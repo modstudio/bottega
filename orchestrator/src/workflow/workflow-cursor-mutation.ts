@@ -76,7 +76,7 @@ export async function abandonWorkflowCursor(
   context: WorkflowCursorContext,
   d: Database,
 ): Promise<string> {
-  refuseUnsupportedFlow(row, 'abandon', { session: context.session })
+  refuseUnsupportedFlow(row, 'abandon')
   refuseTerminalCursor(row)
   const at = nowIso()
   const closed = abandonedCursorTrail(row, reason, at)
@@ -108,7 +108,9 @@ export async function abandonWorkflowCursor(
         state: 'abandoned',
         closedStepNotes: closed,
         question: null,
-        sessionId: cursorOwnerAfter('abandon', row.session_id, context.session),
+        sessionId: isFlowCursor(row)
+          ? cursorOwnerAfter('abandon', null, context.session)
+          : cursorOwnerAfter('abandon', row.session_id, context.session),
         updatedAt: at,
       },
     },
@@ -133,8 +135,11 @@ export async function abandonWorkflowCursor(
     })),
     deleteTextIds,
   }
+  let notice: string | undefined
   const writeRow = isFlowCursor(row)
-    ? await renewOwnedFlow(row, 'abandon', context.session, d, context.taskFlowClient)
+    ? await renewOwnedFlow(row, context.session, d, context.taskFlowClient, (line) => {
+        notice = line
+      })
     : row
   await closeFlowQuestion(writeRow, 'abandoned', at, d)
   const result = await saveTaskFlow('abandon', payload, {
@@ -156,7 +161,7 @@ export async function abandonWorkflowCursor(
     },
   })
   const warnings = await releaseClosedCursor(row, context.session, 'abandon', d)
-  return [result.text, warnings].filter(Boolean).join('\n')
+  return [notice, result.text, warnings].filter(Boolean).join('\n')
 }
 
 /** Removes a closed cursor's temporary context; a failure warns and leaves the close standing. */

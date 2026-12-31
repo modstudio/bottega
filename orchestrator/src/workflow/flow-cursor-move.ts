@@ -20,6 +20,7 @@ type CloseWrite =
   | Extract<SupportedWrite, { intent: 'abandon' }>
 export type FlowCursorWrite =
   | CloseWrite
+  | { intent: 'attach-text'; payload: TaskFlowIntentInput<'attach-text'> }
   | Exclude<SupportedWrite, { intent: 'advance' | 'abandon' }>
   | { intent: Exclude<TaskFlowLiveIntent, Intent> }
 
@@ -151,19 +152,39 @@ function checkIdentity(row: FlowCursorRow, intent: Intent, stage: ReturnType<typ
   if (stage.expectedRevision !== row.revision) stale(row)
 }
 
-export function flowCursorMove(row: FlowCursorRow, write: FlowCursorWrite): LifecycleFlowMove {
-  if (!('payload' in write)) refuse(write.intent)
-  const stage = stageWrite(write)
-  checkIdentity(row, write.intent, stage)
+function flowAttemptFence(row: FlowCursorRow) {
   const { attempt_id: attemptId, position } = row
   if (!attemptId || !position.change.ownerSession) stale(row)
+  return {
+    epoch: position.change.epoch,
+    session: position.change.ownerSession,
+    expect: { attemptId, updatedAt: row.updated_at },
+  }
+}
+
+export function flowCursorMove(row: FlowCursorRow, write: FlowCursorWrite): LifecycleFlowMove {
+  if (!('payload' in write)) refuse(write.intent)
+  const fence = flowAttemptFence(row)
+  const { attemptId } = fence.expect
+  if (write.intent === 'attach-text') {
+    return {
+      ...fence,
+      texts: {
+        add: write.payload.rows.map(({ stageRecordId: _, ...text }) => ({
+          ...text,
+          target: attemptId,
+        })),
+      },
+    }
+  }
+  const stage = stageWrite(write)
+  checkIdentity(row, write.intent, stage)
   const values: StageValues = stage.values
   const { arguments: args, closedStepNotes, state, question } = values
   const outputs = attemptOutputs(row, closedStepNotes)
   const pin = changedPin(row, args)
   const base = {
-    epoch: position.change.epoch,
-    session: position.change.ownerSession,
+    ...fence,
     expect: { attemptId, updatedAt: new Date(stage.expectedRevision).toISOString() },
     pin,
   }
