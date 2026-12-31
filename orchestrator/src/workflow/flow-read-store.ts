@@ -7,7 +7,7 @@ import type {
 import { projectByName } from '../project/project-read.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { type FlowCursorRow, isFlowCursor } from './flow-cursor-row.ts'
-import { flowCursorStore, flowProjectClient } from './flow-cursor-store.ts'
+import { flowCursorStore, flowProjectClient, readFlowChange } from './flow-cursor-store.ts'
 import { flowListReads } from './flow-list-reads.ts'
 import type {
   TaskFlowObligationRow,
@@ -231,7 +231,7 @@ export function flowReadStore<T extends CursorReads & Parameters<typeof flowList
   database: Database,
   client?: RecordTaskFlowClient,
   scope?: FlowReadScope,
-): T & ReturnType<typeof flowListReads> {
+) {
   const row = isFlowCursor(scope) ? scope : null
   const children = row ? flowChildren(row, database, client) : null
   const matches = (id: string) => id === row?.record_id
@@ -245,6 +245,19 @@ export function flowReadStore<T extends CursorReads & Parameters<typeof flowList
     async stageByRecordId(id: string) {
       const stored = await cursor.stageByRecordId(id)
       return stored ?? (scope ? readFlow(scope, { id }, database, client) : null)
+    },
+    async stageOwnerByRecordId(id: string) {
+      const stored = await cursor.stageByRecordId(id)
+      if (stored) return { session_id: stored.session_id, project: stored.project }
+      if (!scope) return null
+      const target = await flowProjectClient(scope.project, database, client, true)
+      const change = await readFlowChange(
+        target.client,
+        target.destination,
+        id,
+        target.project.recordId,
+      )
+      return change ? { session_id: change.ownerSession, project: scope.project } : null
     },
     textsForStage: (id: string) =>
       matches(id) && children ? children.texts() : cursor.textsForStage(id),
@@ -262,7 +275,11 @@ export function flowReadStore<T extends CursorReads & Parameters<typeof flowList
         : cursor.openObligationRecordIds(id),
     obligationByRecordId: (id: string) =>
       children ? children.obligationById(id) : cursor.obligationByRecordId(id),
-  } satisfies CursorReads
+  } satisfies CursorReads & {
+    stageOwnerByRecordId: (
+      id: string,
+    ) => Promise<{ session_id: string | null; project: string } | null>
+  }
   const reads = { ...childrenReads, ...flowListReads(cursor) }
   return new Proxy(cursor as T & typeof reads, {
     get(target, key) {

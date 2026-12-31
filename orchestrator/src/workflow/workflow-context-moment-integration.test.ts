@@ -1,8 +1,13 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { newRecordId } from '../../../shared/record-id.ts'
 import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
-import { db } from '../database/db.ts'
+import { db, sessionId } from '../database/db.ts'
 import type { ContextMomentPorts } from '../doc/context-moment-adapter.ts'
+import { getContext } from '../doc/context-service.ts'
+import { projectByName } from '../project/project-read.ts'
+import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
+import { flowCursorStore } from './flow-cursor-store.ts'
 import {
   productionStepCatalogue,
   promoteStepCatalogueLocal,
@@ -15,6 +20,7 @@ import {
   registerCurrentWorkflowProject as registerCurrentProject,
   runWorkflowCommand as workflowCommand,
 } from './workflow-store.fixture.ts'
+import { promoteWorkflowLocal, setWorkflowLocal, showResolvedWorkflow } from './workflows.ts'
 
 afterEach(() => installOverrideRequest(null))
 
@@ -123,4 +129,124 @@ test('rule and self-ruling write durable decisions through command seams', async
   expect(lines).toContain(
     'context: could not gather workflow-next on DEV-2267: injected gather failure',
   )
+})
+
+describe('taskless flow positions', () => {
+  const previousSession = process.env.CLAUDE_CODE_SESSION_ID
+  beforeEach(() => {
+    process.env.CLAUDE_CODE_SESSION_ID = newRecordId()
+  })
+  afterEach(() => {
+    if (previousSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = previousSession
+  })
+  test('workflow rule and next record positions in the flow project', async () => {
+    const project = 'flow-context-moments-project'
+    const workflowSlug = 'flow-context-moments'
+    const mode = {
+      slug: 'report',
+      title: 'Report',
+      default: true,
+      steps: ['flow-position', 'fix-defect-triage'],
+    }
+    const d = db()
+    registerCurrentProject(project)
+    const catalogue = productionStepCatalogue()
+    const original = catalogue.definition.steps.find(({ slug }) => slug === 'blast-radius')!
+    const step = {
+      ...original,
+      slug: 'flow-position',
+      title: 'Record the position',
+      floor: ['ruling' as const],
+      operatorRuling: false,
+      autonomy: 'auto' as const,
+    }
+    const draft = setStepCatalogueLocal(
+      { ...catalogue.definition, steps: [...catalogue.definition.steps, step] },
+      'add taskless flow position step',
+      'test',
+    )
+    promoteStepCatalogueLocal(draft.n, 'publish taskless flow position step', 'test')
+    const workflowDraft = setWorkflowLocal(
+      workflowSlug,
+      {
+        title: 'Flow positions',
+        description: 'Records positions on a taskless flow.',
+        arguments: [],
+        modes: [mode],
+      },
+      'add taskless flow position workflow',
+      'test',
+    )
+    promoteWorkflowLocal(
+      workflowSlug,
+      workflowDraft.n,
+      'publish taskless flow position workflow',
+      'test',
+    )
+    const session = sessionId(d)!
+    const destination = { destinationSpaceId: '' }
+    const client = localLifecycleClient(d)
+    const opened = await client.openLifecycleFlow(
+      {
+        projectId: projectByName(project, d)!.recordId,
+        session,
+        machine: 'fixture-machine',
+      },
+      destination,
+    )
+    const pinned = showResolvedWorkflow(workflowSlug, undefined, project, d)
+    const pinnedCatalogue = productionStepCatalogue(d)
+    await flowCursorStore(client, destination, { project, taskRecordId: null }, () => ({
+      workflow: { slug: workflowSlug, version: pinned.n },
+      catalogue: { version: pinnedCatalogue.n },
+      mode,
+      steps: [step],
+    })).start(
+      opened,
+      {
+        mode: mode.slug,
+        workflowVersionId: pinned.record_id,
+        catalogueVersionId: pinnedCatalogue.record_id,
+        arguments: {},
+        stepPlan: null,
+      },
+      step,
+    )
+    const lines: string[] = []
+    const command = (verb: string, ...tail: string[]) =>
+      workflowCommand(
+        [
+          'workflow',
+          verb,
+          workflowSlug,
+          '--project',
+          project,
+          '--cursor',
+          String(opened.number),
+          ...tail,
+        ],
+        presentation(lines),
+      )
+    passEveryFloor()
+    await command('await', '--question', 'Which position should be recorded?')
+    await command('rule', '--ruling', 'The first option meets the requirements.')
+    await command(
+      'next',
+      '--note',
+      'Recorded the position and continued.',
+      '--self-ruling',
+      'The evidence supports proceeding.',
+      '--basis',
+      'The reviewed acceptance criteria.',
+    )
+    const positions = (await getContext({ cursor: opened.id })).items
+    expect(positions.map(({ kind, body }) => [kind, body])).toEqual(
+      expect.arrayContaining([
+        ['position', 'The first option meets the requirements.'],
+        ['position', 'The evidence supports proceeding.'],
+      ]),
+    )
+    expect(lines.filter((line) => line.startsWith('context: could not'))).toEqual([])
+  })
 })

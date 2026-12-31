@@ -47,7 +47,7 @@ type ContextReadHolder =
   | string
   | {
       holder: string
-      owner: NonNullable<ReturnType<typeof contextTaskOwner>>
+      owner: NonNullable<ReturnType<typeof contextTaskOwner>> | { kind: 'project'; name: string }
     }
 
 export type ContextTask = HubTaskReference
@@ -271,11 +271,18 @@ const productionContextFactsPorts: ContextFactsPorts = {
 const defaultContextFactsPorts = () =>
   portsHolder[CONTEXT_FACTS_PORTS_KEY] ?? productionContextFactsPorts
 
-export async function contextCursorOwner(holder: string, database: Database = db()) {
+export async function contextCursorOwner(
+  holder: string,
+  database: Database = db(),
+  project?: string,
+) {
   const address = splitContextHolder(holder)
   if (address.holderKind !== 'cursor') return null
-  const row = await taskFlowReadStore(database).stageByRecordId(address.holderId)
-  return row ? { session_id: row.session_id, project: row.project } : null
+  return taskFlowReadStore(
+    database,
+    undefined,
+    project ? { project } : undefined,
+  ).stageOwnerByRecordId(address.holderId)
 }
 
 /** Resolve one task and the direct children needed to classify its context profile. */
@@ -370,7 +377,11 @@ async function relatedContextTasks(input: {
   return related
 }
 
-type ContextSetInput = { holder: string; item: ContextItem } & (
+type ContextSetInput = {
+  holder: string
+  item: ContextItem
+  cursorOwner?: NonNullable<Awaited<ReturnType<typeof contextCursorOwner>>> | null
+} & (
   | { contextTask: ContextTask; contextTaskChildren: readonly ContextTask[] }
   | { contextTask?: undefined; contextTaskChildren?: readonly ContextTask[] }
 )
@@ -399,7 +410,10 @@ async function contextSetRefusal(
     input.holder,
     sessionId(database),
     item.id,
-    (await contextCursorOwner(input.holder, database))?.session_id,
+    (input.cursorOwner === undefined
+      ? await contextCursorOwner(input.holder, database)
+      : input.cursorOwner
+    )?.session_id,
   )
   if (ownership) return ownership
   const claims = owner
@@ -426,7 +440,9 @@ async function contextSetRefusal(
             holder: input.holder,
             owner: { kind: 'task', projectName: task.project },
           }
-        : input.holder,
+        : input.cursorOwner
+          ? { holder: input.holder, owner: { kind: 'project', name: input.cursorOwner.project } }
+          : input.holder,
       database,
     ),
     readItems(

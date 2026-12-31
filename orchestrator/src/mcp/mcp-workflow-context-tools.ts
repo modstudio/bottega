@@ -8,6 +8,7 @@ import {
   forOverrideCodeSchema,
   requireUserForBinding,
 } from '../refusal-override/override-binding.ts'
+import { isFlowCursor } from '../workflow/flow-cursor-row.ts'
 import { workflowQuestionContextMoment } from '../workflow/workflow-context-moment.ts'
 import { awaitWorkflowRuling } from '../workflow/workflow-cursor.ts'
 import { ruleWorkflow } from '../workflow/workflow-cursor-ruling.ts'
@@ -46,18 +47,19 @@ function registerAwaitWorkflowRulingTool(server: McpServer, ports: McpWorkflowCo
         'pass the mode argument',
         ports.hubTaskLookup,
       )
+      const notices: string[] = []
       const result = await awaitWorkflowRuling(
         slug,
         project,
         effectiveMode,
         args ?? {},
         shapedQuestion,
-        context,
+        { ...context, flowTakeoverNotice: (line) => notices.push(line) },
         undefined,
         undefined,
         cursor,
       )
-      return resultWithContextReports(result, [])
+      return resultWithContextReports(result, notices)
     },
   )
 }
@@ -82,7 +84,7 @@ function registerRuleWorkflowTool(server: McpServer, ports: McpWorkflowContextPo
       const operatorRuled = Boolean(from_operator)
       requireUserForBinding(for_override, operatorRuled)
       const shapedRuling = assertRecordShape(answerRecordShape(operatorRuled), ruling)
-      const { context, effectiveMode } = await resolveMcpLinkedWorkflowCursor(
+      const { context, effectiveMode, selectedRow } = await resolveMcpLinkedWorkflowCursor(
         slug,
         project,
         mode,
@@ -110,6 +112,7 @@ function registerRuleWorkflowTool(server: McpServer, ports: McpWorkflowContextPo
         await collectContextMomentReports(
           workflowQuestionContextMoment({
             taskKey: context.workflowKey,
+            cursorProject: isFlowCursor(selectedRow) ? project : undefined,
             cursorRecordId: result.cursorRecordId,
             questionId: result.questionId,
             operatorRuled,

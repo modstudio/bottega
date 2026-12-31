@@ -9,13 +9,16 @@ import {
 export type WorkflowContextMoment = {
   taskKey: string | null
   cursorRecordId: string | null
+  cursorProject?: string
   effect: ContextMomentEffect
 }
 export type WorkflowNextMomentInput = {
+  cursorProject?: string
   workflowKey: string | null
   cursorRecordId: string
 }
 export type WorkflowNextCommandMoment = {
+  cursorProject?: string
   cursorRecordId: string
   taskKey: string | null
   selfRulingQuestionNumber?: number
@@ -33,6 +36,7 @@ const contextHolder = (
 }
 
 export function workflowQuestionContextMoment(input: {
+  cursorProject?: string
   taskKey: string | null | undefined
   cursorRecordId: string
   questionId: number
@@ -42,6 +46,7 @@ export function workflowQuestionContextMoment(input: {
   return {
     taskKey: input.taskKey ?? null,
     cursorRecordId: input.cursorRecordId,
+    ...(input.cursorProject ? { cursorProject: input.cursorProject } : {}),
     effect: contextMomentEffect({
       holder: contextHolder(input.taskKey, input.cursorRecordId),
       questionId: input.questionId,
@@ -62,6 +67,7 @@ export function workflowNextContextMoment(
   return {
     taskKey,
     cursorRecordId: input.cursorRecordId,
+    ...(input.cursorProject ? { cursorProject: input.cursorProject } : {}),
     effect: contextMomentEffect({
       holder: contextHolder(taskKey, input.cursorRecordId),
       questionId: selfRulingQuestionNumber,

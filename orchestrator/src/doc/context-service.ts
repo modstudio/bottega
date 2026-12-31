@@ -48,7 +48,12 @@ import { latestStoredDocAuthorSession } from './doc-revision-store.ts'
 import { cursorContextHolder, taskContextHolder } from './doc-subjects.ts'
 import { assertWorkerDocStoreWriteAllowed } from './doc-write-guard.ts'
 
-export type ContextHolderSelection = { task?: string; session?: string; cursor?: string }
+export type ContextHolderSelection = {
+  task?: string
+  session?: string
+  cursor?: string
+  cursorProject?: string
+}
 
 type ResolvedContextHolder = {
   holder: string
@@ -190,7 +195,11 @@ export async function contextItemRevision(
       holder,
       selection.id,
       db(),
-      task ? contextTaskOwner({ project: task.project }) : undefined,
+      task
+        ? contextTaskOwner({ project: task.project })
+        : selection.cursorProject
+          ? { kind: 'project', name: selection.cursorProject }
+          : undefined,
     )
   )?.revision
 }
@@ -568,16 +577,14 @@ export async function setContextItem(
     target: null as string | null,
   }
   // Ownership is refused before pointer resolution reads git or a task tracker for the caller.
-  const ownership = holderOwnershipRefusal(
-    holder,
-    sessionId(),
-    input.id,
-    (await contextCursorOwner(holder))?.session_id,
-  )
+  const cursorOwner = await contextCursorOwner(holder, db(), input.cursorProject)
+  const ownership = holderOwnershipRefusal(holder, sessionId(), input.id, cursorOwner?.session_id)
   if (ownership) throw new ContextWriteRefusalError(ownership)
   if (input.kind === 'pointer') item.target = await resolvedPointerTarget(input.body)
   await assertContextSetAllowed(
-    task ? { holder, item, contextTask: task, contextTaskChildren: children } : { holder, item },
+    task
+      ? { holder, item, contextTask: task, contextTaskChildren: children }
+      : { holder, item, cursorOwner },
     listContextItems,
   )
   const localInput = {
@@ -590,16 +597,14 @@ export async function setContextItem(
     target: item.target,
     expectedRevision: input.expectedRevision,
   }
+  const owner = cursorOwner
+    ? { kind: 'project' as const, name: cursorOwner.project }
+    : contextTaskOwner(task ?? undefined)
   const written = await applyRecordWriteAuthority({
     local: () => setLocalContextItem(localInput),
     hosted: async () => {
-      const current = await getContextItem(
-        holder,
-        input.id,
-        db(),
-        contextTaskOwner(task ?? undefined),
-      )
-      const client = await hostedContextItemClient(holder, contextTaskOwner(task ?? undefined))
+      const current = await getContextItem(holder, input.id, db(), owner)
+      const client = await hostedContextItemClient(holder, owner)
       const address = splitContextHolder(holder)
       const result = await client.upsert({
         id: current?.recordId,

@@ -712,6 +712,13 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-obligation-floor.ts',
     './workflow-floor-task-read.ts',
     './workflow-run-binding.ts',
+    './workflow-floor-text-evidence.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-floor-text-evidence.ts', [
+    'bun:sqlite',
+    './flow-cursor-row.ts',
+    './task-flow-store.ts',
+    './workflow-floor-artifact-freshness.ts',
     './workflow-text.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-recorded-command.ts', [
@@ -767,6 +774,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-task-linking.ts',
     './workflow-task-claim.ts',
     './workflow-text-missing.ts',
+    './workflow-lease-renewal.ts',
   ]),
   module('orchestrator/src/workflow/workflow-probe.ts', [
     '../../../shared/brand.ts',

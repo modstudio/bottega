@@ -17,8 +17,9 @@ import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
 import { unresolvedHubTaskKeyRefusal } from './workflow-cursor-format.ts'
 import { hubTrackerKeyNamesNoTask } from './workflow-cursor-project.ts'
 import type { WorkflowCursorContext } from './workflow-cursor-selection.ts'
-import { selectWorkflowCursor } from './workflow-cursor-selection.ts'
+import { findBeforeTaskLink, selectWorkflowCursor } from './workflow-cursor-selection.ts'
 import type { CursorState } from './workflow-cursor-transition.ts'
+import { renewOwnedFlow } from './workflow-lease-renewal.ts'
 import { linkResolvedWorkflowTask } from './workflow-task-linking.ts'
 import { missingWorkflowTextMessage, WorkflowTextNotHeldError } from './workflow-text-missing.ts'
 
@@ -126,6 +127,13 @@ export function decideWorkflowTextAttach(input: {
       action: 'refuse',
       message: 'workflow cursor belongs to another session; attach from the session that owns it',
     }
+  return decideWorkflowTextSize(input)
+}
+
+function decideWorkflowTextSize(input: {
+  attachmentBytes: number
+  cursorBytes: number
+}): AttachDecision {
   if (input.attachmentBytes > WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES)
     return {
       action: 'refuse',
@@ -284,6 +292,43 @@ function attachTextIntent(row: AttachCursorRow, body: string) {
   }
 }
 
+async function attachFlowText(
+  row: FlowCursorRow,
+  body: string,
+  context: WorkflowCursorContext,
+  database: Database,
+): Promise<string> {
+  refuseUnsupportedFlow(row, 'attach-text')
+  if (!row.attempt_id) throw new Error(`flow ${row.id} has no open step; select an open flow`)
+  const { recordId, input } = attachTextIntent(row, body)
+  const token = workflowTextAttachmentToken(recordId)
+  const rows = await workflowTextRows(row.record_id, database, context.taskFlowClient, row)
+  const existing = rows.find(({ id }) => id === recordId)
+  if (!existing) {
+    const size = decideWorkflowTextSize({
+      attachmentBytes: Buffer.byteLength(body, 'utf8'),
+      cursorBytes: rows.reduce(
+        (total, attachment) => total + Buffer.byteLength(attachment.body, 'utf8'),
+        0,
+      ),
+    })
+    if (size.action === 'refuse') throw new Error(size.message)
+  }
+  const held = await renewOwnedFlow(
+    row,
+    context.session,
+    database,
+    context.taskFlowClient,
+    context.flowTakeoverNotice,
+  )
+  if (existing) return token
+  return saveTaskFlow('attach-text', input, {
+    target: taskFlowWriteTarget(held, database),
+    client: context.taskFlowClient,
+    after: () => token,
+  })
+}
+
 async function attachWorkflowTextByHandleUnchecked(
   cursor: number,
   body: string,
@@ -301,8 +346,8 @@ async function attachWorkflowTextByHandleUnchecked(
     context.taskFlowClient,
     context.workflowKey,
   )) as AttachCursorRow
-  refuseUnsupportedFlow(row, 'attach-text')
   await checkOwner(row.project)
+  if (isFlowCursor(row)) return attachFlowText(row, body, context, d)
   const { recordId, createdAt, input } = attachTextIntent(row, body)
   const token = await attachSelectedWorkflowText(row, body, context, recordId, createdAt, d)
   return saveTaskFlow('attach-text', input, {
@@ -330,20 +375,22 @@ async function attachWorkflowTextUnchecked(
 ): Promise<string> {
   if (identity.key && hubTrackerKeyNamesNoTask(identity.project, context.taskRecordId, d))
     throw new Error(unresolvedHubTaskKeyRefusal(identity.key))
-  const link = { ...context, workflowKey: identity.key }
-  await linkResolvedWorkflowTask(identity.project, link, d)
-  const row = (await selectWorkflowCursor(
-    identity,
-    cursor,
-    context.session,
-    d,
-    context.taskRecordId,
-    context.taskStatusCategory,
-    context.taskFlowClient,
-    context.workflowKey,
-  )) as AttachCursorRow | null
+  const select = () =>
+    selectWorkflowCursor(
+      identity,
+      cursor,
+      context.session,
+      d,
+      context.taskRecordId,
+      context.taskStatusCategory,
+      context.taskFlowClient,
+      context.workflowKey,
+    )
+  const row = await findBeforeTaskLink(cursor, select, () =>
+    linkResolvedWorkflowTask(identity.project, { ...context, workflowKey: identity.key }, d),
+  )
+  if (isFlowCursor(row)) return attachFlowText(row, body, context, d)
   if (!row) throw new Error('workflow has no live cursor; fetch its current step first')
-  refuseUnsupportedFlow(row, 'attach-text')
   const { recordId, createdAt, input } = attachTextIntent(row, body)
   const token = await attachSelectedWorkflowText(row, body, context, recordId, createdAt, d)
   return saveTaskFlow('attach-text', input, {

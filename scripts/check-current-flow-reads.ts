@@ -13,7 +13,8 @@ const exceptions: Record<string, Record<string, string>> = {
     listStages: 'Reports context health against stages in every state.',
   },
   'doc/context-write-adapter.ts': {
-    stageByRecordId: 'Resolves the owner of an explicitly named holder, including closed stages.',
+    stageOwnerByRecordId:
+      'Resolves the owner of an explicitly named holder, including closed stages.',
   },
   'monitor/monitor-cursor-claims.ts': {
     listStages: 'A closed child stage can prove an epic.',
@@ -77,7 +78,7 @@ const engineReadBaseline: Record<string, Record<string, number>> = {
 }
 
 const calls =
-  /\b(openQuestionStages|openStagesForSession|listOpenStages|listStages|listOpenCursorStages|listCursorStages|openStageForTask|openStageWorktrees|activeStageAutonomy|activeStageModes|openKeylessStages|stageHoldingTaskKey|keylessSessionCursors|closeOutShipTaskStage|localOpenStageExists|stageByRecordId|stageByHandle|latestStageForTask|cursorLifecycleForSession)\s*\(/g
+  /\b(openQuestionStages|openStagesForSession|listOpenStages|listStages|listOpenCursorStages|listCursorStages|openStageForTask|openStageWorktrees|activeStageAutonomy|activeStageModes|openKeylessStages|stageHoldingTaskKey|keylessSessionCursors|closeOutShipTaskStage|localOpenStageExists|stageByRecordId|stageOwnerByRecordId|stageByHandle|latestStageForTask|cursorLifecycleForSession)\s*\(/g
 const storeModules =
   /^(?:workflow\/(?:flow-read-store\.ts$|flow-list-reads\.ts$|task-flow-store[^/]*\.ts$)|question-store\/question-store-|record\/record-(?:task-flow|question|api-client-task-flow|board-claims\.ts$)|database\/task-flow-migration-preflight\.ts$)/
 const openCursorSql =

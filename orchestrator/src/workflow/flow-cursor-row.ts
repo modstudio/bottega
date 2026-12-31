@@ -38,18 +38,14 @@ type FlowOperation =
 export function refuseUnsupportedFlow(
   row: object,
   operation: FlowOperation,
-  options?: { session?: string | null; readOnly?: boolean; args?: Record<string, string> },
+  options?: { args?: Record<string, string> },
 ): void {
   if (!isFlowCursor(row)) return
   const label = `flow ${row.id}`
-  if (!['serve', 'next', 'abandon', 'await', 'rule'].includes(operation))
+  if (!['serve', 'next', 'abandon', 'await', 'rule', 'attach-text'].includes(operation))
     throw new Error(`${label} does not support ${operation}`)
   if ((JSON.parse(row.args) as Record<string, unknown>).change || options?.args?.change)
     throw new Error(`${label} does not support ${operation} with a change argument`)
-  if (!options?.readOnly && (!row.session_id || options?.session !== row.session_id))
-    throw new Error(
-      `${label} is owned by session ${row.session_id ?? '(none)'}; run ${operation} in the owner session`,
-    )
 }
 
 /** A workflow step waits only for a ruling; the move contract allows other waits. */
