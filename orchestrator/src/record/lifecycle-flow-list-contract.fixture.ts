@@ -70,6 +70,24 @@ export function lifecycleFlowListContract(
       await startPinned(client, projectId, pin, key),
     ]
     const ids = [keyless.change.id, keyed.change.id].sort()
+    const trees = [
+      { change: keyless.change, desired: 'present', observed: 'present' },
+      { change: keyed.change, desired: 'released', observed: 'absent' },
+    ] as const
+    for (const { change, desired, observed } of trees)
+      await client.writeLifecycleResourceIntent(
+        change.id,
+        {
+          session,
+          machine: 'list-flow-machine',
+          epoch: change.epoch,
+          kind: 'tree',
+          path: `/trees/${change.id}`,
+          desired,
+          observed,
+        },
+        target,
+      )
     const read = (filters: Parameters<RecordLifecycleClient['listLifecycleFlows']>[0]) =>
       client.listLifecycleFlows({ session, ...filters }, target)
     const first = await read({ projectId, open: true, limit: 1 })
@@ -85,6 +103,12 @@ export function lifecycleFlowListContract(
       attempts: [{ step: 'first-step', status: 'running' }],
       obligations: [{ stepSlug: 'first-step', floor: 'proof' }],
     })
+    expect(first.items[0]!.obligations).toEqual(
+      (await client.listLifecycleObligations({ changeId: ids[0]! }, target)).items,
+    )
+    expect(
+      Object.fromEntries((await read({ open: true })).items.map((row) => [row.id, row.treePaths])),
+    ).toEqual({ [keyless.change.id]: [`/trees/${keyless.change.id}`], [keyed.change.id]: [] })
     expect((await read({ keyless: true })).items.map(({ id }) => id)).toEqual([keyless.change.id])
     expect((await read({ taskKeys: ['DEV-OTHER', key] })).items.map(({ id }) => id)).toEqual([
       keyed.change.id,

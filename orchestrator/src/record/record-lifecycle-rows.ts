@@ -5,7 +5,9 @@ import type {
   LifecycleChangeRecord,
   LifecycleClaimRecord,
   LifecycleFlowPosition,
+  LifecycleObligation,
   LifecycleResourceRecord,
+  ListedLifecycleFlow,
 } from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage, LifecycleStageStatus } from '../../../shared/lifecycle-stages.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
@@ -99,3 +101,52 @@ export const claimRow = (value: Record<string, unknown>): LifecycleClaimRecord =
   createdAt: recordIso(value.created_at),
   clearedAt: nullableIso(value.cleared_at),
 })
+
+export function lifecycleObligationRow(
+  row: Record<string, unknown>,
+  sqlite: boolean,
+): LifecycleObligation {
+  return {
+    id: String(row.id),
+    stageAttemptId: String(row.stage_attempt_id),
+    stepOrdinal: Number(row.step_ordinal),
+    stepSlug: String(row.step_slug),
+    floor: String(row.floor),
+    requirePullRequest: Boolean(row.require_pull_request),
+    expectedExitCode: Number(row.expected_exit_code),
+    expectedStatus: String(row.expected_status),
+    floorDeferrable: Boolean(row.floor_deferrable),
+    reason: String(row.reason),
+    sessionId: row.session_id as string | null,
+    createdAt: recordIso(row.created_at),
+    operatorRuling: Boolean(row.operator_ruling),
+    satisfiedAt: nullableIso(row.satisfied_at),
+    satisfiedStepOrdinal: row.satisfied_step_ordinal as number | null,
+    satisfiedStepSlug: row.satisfied_step_slug as string | null,
+    satisfiedEvidence: jsonColumn(
+      row.satisfied_evidence,
+      sqlite,
+    ) as LifecycleObligation['satisfiedEvidence'],
+    abandonedAt: nullableIso(row.abandoned_at),
+    abandonedReason: row.abandoned_reason as string | null,
+  }
+}
+
+export function listedFlow(
+  row: Record<string, unknown>,
+  attempts: Record<string, unknown>[],
+  obligations: Record<string, unknown>[],
+  treePaths: string[],
+  sqlite: boolean,
+): ListedLifecycleFlow {
+  return {
+    id: String(row.id),
+    change: flowChangeRow(row, sqlite),
+    project: String(row.project_name),
+    treePaths,
+    workflow: { slug: String(row.workflow_slug), version: Number(row.workflow_n) },
+    catalogue: { slug: String(row.catalogue_slug), version: Number(row.catalogue_n) },
+    attempts: attempts.map((attempt) => attemptRow(attempt, sqlite)),
+    obligations: obligations.map((obligation) => lifecycleObligationRow(obligation, sqlite)),
+  }
+}

@@ -2,14 +2,6 @@ import type { ArchitectureModule } from './architecture.ts'
 
 export const recordLifecycleModules: ArchitectureModule[] = [
   {
-    file: 'orchestrator/src/record/record-lifecycle-flow-list.ts',
-    allowed: [
-      'shared/lifecycle-contract.ts',
-      'orchestrator/src/record/record-lifecycle-move-read.ts',
-      'orchestrator/src/record/record-lifecycle-rows.ts',
-    ],
-  },
-  {
     file: 'orchestrator/src/record/lifecycle-flow-list-contract.fixture.ts',
     allowed: [
       'bun:test',
@@ -35,7 +27,6 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle.ts',
     allowed: [
-      'orchestrator/src/record/record-lifecycle-flow-list.ts',
       'orchestrator/src/identity/lifecycle-flow-identity.ts',
       'orchestrator/src/record/record-lifecycle-refusal.ts',
       'bun',
@@ -82,7 +73,6 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle-local.ts',
     allowed: [
-      'orchestrator/src/record/record-lifecycle-flow-list.ts',
       'orchestrator/src/identity/lifecycle-flow-identity.ts',
       'orchestrator/src/record/record-lifecycle-local-move.ts',
       'bun:sqlite',

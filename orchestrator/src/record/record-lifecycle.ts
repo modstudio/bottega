@@ -34,6 +34,7 @@ import {
 import {
   FORWARD_LIFECYCLE_STAGES,
   furthestLifecycleStage,
+  LIFECYCLE_OPEN_STEP_STATUSES_SQL,
   type LifecycleStage,
 } from '../../../shared/lifecycle-stages.ts'
 import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
@@ -41,13 +42,13 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { hostedLifecycleNumberIdentity } from '../identity/lifecycle-flow-identity.ts'
-import { listedFlow } from './record-lifecycle-flow-list.ts'
 import { LifecycleMoveRefusal, lifecycleMoveRefusal } from './record-lifecycle-refusal.ts'
 import {
   attemptRow,
   changeRow,
   claimRow,
   flowChangeRow,
+  listedFlow,
   resourceRow,
 } from './record-lifecycle-rows.ts'
 import { recordPool } from './record-pool.ts'
@@ -192,7 +193,7 @@ async function hostedLifecycleFlowRows(
         AND (${session ?? null}::text IS NULL OR c.owner_session=${session ?? null})
         AND (${taskKeys === undefined} OR c.task_key=ANY(${tx.array(taskKeys ?? [], 'text')}))
         AND (NOT ${keyless ?? false} OR c.task_key IS NULL)
-        AND (NOT ${open ?? false} OR (c.outcome IS NULL AND latest.status IN ('running','waiting')))
+        AND (NOT ${open ?? false} OR (c.outcome IS NULL AND latest.status IN (${tx.unsafe(LIFECYCLE_OPEN_STEP_STATUSES_SQL)})))
         AND (${updatedSince ?? null}::timestamptz IS NULL OR c.updated_at>=${updatedSince ?? null}::timestamptz)
         AND (${after ?? null}::uuid IS NULL OR c.id>${after ?? null}::uuid)
       ORDER BY c.id LIMIT ${limit + 1}

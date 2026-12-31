@@ -3,7 +3,10 @@ import type {
   LifecycleFlowMove,
   LifecycleFlowPosition,
 } from '../../../shared/lifecycle-contract.ts'
-import { furthestLifecycleStage } from '../../../shared/lifecycle-stages.ts'
+import {
+  furthestLifecycleStage,
+  LIFECYCLE_OPEN_STEP_STATUSES_SQL,
+} from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { writeMoveChildren } from './record-lifecycle-move-children.ts'
@@ -16,7 +19,7 @@ type Store = { sqlite: true } | { sqlite: false; spaceId: string }
 
 function* selectAttempts(id: string, input: LifecycleFlowMove, sqlite: boolean) {
   const current = yield* one(
-    "SELECT * FROM lifecycle_stage_attempt WHERE change_id=? AND step IS NOT NULL AND status IN ('running','waiting') LIMIT 1",
+    `SELECT * FROM lifecycle_stage_attempt WHERE change_id=? AND step IS NOT NULL AND status IN (${LIFECYCLE_OPEN_STEP_STATUSES_SQL}) LIMIT 1`,
     id,
   )
   const key = input.open?.idempotencyKey

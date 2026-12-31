@@ -79,3 +79,12 @@ export const LIFECYCLE_STAGE_STATUSES = [
 ] as const
 
 export type LifecycleStageStatus = (typeof LIFECYCLE_STAGE_STATUSES)[number]
+
+/** A workflow step in one of these statuses is open, so its flow is open. */
+const LIFECYCLE_OPEN_STEP_STATUSES = [
+  'running',
+  'waiting',
+] as const satisfies readonly LifecycleStageStatus[]
+export const LIFECYCLE_OPEN_STEP_STATUSES_SQL = LIFECYCLE_OPEN_STEP_STATUSES.map(
+  (status) => `'${status}'`,
+).join(',')

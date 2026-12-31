@@ -962,6 +962,7 @@ export const recordModules = [
     './record-board-tx.ts',
   ]),
   module('orchestrator/src/record/record-board-claims.ts', [
+    '../../../shared/lifecycle-stages.ts',
     '../../../shared/record-timestamp.ts',
     'bun',
     '../../../shared/brand.ts',

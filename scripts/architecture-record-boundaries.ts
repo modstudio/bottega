@@ -803,6 +803,7 @@ export const recordReadBoundariesAfterPublish: ImportBoundary[] = [
     [
       'bun',
       '../../../shared/brand.ts',
+      '../../../shared/lifecycle-stages.ts',
       '../../../shared/record-timestamp.ts',
       '../../../shared/record/schema.ts',
       '../board/board-claim-policy.ts',

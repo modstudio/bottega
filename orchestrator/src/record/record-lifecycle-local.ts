@@ -6,7 +6,10 @@ import {
   LIFECYCLE_LEASE_MAX_SECONDS,
   type LifecycleFlowList,
 } from '../../../shared/lifecycle-contract.ts'
-import { FORWARD_LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import {
+  FORWARD_LIFECYCLE_STAGES,
+  LIFECYCLE_OPEN_STEP_STATUSES_SQL,
+} from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
@@ -23,7 +26,6 @@ import {
   throwLifecycleLeaseHeld,
 } from './record-api-client-lifecycle.ts'
 import { pageRecordItems } from './record-cursor.ts'
-import { listedFlow } from './record-lifecycle-flow-list.ts'
 import { lifecycleInput as schema } from './record-lifecycle-input.ts'
 import { localLifecycleChildWrites } from './record-lifecycle-local-children.ts'
 import { localLifecycleMoves } from './record-lifecycle-local-move.ts'
@@ -39,7 +41,13 @@ import {
   lifecycleInvalid as invalid,
   lifecycleRefusal as refusal,
 } from './record-lifecycle-refusal.ts'
-import { attemptRow, changeRow, claimRow, resourceRow } from './record-lifecycle-rows.ts'
+import {
+  attemptRow,
+  changeRow,
+  claimRow,
+  listedFlow,
+  resourceRow,
+} from './record-lifecycle-rows.ts'
 
 export function localLifecycleClient(database = db()): RecordLifecycleClient {
   return {
@@ -458,7 +466,7 @@ function localPage(database: Database, input: Filters) {
     )
     , page AS (
       SELECT * FROM flows WHERE latest_status IS NOT NULL
-        AND (?=0 OR (outcome IS NULL AND latest_status IN ('running','waiting')))
+        AND (?=0 OR (outcome IS NULL AND latest_status IN (${LIFECYCLE_OPEN_STEP_STATUSES_SQL})))
       ORDER BY id LIMIT ?
     )
     SELECT page.*,
@@ -474,7 +482,10 @@ function localPage(database: Database, input: Filters) {
         'step_slug',o.step_slug,'floor',o.floor,'require_pull_request',o.require_pull_request,
         'expected_exit_code',o.expected_exit_code,'expected_status',o.expected_status,
         'floor_deferrable',o.floor_deferrable,'reason',o.reason,'session_id',o.session_id,
-        'created_at',o.created_at,'operator_ruling',o.operator_ruling
+        'created_at',o.created_at,'operator_ruling',o.operator_ruling,
+        'satisfied_at',o.satisfied_at,'satisfied_step_ordinal',o.satisfied_step_ordinal,
+        'satisfied_step_slug',o.satisfied_step_slug,'satisfied_evidence',o.satisfied_evidence,
+        'abandoned_at',o.abandoned_at,'abandoned_reason',o.abandoned_reason
       ) ORDER BY o.record_id)
       FROM workflow_obligation o JOIN lifecycle_stage_attempt a ON a.id=o.stage_attempt_id
       WHERE a.change_id=page.id AND a.step IS NOT NULL AND o.satisfied_at IS NULL AND o.abandoned_at IS NULL)

@@ -3,6 +3,7 @@
 
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { LIFECYCLE_OPEN_STEP_STATUSES_SQL } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { nullableRecordIso, recordDate } from '../../../shared/record-timestamp.ts'
 import {
@@ -54,7 +55,7 @@ const HOSTED_OPEN_CURSOR_BOUND_SQL = `EXISTS (
     AND c.owner_session=claim.holder_session AND c.workflow_version_id IS NOT NULL AND c.outcome IS NULL
     AND (SELECT status FROM lifecycle_stage_attempt
          WHERE change_id=c.id AND space_id=c.space_id AND step IS NOT NULL
-         ORDER BY created_at DESC,id DESC LIMIT 1) IN ('running','waiting')
+         ORDER BY created_at DESC,id DESC LIMIT 1) IN (${LIFECYCLE_OPEN_STEP_STATUSES_SQL})
 )`
 
 type ClaimRow = Record<string, unknown>
@@ -595,7 +596,7 @@ async function takeClaimInTx(
                 AND c.workflow_version_id IS NOT NULL AND c.outcome IS NULL
                 AND (SELECT status FROM lifecycle_stage_attempt
                      WHERE change_id=c.id AND space_id=c.space_id AND step IS NOT NULL
-                     ORDER BY created_at DESC,id DESC LIMIT 1) IN ('running','waiting')
+                     ORDER BY created_at DESC,id DESC LIMIT 1) IN (${tx.unsafe(LIFECYCLE_OPEN_STEP_STATUSES_SQL)})
               LIMIT 1
             `
           )[0],
