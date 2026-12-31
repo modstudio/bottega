@@ -29,6 +29,7 @@ import { lifecycleClientContract } from './lifecycle-client-contract.fixture.ts'
 import { recordApiError } from './record-api-client-error.ts'
 import { recordLifecycleClient } from './record-api-client-lifecycle.ts'
 import type { RecordClientRequest } from './record-api-client-paths.ts'
+import { renderRecordApiRefusal } from './record-api-errors.ts'
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
 import * as lifecycle from './record-lifecycle.ts'
 import * as moves from './record-lifecycle-move.ts'
@@ -831,7 +832,8 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     {
       scope: () => tenant,
       noSpace: () => new Response(null, { status: 403 }),
-      writeError: (context, error) => context.json({ error: String(error) }, 500),
+      writeError: (context, error) =>
+        renderRecordApiRefusal(context, error) ?? context.json({ error: String(error) }, 500),
     },
   )
   const request: RecordClientRequest = async (path, options) => {
