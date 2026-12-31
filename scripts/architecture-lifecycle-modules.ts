@@ -402,6 +402,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     file: 'orchestrator/src/lifecycle/reconcile-maintenance.ts',
     allowed: [
       'shared/brand.ts',
+      'orchestrator/src/database/project-register-store.ts',
       'orchestrator/src/git/git-environment.ts',
       'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/project/project-read.ts',

@@ -10,8 +10,10 @@ import {
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
 import { db } from '../database/db.ts'
+import { defaultLocalProjectPath } from '../database/project-register-store.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
+import { readOrphanWorktreeInventory, reconcileMaintenance } from './reconcile-maintenance.ts'
 import { reconcileMachineChangeTrees } from './reconciler-adapter.ts'
 
 test('reconcile holds a project with no Git inventory and releases another project’s tree', async () => {
@@ -74,5 +76,18 @@ test('reconcile holds a project with no Git inventory and releases another proje
     else process.env.CLAUDE_CODE_SESSION_ID = oldSession
     rmSync(directory, { recursive: true, force: true })
     removeGitRepository(repository)
+  }
+})
+
+test('reconcile says nothing about the fresh-install project, which holds no repository', () => {
+  const name = 'fresh-install-tasks'
+  addProject(name, defaultLocalProjectPath())
+  try {
+    const held: Parameters<typeof readOrphanWorktreeInventory>[1] = []
+    expect(readOrphanWorktreeInventory({ name, path: defaultLocalProjectPath() }, held)).toBeNull()
+    expect(held).toEqual([])
+    expect(reconcileMaintenance().filter((entry) => entry.project === name)).toEqual([])
+  } finally {
+    db(true).query('DELETE FROM project WHERE name=?').run(name)
   }
 })
