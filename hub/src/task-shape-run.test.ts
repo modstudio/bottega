@@ -128,6 +128,11 @@ test('a run that leaves a description unread records nothing', async () => {
   expect(recorded()).toBeNull()
 })
 
+test('one project with an unread description does not stop another from recording', async () => {
+  await run([row('A-1'), row('B-1', { project: 'gone' })])
+  expect(recorded()).toEqual({ app: { open: NOW.toISOString() } })
+})
+
 test('the next run goes back to the last complete read', async () => {
   const last = '2026-04-01T00:00:00.000Z'
   writeFileSync(

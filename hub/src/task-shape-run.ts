@@ -61,8 +61,13 @@ export async function countTaskShape(
     options.closed,
     await (dependencies.documents ?? listCommandTaskDocuments)(options.project),
   )
-  const unread = report.unfinished.unread + (readClosed ? report.closed.unread : 0)
-  const advanced = unread ? null : advanceCompleteReads(reads, plan, now.toISOString())
+  // Each project records on its own: one with an unread description has a reason, and keeps its mark.
+  const complete = [...plan.bounds].filter(([name]) => !(name in read.unreadReasons))
+  const advanced = advanceCompleteReads(
+    reads,
+    { ...plan, bounds: new Map(complete) },
+    now.toISOString(),
+  )
   if (advanced) writeCompleteReads(env, advanced)
   return {
     range: plan.range,
