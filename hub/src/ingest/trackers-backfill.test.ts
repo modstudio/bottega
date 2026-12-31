@@ -6,6 +6,7 @@ import { createHostedRecordFixture, pgliteSql } from '../../test/hosted-record-f
 import { resetFixtureStore } from '../../test/run-fixtures.ts'
 
 const taskKey = 'ALP-991'
+const hostedBody = '## Objective\n\nNewer hosted body.\n\n## Acceptance criteria\n\n- [ ] Done.'
 
 const { db, writeTransaction } = await import('../db.ts')
 const { applyHostedPushChangesInTransaction } = await import('../hosted-push-changes.ts')
@@ -103,7 +104,7 @@ test('tracker backfill never queues or overwrites a local row with a missing upd
             status: 'review',
             status_category: 'review',
             parent_key: null,
-            body: 'Newer hosted body',
+            body: hostedBody,
             assignee: null,
             opened_at: '2026-10-01T00:00:00.000Z',
             closed_at: null,
@@ -188,7 +189,7 @@ test('tracker backfill never queues or overwrites a local row with a missing upd
       {
         title: 'Newer hosted title',
         status: 'review',
-        body: 'Newer hosted body',
+        body: hostedBody,
       },
     ])
   } finally {
