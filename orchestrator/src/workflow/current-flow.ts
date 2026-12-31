@@ -123,7 +123,16 @@ export async function openProjectFlows(
   project: string,
   client?: Parameters<typeof taskFlowReadStore>[1],
 ): Promise<ListedFlow[]> {
-  return (await taskFlowReadStore(database, client).listOpenStages({ project })).map(listedFlow)
+  return (await openProjectFlowRows(database, project, client)).map(listedFlow)
+}
+
+/** Open rows with their lifecycle identities for commands that act on a flow. */
+export function openProjectFlowRows(
+  database: Database,
+  project: string,
+  client?: Parameters<typeof taskFlowReadStore>[1],
+) {
+  return taskFlowReadStore(database, client).listOpenStages({ project })
 }
 
 export async function keylessSessionFlows(database: Database, session: string, spaceId?: string) {

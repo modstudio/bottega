@@ -506,6 +506,7 @@ export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
   'workflow show': 'project-or-space',
   'workflow start-child': 'owner',
   'workflow step': 'owner',
+  'workflow task': 'owner',
   'workflow text help': 'none',
   'workflow text show': 'owner',
   'workflow uncovered': 'owner',

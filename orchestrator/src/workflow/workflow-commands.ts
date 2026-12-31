@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { requestedSpace } from '../../../shared/command-space.ts'
 import { gitToplevel } from '../../../shared/git.ts'
+import type { LifecycleFlowAssign } from '../../../shared/lifecycle-contract.ts'
 import { answerRecordShape } from '../../../shared/record-shape.ts'
 import { flagValue, flagValues } from '../cli/args.ts'
 import { db } from '../database/db.ts'
@@ -21,6 +22,7 @@ import { resolveReviewIdentifier } from '../review/review-identifier.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { assertKeylessCursorIdleAdmission } from '../session/keyless-cursor-idle-admission.ts'
 import { parseAutonomy } from './autonomy.ts'
+import { assignFlowTask } from './flow-task.ts'
 import { promoteStepCatalogue, retireStepCatalogue, setStepCatalogue } from './step-catalogue.ts'
 import { queueWorkflowChild, startWorkflowChild } from './workflow-child-service.ts'
 import { obligationUuid, positive, workflowArgs } from './workflow-command-arguments.ts'
@@ -43,6 +45,7 @@ import {
   resolveCursorLiveAutonomy,
   resolveWorkflowLiveAutonomy,
 } from './workflow-cursor-live-autonomy.ts'
+import { workflowCursorProject } from './workflow-cursor-project.ts'
 import { ruleWorkflow } from './workflow-cursor-ruling.ts'
 import {
   cliWorkflowCursorContext,
@@ -839,6 +842,31 @@ export async function retireCatalogueCommand(argv: string[], print: WorkflowPrin
       await workflowWriteSpace('workflow catalogue retire'),
     ),
   )
+}
+
+export async function flowTaskCommand(
+  key: string,
+  input: { project?: string; cursor?: string; kind: LifecycleFlowAssign['kind'] },
+  print: WorkflowPrint,
+  options: WorkflowCommandOptions = {},
+): Promise<void> {
+  const database = db()
+  const project = workflowCursorProject(input.project, options.cwd ?? process.cwd(), database)
+  if (!project) throw new Error('workflow task needs a project; pass --project <PROJECT>')
+  await checkCommandProjectSpace(project)
+  const result = await assignFlowTask({
+    project,
+    key,
+    kind: input.kind,
+    cursor: positive(input.cursor, '--cursor'),
+    session: cliWorkflowCursorContext().session,
+    database,
+    lookup: options.hubTaskLookup,
+  })
+  const line = result.alreadyAssigned
+    ? `Flow ${result.cursor} already has task ${result.key}.`
+    : `Assigned task ${result.key} to flow ${result.cursor}.`
+  print(result, result.warning ? `${line}\n${result.warning}` : line)
 }
 
 export async function composeCommand(

@@ -4,6 +4,7 @@
 import { type Command, Option, type OptionValues } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
+import { LIFECYCLE_FLOW_KINDS } from '../../../shared/lifecycle-contract.ts'
 import { addCommandSpaceHelp } from '../cli/command-space-help.ts'
 import { db, writableDb } from '../database/db.ts'
 import { applyContextMoment, workflowNextGatherFailure } from '../doc/context-moment-adapter.ts'
@@ -73,6 +74,7 @@ const abandonCommand = lazyWorkflowCommand('abandonCommand')
 const attachCommand = lazyWorkflowCommand('attachCommand')
 const awaitCommand = lazyWorkflowCommand('awaitCommand')
 const composeCommand = lazyWorkflowCommand('composeCommand')
+const flowTaskCommand = lazyWorkflowCommand('flowTaskCommand')
 const execCommand = lazyWorkflowCommand('execCommand')
 const forkWorkflowCommand = lazyWorkflowCommand('forkWorkflowCommand')
 const nextCommand = lazyWorkflowCommand('nextCommand')
@@ -277,6 +279,45 @@ function registerWorkflowVersions({
   )
     .allowExcessArguments(false)
     .action(async (options) => renderCheckCommand(Boolean(options.json), workflowPresentation))
+}
+
+function registerFlowTask({ workflow, handlerOptions, output }: WorkflowRegistration): void {
+  jsonOption(
+    workflow
+      .command('task <key>')
+      .description("assign a task to this session's open flow and take its claim")
+      .option('--cursor <value>', 'select an open flow by number')
+      .option('--project <value>', 'select this registered project')
+      .addOption(
+        new Option('--kind <value>', 'record the kind of work')
+          .choices([...LIFECYCLE_FLOW_KINDS])
+          .default('feature'),
+      ),
+  )
+    .allowExcessArguments(false)
+    .addHelpText(
+      'after',
+      `
+Example
+  ${PLATFORM_SLUG} workflow task DEV-123 --cursor 42 --kind fix
+
+Run from a registered project or pass --project. Use workflow cursors to find
+your open flow. If several match, pass --cursor. If another session holds the
+flow, run in the owner session. For a legacy cursor, use workflow compose.
+Check an unknown key with task list and choose an open task if it is finished.
+If the task already has open work, run the continuation command in the
+refusal. If the flow has another task, select a flow without a task.
+For a lost lease, follow the store's change show remedy. To retake a failed
+claim, repeat workflow task with the same key and explicit flow number.`,
+    )
+    .action((key, options) =>
+      flowTaskCommand(
+        key,
+        { project: options.project, cursor: options.cursor, kind: options.kind },
+        output(options),
+        handlerOptions,
+      ),
+    )
 }
 
 function registerWorkflowRendering({
@@ -836,6 +877,7 @@ export function registerWorkflowCommands(
   registerWorkflowDefinitions(registration)
   registerWorkflowVersions(registration)
   registerWorkflowRendering(registration)
+  registerFlowTask(registration)
   registerWorkflowAdvancement(registration)
   registerWorkflowStepActionCommands(registration.workflow)
   registerWorkflowRulings(registration)
