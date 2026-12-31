@@ -25,7 +25,7 @@ import {
   formatCursorOpened,
   formatCursorResumed,
 } from './workflow-cursor-format.ts'
-import { closeQuestionBeforeAdvance } from './workflow-cursor-mutation.ts'
+import { closeFlowQuestion, closeQuestionBeforeAdvance } from './workflow-cursor-mutation.ts'
 import { refuseInvalidServe } from './workflow-cursor-result.ts'
 import {
   findWorkflowCursor,
@@ -45,6 +45,7 @@ import {
   workflowCursorStepSuccessor,
 } from './workflow-cursor-transition.ts'
 import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
+import { renewOwnedFlow } from './workflow-lease-renewal.ts'
 import { releasedArguments } from './workflow-owed-arguments.ts'
 import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
 import { offStepRefusal, storedStepPlan } from './workflow-step-plan.ts'
@@ -350,8 +351,12 @@ async function applyServeTransition(
       },
     ],
   }
+  const writeRow = isFlowCursor(row)
+    ? await renewOwnedFlow(row, 'serve', context.session, database, context.taskFlowClient)
+    : row
+  if (move) await closeFlowQuestion(writeRow, 'advanced-without-ruling', at, database)
   await saveTaskFlow('stage-update', payload, {
-    target: taskFlowWriteTarget(row, database),
+    target: taskFlowWriteTarget(writeRow, database),
     client: context.taskFlowClient,
     between: async () => {
       if (move) await closeQuestionBeforeAdvance(row, at, database)

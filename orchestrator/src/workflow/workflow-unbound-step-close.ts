@@ -3,7 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { projectByName } from '../project/projects.ts'
-import { maximumQuestionNumber } from '../question-store/question-store-read.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
@@ -16,9 +16,10 @@ import {
 import { applyFloorDecision } from './workflow-floor-apply.ts'
 import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
 import { selfRulingRefusal } from './workflow-self-ruling.ts'
-import type {
-  recordWorkflowSelfRuling,
-  WorkflowSelfRulingInput,
+import {
+  type recordWorkflowSelfRuling,
+  selfRulingQuestion,
+  type WorkflowSelfRulingInput,
 } from './workflow-self-ruling-mutation.ts'
 
 export async function closeUnboundStep(input: {
@@ -53,12 +54,12 @@ export async function closeUnboundStep(input: {
       input.row.step_slug,
     )
     if (refusal) throw new Error(refusal)
-    selfRulingQuestionNumber = (await maximumQuestionNumber(input.database)) + 1
     selfRulingPlan = {
       cursorId: input.row.record_id,
       projectId: projectByName(input.row.project, input.database)?.recordId ?? null,
       workflowKey: input.row.workflow_key,
       workflowTaskRecordId: input.row.task_record_id,
+      flow: isFlowCursor(input.row),
       cursorOrdinal: input.row.ordinal,
       stepSlug: input.row.step_slug,
       stepTitle: input.currentStep.title,
@@ -66,6 +67,7 @@ export async function closeUnboundStep(input: {
       floors,
       selfRuling: input.selfRuling,
     }
+    selfRulingQuestionNumber = (await selfRulingQuestion(selfRulingPlan, input.database)).number
   }
   const floor = allowedCloseFloor(
     await applyFloorDecision(

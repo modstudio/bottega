@@ -17,6 +17,7 @@ import { questionsById } from '../question-store/question-store-read.ts'
 import type { MachineIdentifierNames } from '../record/machine-name.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import { questionsForRunChain } from './question-open.ts'
+import { flowStepLabel } from './question-vocabulary.ts'
 
 export type ParsedAnswerIdentifier =
   | { kind: 'question-number'; number: number; qualifier?: ReferenceQualifier }
@@ -44,6 +45,7 @@ type WorkflowQuestionFacts = {
   recordId: string
   cursorRecordId: string
   cursorNumber: number | null
+  flowStep?: string
   project: string | null
   open: boolean
   state: 'open' | 'ruled' | 'closed'
@@ -179,10 +181,13 @@ function workflowQuestionDecision(
     return { kind: 'refuse', reason: `${questionReference(identifier)} is already ruled on` }
   if (question.open) {
     const reference = workflowCursorReference(question.cursorNumber, question.project).cli
+    const subject =
+      flowStepLabel(question.cursorNumber, question.flowStep) ??
+      `workflow cursor ${question.cursorNumber}`
     return {
       kind: 'refuse',
       reason:
-        `${questionReference(identifier)} belongs to workflow cursor ${question.cursorNumber} awaiting a ruling; ` +
+        `${questionReference(identifier)} belongs to ${subject} awaiting a ruling; ` +
         `use ${PLATFORM_SLUG} workflow rule${reference}`,
     }
   }
@@ -369,6 +374,9 @@ function readWorkflowQuestionFacts(
     cursorRecordId: workflowCursorRecordId,
     cursorNumber:
       typeof row.workflow_cursor_number === 'number' ? row.workflow_cursor_number : null,
+    ...(row.is_flow && typeof row.workflow_step_slug === 'string'
+      ? { flowStep: row.workflow_step_slug }
+      : {}),
     project: typeof row.project_name === 'string' ? row.project_name : null,
     open,
     state: open ? 'open' : row.answered_at ? 'ruled' : 'closed',

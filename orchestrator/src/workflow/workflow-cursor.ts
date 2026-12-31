@@ -2,11 +2,9 @@ import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { nowIso, writableDb } from '../database/db.ts'
 import { notifyWaitingItem } from '../operator/operator-waiting.ts'
-import { projectByName } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
-import { upsertWorkflowQuestion } from '../run/question-mutation.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
 import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
@@ -17,10 +15,11 @@ import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { closeFinishedCursorChange } from './workflow-change-close.ts'
 import { workflowComposeWithCursor } from './workflow-compose-with-cursor.ts'
 import { adoptWorkflowTask } from './workflow-cursor-adoption.ts'
-import { workflowKeyOf as keyOf, resolveCursorArguments } from './workflow-cursor-arguments.ts'
+import { resolveCursorArguments } from './workflow-cursor-arguments.ts'
 import { cursorName } from './workflow-cursor-format.ts'
 import {
   abandonWorkflowCursor,
+  closeFlowQuestion,
   closeQuestionBeforeAdvance,
   releaseClosedCursor,
 } from './workflow-cursor-mutation.ts'
@@ -29,9 +28,9 @@ import {
   refuseMissingCloseNote,
   refuseTerminalCursor,
 } from './workflow-cursor-result.ts'
+import { awaitWorkflowRulingImpl } from './workflow-cursor-ruling.ts'
 import {
   adoptLinkedTask,
-  findWorkflowCursor,
   type SelectableCursorRow,
   selectByHandle,
   type WorkflowCursorContext,
@@ -58,6 +57,7 @@ import { type FloorEvidencePorts, productionFloorPorts } from './workflow-floor-
 import { withReplayedFloorEvidenceAsync } from './workflow-floor-evidence-replay.ts'
 import type { CursorSummary } from './workflow-handoff-types.ts'
 import { refuseKeylessStepClose } from './workflow-keyless-close.ts'
+import { renewOwnedFlow } from './workflow-lease-renewal.ts'
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
 import {
   prepareWorkflowSelfRuling,
@@ -67,7 +67,7 @@ import {
 import { renderStageAdvanceResult } from './workflow-stage-advance-result.ts'
 import { closeBoundStage, writeBoundStageAttempt } from './workflow-stage-exit-close.ts'
 import type { StageExitPorts } from './workflow-stage-exit-ports.ts'
-import { followAdvanceClaimWithWarning, followTaskCursorClaim } from './workflow-task-claim.ts'
+import { followAdvanceClaimWithWarning } from './workflow-task-claim.ts'
 import { linkResolvedWorkflowTask, withLinkedWorkflowTask } from './workflow-task-linking.ts'
 import { advanceTextDeletionIds, unresolvedWorkflowTextReportForStage } from './workflow-text.ts'
 import { closeUnboundStep } from './workflow-unbound-step-close.ts'
@@ -348,7 +348,8 @@ async function persistWorkflowAdvance(
     obligationUpdates,
     deleteTextIds,
   }
-  await prepareWorkflowSelfRuling(selfRulingPlan, payload, d)
+  await prepareWorkflowSelfRuling(selfRulingPlan, payload, d, Boolean(writeRow))
+  await closeFlowQuestion(row, 'advanced-without-ruling', at, d)
   await saveTaskFlow('advance', payload, {
     target: taskFlowWriteTarget(writeRow ?? row, d),
     client: context.taskFlowClient,
@@ -414,7 +415,8 @@ export async function writeFinishingWorkflowAdvance(input: {
     obligationUpdates,
     deleteTextIds,
   }
-  await prepareWorkflowSelfRuling(input.selfRulingPlan, payload, database)
+  await prepareWorkflowSelfRuling(input.selfRulingPlan, payload, database, isFlowCursor(row))
+  await closeFlowQuestion(row, 'advanced-without-ruling', at, database)
   await saveTaskFlow('advance', payload, {
     target: taskFlowWriteTarget(input.writeRow ?? row, database),
     client: input.taskFlowClient,
@@ -531,8 +533,10 @@ async function prepareAdvance(
   d: Database,
 ) {
   refuseUnsupportedFlow(row, 'next', { session: context.session, args })
-  const writeRow = isFlowCursor(row) ? row : undefined
-  if (writeRow) row = { ...row }
+  const writeRow = isFlowCursor(row)
+    ? await renewOwnedFlow(row, 'next', context.session, d, context.taskFlowClient)
+    : undefined
+  if (writeRow) row = { ...writeRow }
   const takeover = workflowTakeoverForAdvance(row, context)
   prepareWorkflowAdvanceRow(row, args, context, evidence, live, d)
   row = await adoptAndRefreshWorkflowTask(row, evidence.task, context, d)
@@ -667,7 +671,6 @@ export async function nextWorkflowStep(
   lifecycleAttemptPorts?: WorkflowLifecycleAttemptPorts,
 ): Promise<WorkflowAdvanceResult> {
   refuseUnsupportedFlow(selected, 'next', { session: context.session, args })
-  if (selfRuling) refuseUnsupportedFlow(selected, 'self-ruling')
   const taskLinkNotice = isFlowCursor(selected)
     ? null
     : await linkResolvedWorkflowTask(project, context, d)
@@ -714,80 +717,6 @@ export async function abandonSelectedWorkflowCursorForClose(
   return isFlowCursor(selected)
     ? abandon()
     : withLinkedWorkflowTask(selected.project, context, d, abandon)
-}
-
-async function awaitWorkflowRulingImpl(
-  slug: string,
-  project: string,
-  mode: string,
-  args: Record<string, string>,
-  question: string | undefined,
-  context: WorkflowCursorContext,
-  d: Database = writableDb(),
-  cursor?: number,
-): Promise<{ summary: CursorSummary & { questionId: number }; cursorId: string }> {
-  if (!question?.trim()) throw new Error('--question is required')
-  await linkResolvedWorkflowTask(project, context, d)
-  const row = await findWorkflowCursor(project, slug, mode, args, context, d, cursor)
-  if (!row)
-    throw new Error(
-      `${cursorName(slug, mode, keyOf(args))} has no cursor; compose the workflow first`,
-    )
-  refuseUnsupportedFlow(row, 'await')
-  refuseTerminalCursor(row)
-  await followTaskCursorClaim({
-    project: row.project,
-    taskKey: row.workflow_key || null,
-    session: row.session_id && row.session_id !== context.session ? null : context.session,
-    verb: 'await',
-    database: d,
-  })
-  const resolved = resolveCursorArguments(row, args, d)
-  const at = resolved.updatedAt
-  const payload: TaskFlowIntentInput<'await-ruling'> = {
-    requestId: taskFlowRequestId('await-ruling', [row.record_id, String(row.revision)]),
-    stage: {
-      id: row.record_id,
-      expectedRevision: row.revision,
-      values: {
-        arguments: resolved.args,
-        closedStepNotes: JSON.parse(resolved.closed) as unknown[],
-        state: 'awaiting-ruling' as const,
-        question: question.trim(),
-        sessionId: cursorOwnerAfter('await', row.session_id, context.session),
-        updatedAt: at,
-      },
-    },
-  }
-  const recordedQuestion = await upsertWorkflowQuestion(
-    {
-      cursorId: row.record_id,
-      projectId: projectByName(row.project, d)?.recordId ?? null,
-      workflowKey: row.workflow_key,
-      workflowTaskRecordId: row.task_record_id,
-      cursorOrdinal: row.ordinal,
-      stepSlug: row.step_slug,
-      question: question.trim(),
-      at,
-    },
-    d,
-  )
-  await saveTaskFlow('await-ruling', payload, {
-    target: taskFlowWriteTarget(row.project, d),
-    client: context.taskFlowClient,
-  })
-  const result = {
-    summary: {
-      id: row.id,
-      n: row.ordinal + 1,
-      slug: row.step_slug,
-      state: 'awaiting-ruling' as const,
-      opened: false,
-      questionId: recordedQuestion.number,
-    },
-    cursorId: row.record_id,
-  }
-  return result
 }
 
 export async function awaitWorkflowRuling(

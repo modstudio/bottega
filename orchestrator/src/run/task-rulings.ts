@@ -1,7 +1,7 @@
 // concern: task-rulings
 /** Knows which prior task rulings are carried and how they render. Must not know databases or dispatch. */
 
-import type { AnswererKind } from './question-vocabulary.ts'
+import { type AnswererKind, flowStepLabel } from './question-vocabulary.ts'
 
 export const TASK_RULINGS_MAX_COUNT = 20
 const TASK_RULINGS_MAX_BYTES = 8192
@@ -13,6 +13,8 @@ export type TaskRulingRow = {
   question_record_id: string
   run_record_id: string | null
   workflow_cursor_record_id?: string | null
+  flow_number?: number | null
+  flow_step?: string | null
   question: string
   answer: string
   answer_basis?: string | null
@@ -30,6 +32,7 @@ export type CarriedTaskRuling = {
   questionRecordId: string
   runId: string | null
   workflowCursorId: string | null
+  flow?: { number: number; step: string }
   question: string
   ruling: string
   basis: string | null
@@ -68,6 +71,9 @@ function carriedRuling(row: TaskRulingRow): CarriedTaskRuling {
     questionRecordId: row.question_record_id,
     runId: row.run_record_id,
     workflowCursorId: row.workflow_cursor_record_id ?? null,
+    ...(row.flow_number != null && row.flow_step != null
+      ? { flow: { number: row.flow_number, step: row.flow_step } }
+      : {}),
     question: question.value,
     ruling: ruling.value,
     basis: row.replacement === null ? (row.answer_basis ?? null) : null,
@@ -91,6 +97,13 @@ function quoted(value: string): string {
     .join('\n')
 }
 
+function rulingSource(ruling: CarriedTaskRuling): string {
+  return (
+    flowStepLabel(ruling.flow?.number, ruling.flow?.step) ??
+    (ruling.runId === null ? `workflow cursor ${ruling.workflowCursorId}` : `run ${ruling.runId}`)
+  )
+}
+
 function entryText(ruling: CarriedTaskRuling): string {
   const text = taskRulingFreeText(ruling)
   const replacement = ruling.replacement ? ' (replaces an overturned ruling)' : ''
@@ -100,7 +113,7 @@ function entryText(ruling: CarriedTaskRuling): string {
     `- Question${questionTruncated}:\n${quoted(text.question)}\n` +
     `  Ruling${replacement}${rulingTruncated}:\n${quoted(text.ruling)}\n` +
     (text.basis ? `  Basis:\n${quoted(text.basis)}\n` : '') +
-    `  Ruled by: ${ruling.ruledBy} · ${ruling.runId === null ? `workflow cursor ${ruling.workflowCursorId}` : `run ${ruling.runId}`} · ${ruling.date}`
+    `  Ruled by: ${ruling.ruledBy} · ${rulingSource(ruling)} · ${ruling.date}`
   )
 }
 

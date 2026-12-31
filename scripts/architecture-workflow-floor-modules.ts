@@ -295,7 +295,6 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   module('orchestrator/src/workflow/workflow-unbound-step-close.ts', [
     'bun:sqlite',
     '../project/projects.ts',
-    '../question-store/question-store-read.ts',
     './step-catalogue-definition.ts',
     './workflow-cursor-selection.ts',
     './workflow-evidence-input.ts',
@@ -304,6 +303,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor-evidence.ts',
     './workflow-self-ruling.ts',
     './workflow-self-ruling-mutation.ts',
+    './flow-cursor-row.ts',
   ]),
   module('orchestrator/src/workflow/workflow-text-missing.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/workflow/workflow-explore-lifecycle-close.ts', [
@@ -900,6 +900,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './task-flow-store-types.ts',
     './task-flow-decision.ts',
     './workflow-self-ruling.ts',
+    './workflow-lease-renewal.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-mutation.ts', [
     './flow-cursor-row.ts',
@@ -923,6 +924,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-cursor-transition.ts',
     './workflow-text.ts',
     './workflow-task-claim.ts',
+    './workflow-lease-renewal.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-worktrees.ts', [
     'bun:sqlite',

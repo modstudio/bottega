@@ -6,6 +6,8 @@ import { nowIso, sessionId } from '../database/db.ts'
 import { assertOrchestratorProse } from '../prose-service.ts'
 import {
   latestQuestionOnStep,
+  maximumQuestionNumber,
+  openQuestionOnStep,
   questionsForWorkflowCursor,
 } from '../question-store/question-store-read.ts'
 import { answerWorkflowQuestion, upsertWorkflowQuestion } from '../run/question-mutation.ts'
@@ -37,12 +39,35 @@ export async function assertWorkflowSelfRulingProse(
   await assertOrchestratorProse(fields)
 }
 
+/** The question a self-ruling uses: one already holding this ruling, the open one, or a new one. */
+export async function selfRulingQuestion(
+  input: {
+    cursorId: string
+    cursorOrdinal: number
+    stepSlug: string
+    selfRuling: WorkflowSelfRulingInput
+  },
+  database: Database,
+): Promise<{ recorded: number | null; number: number }> {
+  const questions = await questionsForWorkflowCursor(database, input.cursorId)
+  const step = { ordinal: input.cursorOrdinal + 1, slug: input.stepSlug }
+  const latest = latestQuestionOnStep(questions, step)
+  if (latest?.answered_at && String(latest.answer) === input.selfRuling.ruling.trim())
+    return { recorded: Number(latest.number), number: Number(latest.number) }
+  const open = openQuestionOnStep(questions, step)
+  return {
+    recorded: null,
+    number: open ? Number(open.number) : (await maximumQuestionNumber(database)) + 1,
+  }
+}
+
 export async function recordWorkflowSelfRuling(
   input: {
     cursorId: string
     projectId: string | null
     workflowKey: string
     workflowTaskRecordId: string | null
+    flow?: boolean
     cursorOrdinal: number
     stepSlug: string
     stepTitle: string
@@ -63,15 +88,8 @@ export async function recordWorkflowSelfRuling(
     input.stepSlug,
   )
   if (refusal) throw new Error(refusal)
-  const existing = latestQuestionOnStep(
-    await questionsForWorkflowCursor(database, input.cursorId),
-    { ordinal: input.cursorOrdinal + 1, slug: input.stepSlug },
-  )
-  if (existing?.answered_at !== null && existing?.answered_at !== undefined) {
-    const recorded = String(existing.answer)
-    const number = Number(existing.number)
-    if (recorded === ruling) return { questionId: number }
-  }
+  const { recorded } = await selfRulingQuestion(input, database)
+  if (recorded !== null) return { questionId: recorded }
   const at = nowIso()
   const question = await upsertWorkflowQuestion(
     {
@@ -79,6 +97,7 @@ export async function recordWorkflowSelfRuling(
       projectId: input.projectId,
       workflowKey: input.workflowKey,
       workflowTaskRecordId: input.workflowTaskRecordId,
+      flow: input.flow,
       cursorOrdinal: input.cursorOrdinal,
       stepSlug: input.stepSlug,
       question: input.selfRuling.question?.trim() || input.stepTitle,
@@ -107,8 +126,9 @@ export async function prepareWorkflowSelfRuling(
   plan: Parameters<typeof recordWorkflowSelfRuling>[0] | undefined,
   payload: TaskFlowIntentInput<'advance'>,
   database: Database,
+  flow = false,
 ): Promise<void> {
   if (!plan) return
-  if (!taskFlowWritesHosted(database)) checkLocalAdvance(database, payload)
+  if (!flow && !taskFlowWritesHosted(database)) checkLocalAdvance(database, payload)
   await recordWorkflowSelfRuling(plan, database)
 }

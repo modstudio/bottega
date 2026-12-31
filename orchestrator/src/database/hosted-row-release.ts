@@ -266,8 +266,22 @@ function rowsToArchive(database: Database, ids: HostedRowIds): ArchivedHostedRow
   return rows
 }
 
-function deleteHostedRows(database: Database, ids: HostedRowIds): void {
-  writeTransaction(() => {
+function deleteHostedRows(
+  database: Database,
+  archived: HostedRowIds,
+  present: HostedRowPresence,
+): { released: number; keptTables: KeptTable[] } {
+  return writeTransaction(() => {
+    // Presence and archival happen outside the write lock. Recheck parent references before deletion.
+    const state = collectHostedRowState(database)
+    const { deleteIds, keptTables } = decideHostedRowRelease(state.ids, present, state.references, {
+      flows: readHeldFlowIds(database),
+      questions: readHeldQuestionIds(database),
+    })
+    const ids = emptyHostedRowIds()
+    for (const table of HOSTED_ROW_TABLES) {
+      for (const id of deleteIds[table]) if (archived[table].has(id)) ids[table].add(id)
+    }
     const statements = {
       workflow_obligation: database.query(
         'DELETE FROM workflow_obligation WHERE record_id=? AND cursor_record_id IS NOT NULL',
@@ -290,10 +304,14 @@ function deleteHostedRows(database: Database, ids: HostedRowIds): void {
     )
     for (const id of ids.workflow_cursor) clearHandoff.run(id)
     // Children precede parents by foreign key.
-    for (const table of HOSTED_ROW_TABLES) for (const id of ids[table]) statements[table].run(id)
+    let released = 0
+    for (const table of HOSTED_ROW_TABLES) {
+      for (const id of ids[table]) released += statements[table].run(id).changes
+    }
     database
       .query('DELETE FROM schema_meta WHERE key=?')
       .run(WORKFLOW_HISTORY_UPLOAD_FINGERPRINT_KEY)
+    return { released, keptTables }
   }, database)
 }
 
@@ -320,12 +338,12 @@ export async function releaseHostedRowsAfterUpdate(
     questions: readHeldQuestionIds(database),
   }))
   const decision = decideHostedRowRelease(state.ids, present, state.references, heldIds)
-  const released = HOSTED_ROW_TABLES.reduce(
+  const releasable = HOSTED_ROW_TABLES.reduce(
     (total, table) => total + decision.deleteIds[table].size,
     0,
   )
   let archivePath: string | null = null
-  if (released) {
+  if (releasable) {
     try {
       archivePath = withDatabase((database) =>
         (deps.archive ?? writeHostedRowReleaseArchive)(rowsToArchive(database, decision.deleteIds)),
@@ -338,9 +356,11 @@ export async function releaseHostedRowsAfterUpdate(
       return
     }
   }
-  withDatabase((database) => deleteHostedRows(database, decision.deleteIds))
+  const { released, keptTables } = withDatabase((database) =>
+    deleteHostedRows(database, decision.deleteIds, present),
+  )
   if (archivePath) presentation.log(`archived released local workflow history at ${archivePath}`)
-  logKeptTables(presentation, decision.keptTables)
+  logKeptTables(presentation, keptTables)
   if (released)
     presentation.log(`released ${released} local workflow history rows now on the record`)
 }

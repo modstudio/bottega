@@ -39,6 +39,7 @@ type WorkflowQuestionInput = {
   projectId: string | null
   workflowKey: string
   workflowTaskRecordId: string | null
+  flow?: boolean
   cursorOrdinal: number
   stepSlug: string
   question: string
@@ -116,6 +117,7 @@ async function replaceWorkflowQuestion(
   const reason = `re-asked in its project's declared record space`
   const inserted = await askQuestion(database, {
     workflowCursorRecordId: input.cursorId,
+    flowStep: input.flow ? { ordinal: input.cursorOrdinal + 1, slug: input.stepSlug } : undefined,
     projectId: input.projectId,
     workflowKey: input.workflowKey || null,
     workflowTaskId: input.workflowTaskRecordId,
@@ -195,6 +197,7 @@ export async function upsertWorkflowQuestion(
   }
   const inserted = await askQuestion(database, {
     workflowCursorRecordId: input.cursorId,
+    flowStep: input.flow ? { ordinal: input.cursorOrdinal + 1, slug: input.stepSlug } : undefined,
     projectId: input.projectId,
     workflowKey: input.workflowKey || null,
     workflowTaskId: input.workflowTaskRecordId,

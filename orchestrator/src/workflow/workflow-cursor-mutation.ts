@@ -5,7 +5,11 @@ import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nowIso, sessionId } from '../database/db.ts'
 import { removeCursorContextForLifecycle } from '../doc/context-service.ts'
-import { waitingQuestions } from '../question-store/question-store-read.ts'
+import {
+  openQuestionOnStep,
+  questionsForWorkflowCursor,
+  waitingQuestions,
+} from '../question-store/question-store-read.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
@@ -19,6 +23,7 @@ import { refuseTerminalCursor } from './workflow-cursor-result.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import type { CursorTrailEntry } from './workflow-cursor-trail.ts'
 import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
+import { renewOwnedFlow } from './workflow-lease-renewal.ts'
 import { followTaskCursorClaim, taskClaimReleaseWarning } from './workflow-task-claim.ts'
 import {
   unresolvedWorkflowTextReportForStage,
@@ -26,14 +31,32 @@ import {
   workflowTextLinkState,
 } from './workflow-text.ts'
 
+/**
+ * A flow's question closes before its step moves. Once the step has moved, a retry can no longer
+ * find the question, and a stopped `await` can leave one open on a step that is still running.
+ */
+export async function closeFlowQuestion(
+  row: SelectableCursorRow,
+  reason: 'advanced-without-ruling' | 'abandoned',
+  at: string,
+  d: Database,
+): Promise<void> {
+  if (!isFlowCursor(row)) return
+  const question = openQuestionOnStep(await questionsForWorkflowCursor(d, row.record_id), {
+    ordinal: row.ordinal + 1,
+    slug: row.step_slug,
+  })
+  if (question) await closeQuestions(d, [String(question.record_id)], reason, sessionId(), at)
+}
+
 async function closeOpenWorkflowQuestion(
-  cursorId: string,
+  row: SelectableCursorRow,
   reason: 'advanced-without-ruling' | 'abandoned',
   at: string,
   d: Database,
 ): Promise<void> {
   const ids = (await waitingQuestions(d))
-    .filter(({ workflow_cursor_record_id }) => workflow_cursor_record_id === cursorId)
+    .filter(({ workflow_cursor_record_id }) => workflow_cursor_record_id === row.record_id)
     .map(({ question_record_id }) => question_record_id)
   await closeQuestions(d, ids, reason, sessionId(), at)
 }
@@ -43,8 +66,8 @@ export async function closeQuestionBeforeAdvance(
   at: string,
   database: Database,
 ): Promise<void> {
-  if (row.state === 'awaiting-ruling')
-    await closeOpenWorkflowQuestion(row.record_id, 'advanced-without-ruling', at, database)
+  if (!isFlowCursor(row) && row.state === 'awaiting-ruling')
+    await closeOpenWorkflowQuestion(row, 'advanced-without-ruling', at, database)
 }
 
 export async function abandonWorkflowCursor(
@@ -110,12 +133,16 @@ export async function abandonWorkflowCursor(
     })),
     deleteTextIds,
   }
+  const writeRow = isFlowCursor(row)
+    ? await renewOwnedFlow(row, 'abandon', context.session, d, context.taskFlowClient)
+    : row
+  await closeFlowQuestion(writeRow, 'abandoned', at, d)
   const result = await saveTaskFlow('abandon', payload, {
-    target: taskFlowWriteTarget(row, d),
+    target: taskFlowWriteTarget(writeRow, d),
     client: context.taskFlowClient,
     between: async () => {
-      if (row.state === 'awaiting-ruling')
-        await closeOpenWorkflowQuestion(row.record_id, 'abandoned', at, d)
+      if (!isFlowCursor(row) && row.state === 'awaiting-ruling')
+        await closeOpenWorkflowQuestion(row, 'abandoned', at, d)
     },
     after: () => {
       return {

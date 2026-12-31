@@ -21,6 +21,7 @@ import { questionsForRunChain } from '../run/question-open.ts'
 import { adoptRunMutation, auditRunMutation, authorizeRunMutation } from '../run/run-authority.ts'
 import { resolveAnswerRulings } from '../workflow/autonomy-scopes.ts'
 import type { TaskFlowWaitingQuestionRow as WorkflowWaitingRow } from '../workflow/task-flow-store.ts'
+import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 
 type WaitingCause = { rulings: 'agent' | 'user'; relayed: boolean; answered: boolean }
 export const questionAwaitingOperator = (cause: WaitingCause): boolean =>
@@ -184,9 +185,16 @@ const shellWord = (value: string) =>
   /^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
 
 function workflowWaitingEpisode(row: WorkflowWaitingRow) {
-  const flags = Object.entries(JSON.parse(row.args) as Record<string, string>)
-    .map(([key, value]) => ` --arg ${shellWord(`${key}=${value}`)}`)
-    .join('')
+  // A flow is found by its number, never by its arguments.
+  const mode = ` --mode ${shellWord(row.mode_slug)}`
+  const target =
+    row.flow_number != null
+      ? mode + workflowCursorReference(row.flow_number, row.project).cli
+      : ` --project ${shellWord(row.project)}${mode}${Object.entries(
+          JSON.parse(row.args) as Record<string, string>,
+        )
+          .map(([key, value]) => ` --arg ${shellWord(`${key}=${value}`)}`)
+          .join('')}`
   return {
     episode: row.waiting_since,
     item: {
@@ -205,7 +213,7 @@ function workflowWaitingEpisode(row: WorkflowWaitingRow) {
       why: null,
       waiting_since: row.waiting_since,
       episode: row.waiting_since,
-      answer_command: `${PLATFORM_SLUG} workflow rule ${shellWord(row.workflow_slug)} --project ${shellWord(row.project)} --mode ${shellWord(row.mode_slug)}${flags} --ruling "<ruling>" --from-operator`,
+      answer_command: `${PLATFORM_SLUG} workflow rule ${shellWord(row.workflow_slug)}${target} --ruling "<ruling>" --from-operator`,
     },
   }
 }

@@ -183,6 +183,8 @@ export type TaskFlowCloseOutStageRow = {
   args: string
 }
 export type TaskFlowWaitingQuestionRow = {
+  flow_number?: number | null
+  flow_step?: string | null
   id: number
   workflow_cursor_record_id: string
   project: string
@@ -239,6 +241,7 @@ export type TaskFlowInboxQuestionRow = {
   asked_at: string
   question: string
   cursor_record_id: number
+  is_flow?: number
   project: string
   project_record_id: string | null
   workflow_slug: string
@@ -249,7 +252,12 @@ export type TaskFlowInboxQuestionRow = {
   session_id: string | null
 }
 export type TaskFlowRulingRow = Record<string, unknown> & { number: number }
-export type TaskFlowRulingFileRow = {
+type FlowQuestionLocation = {
+  flow_number?: number | null
+  flow_step?: string | null
+}
+
+export type TaskFlowRulingFileRow = FlowQuestionLocation & {
   record_id: string
   number: number
   run_record_id: string | null
@@ -291,7 +299,7 @@ export type TaskFlowQuestionCloseRow = {
   root_id: string | null
   latest_status: string | null
 }
-export type TaskFlowOverturnRulingRow = {
+export type TaskFlowOverturnRulingRow = FlowQuestionLocation & {
   record_id: string
   number: number
   run_record_id: string | null
@@ -323,6 +331,8 @@ export type TaskFlowTaskRulingRow = {
   overturned_by_name: string | null
   replacement: string | null
   candidate_count: number
+  flow_number?: number | null
+  flow_step?: string | null
 }
 
 export function workflowStageInsert(input: {

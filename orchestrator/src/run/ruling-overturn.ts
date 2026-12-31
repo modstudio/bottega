@@ -11,7 +11,7 @@ import {
 import { questionById } from '../question-store/question-store-read.ts'
 import type { TaskFlowOverturnRulingRow as OverturnRow } from '../workflow/task-flow-store.ts'
 import { authorizeWorkflowQuestionMutation } from './question-mutation.ts'
-import { rulingActor } from './question-vocabulary.ts'
+import { flowStepLabel, rulingActor } from './question-vocabulary.ts'
 import { requireSelfDeclaredAllowed, resolvedRulingPersonName } from './ruling-attribution.ts'
 import { overturnRulingDecision } from './ruling-overturn-authority.ts'
 import { adoptRunMutation, auditRunMutation, runMutationActor } from './run-authority.ts'
@@ -61,7 +61,9 @@ export async function overturnRuling(input: {
       owner: row.workflow_owner,
       actor,
       fromOperator: input.fromOperator,
-      subject: `workflow cursor ${row.workflow_cursor_record_id}`,
+      subject:
+        flowStepLabel(row.flow_number, row.flow_step) ??
+        `workflow cursor ${row.workflow_cursor_record_id}`,
       action: 'overturn',
       chainLastActivityAt: Date.parse(row.workflow_updated_at!),
     })

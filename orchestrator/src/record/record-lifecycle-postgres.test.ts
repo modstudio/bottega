@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { SQL } from 'bun'
 import { Hono } from 'hono'
 import { RECORD_ACTOR_ROLE } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
@@ -33,6 +32,11 @@ import { renderRecordApiRefusal } from './record-api-errors.ts'
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
 import * as lifecycle from './record-lifecycle.ts'
 import * as moves from './record-lifecycle-move.ts'
+import {
+  expectLifecycleLockWait,
+  postgresFlowQuestions,
+  questionFixtureSeedSql,
+} from './record-lifecycle-postgres.fixture.ts'
 import { recordPool } from './record-pool.ts'
 
 const actorUrl = process.env.BOTTEGA_TEST_LIFECYCLE_URL
@@ -83,6 +87,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
       INSERT INTO project (id,space_id,name,key_prefixes,created_at) VALUES
         ('${PROJECT_A}','${SPACE_A}','lifecycle-project-a',ARRAY['DEV'],now()),
         ('${PROJECT_B}','${SPACE_B}','lifecycle-project-b',ARRAY['DEV'],now());
+      ${questionFixtureSeedSql(USER_WRITE, PROJECT_A, SPACE_A)}
       INSERT INTO lifecycle_change
         (id,space_id,project_id,task_key,attempt,mode,created_at,updated_at)
       VALUES
@@ -110,7 +115,10 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     succeeds(
       'postgres',
       'postgres',
-      `DELETE FROM lifecycle_claim WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+      `DELETE FROM question_mutation_audit WHERE space_id='${SPACE_A}';
+       DELETE FROM question WHERE space_id='${SPACE_A}';
+       DELETE FROM hub_task WHERE space_id='${SPACE_A}';
+       DELETE FROM lifecycle_claim WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
        DELETE FROM lifecycle_resource WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
        DELETE FROM lifecycle_stage_attempt WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
        DELETE FROM lifecycle_change WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
@@ -121,6 +129,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
        DELETE FROM seq WHERE project_id IN ('${PROJECT_A}','${PROJECT_B}');
        DELETE FROM project WHERE id IN ('${PROJECT_A}','${PROJECT_B}');
        DELETE FROM membership WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM machine WHERE user_id='${USER_WRITE}';
        DELETE FROM "user" WHERE id IN ('${USER_WRITE}','${USER_READ}');
        DELETE FROM space WHERE id IN ('${SPACE_A}','${SPACE_B}');`,
     )
@@ -904,6 +913,8 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
           `DROP TRIGGER fail_move ON ${table}; DROP FUNCTION fail_move();`,
         )
     },
+    undefined,
+    postgresFlowQuestions(tenant),
   )
 
   test('schema constrains unkeyed flows, kinds, round identity, and open numbered changes', () => {
@@ -982,19 +993,3 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     expect(result.split('\n')).toEqual(['DEV-OLD|review|||done', 'DEV-OLD-EMPTY||||'])
   })
 })
-
-async function expectLifecycleLockWait(tx: SQL, queryText: string) {
-  const deadline = performance.now() + 1500
-  do {
-    await tx`SELECT pg_stat_clear_snapshot()`
-    const [status] = await tx`
-      SELECT EXISTS (
-        SELECT 1 FROM pg_stat_activity WHERE pid <> pg_backend_pid()
-          AND wait_event_type='Lock' AND position(${queryText} in query)>0
-      ) AS waiting
-    `
-    if (status.waiting) return
-    await Bun.sleep(10)
-  } while (performance.now() < deadline)
-  throw new Error(`lifecycle writer did not wait for the lock (${queryText})`)
-}

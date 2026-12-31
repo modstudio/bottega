@@ -24,15 +24,17 @@ import type {
   TaskFlowTaskRulingRow,
   TaskFlowWaitingQuestionRow,
 } from '../workflow/task-flow-store-types.ts'
-import { questionOpenSql, questionTaskHolderSql } from './question-store-sql.ts'
+import { QUESTION_WORKFLOW, questionOpenSql, questionTaskHolderSql } from './question-store-sql.ts'
 
+/** Sign-in uploads cursors but not local flows, so a flow's questions stay here with their flow. */
 export function localQuestionHistoryProjectIdsSqlite(database: Database): string[] {
   return database
     .query<{ project_id: string }, []>(
-      `SELECT DISTINCT COALESCE(owner.project_record_id,cursor.project_record_id) project_id
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT DISTINCT COALESCE(owner.project_record_id,cursor.project_record_id) project_id
        FROM question q LEFT JOIN run owner ON owner.record_id=q.run_record_id
-       LEFT JOIN workflow_cursor cursor ON cursor.record_id=q.workflow_cursor_record_id
-       WHERE COALESCE(owner.project_record_id,cursor.project_record_id) IS NOT NULL ORDER BY project_id`,
+       LEFT JOIN question_workflow cursor ON cursor.record_id=q.workflow_cursor_record_id
+       WHERE COALESCE(cursor.is_flow,0)=0 AND COALESCE(owner.project_record_id,cursor.project_record_id) IS NOT NULL ORDER BY project_id`,
     )
     .all()
     .map((row) => row.project_id)
@@ -41,10 +43,11 @@ export function localQuestionHistoryProjectIdsSqlite(database: Database): string
 export function unattributedLocalQuestionHistorySqlite(database: Database) {
   return database
     .query<{ number: number; project_record_id: string }, []>(
-      `SELECT q.number,COALESCE(owner.project_record_id,cursor.project_record_id) project_record_id
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT q.number,COALESCE(owner.project_record_id,cursor.project_record_id) project_record_id
        FROM question q LEFT JOIN run owner ON owner.record_id=q.run_record_id
-       LEFT JOIN workflow_cursor cursor ON cursor.record_id=q.workflow_cursor_record_id
-       WHERE COALESCE(owner.project_record_id,cursor.project_record_id) IS NOT NULL
+       LEFT JOIN question_workflow cursor ON cursor.record_id=q.workflow_cursor_record_id
+       WHERE COALESCE(cursor.is_flow,0)=0 AND COALESCE(owner.project_record_id,cursor.project_record_id) IS NOT NULL
          AND NOT EXISTS (
            SELECT 1 FROM project
            WHERE project.record_id=COALESCE(owner.project_record_id,cursor.project_record_id)
@@ -57,10 +60,11 @@ export function unattributedLocalQuestionHistorySqlite(database: Database) {
 export function localQuestionHistorySqlite(database: Database, projectId: string | null) {
   const rows = database
     .query<Record<string, unknown>, [string | null]>(
-      `SELECT q.*,COALESCE(owner.project_record_id,cursor.project_record_id) project_record_id
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT q.*,COALESCE(owner.project_record_id,cursor.project_record_id) project_record_id
      FROM question q LEFT JOIN run owner ON owner.record_id=q.run_record_id
-     LEFT JOIN workflow_cursor cursor ON cursor.record_id=q.workflow_cursor_record_id
-     WHERE COALESCE(owner.project_record_id,cursor.project_record_id) IS ? ORDER BY q.number`,
+     LEFT JOIN question_workflow cursor ON cursor.record_id=q.workflow_cursor_record_id
+     WHERE COALESCE(cursor.is_flow,0)=0 AND COALESCE(owner.project_record_id,cursor.project_record_id) IS ? ORDER BY q.number`,
     )
     .all(projectId)
   return rows.map((row) => ({
@@ -141,15 +145,29 @@ export const closeOutShipTaskStage = (
     )
     .all(sessionId, project, branch)
 
+/** Flow metadata is absent on legacy question rows. */
+export function omitAbsentFlowMetadata<T>(row: T): T {
+  if (!row) return row
+  const data = row as Record<string, unknown>
+  if (data.is_flow !== 1) delete data.is_flow
+  if (data.flow_number == null) delete data.flow_number
+  if (data.flow_step == null) delete data.flow_step
+  return row
+}
+
 export const waitingWorkflowQuestions = (database: Database): TaskFlowWaitingQuestionRow[] =>
   database
     .query<TaskFlowWaitingQuestionRow, []>(
-      `SELECT c.number id,c.record_id workflow_cursor_record_id,c.project,q.record_id question_record_id,(SELECT value FROM schema_meta WHERE key='machine_id') machine_id,q.workflow_key task_key,q.question,q.asked_at waiting_since,
-              c.workflow_slug,c.mode_slug,c.args,c.session_id
-         FROM workflow_cursor c JOIN question q ON q.workflow_cursor_record_id=c.record_id
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT c.number id,c.record_id workflow_cursor_record_id,c.project,q.record_id question_record_id,(SELECT value FROM schema_meta WHERE key='machine_id') machine_id,q.workflow_key task_key,q.question,q.asked_at waiting_since,
+              c.workflow_slug,c.mode_slug,c.args,c.session_id,
+              CASE WHEN c.is_flow=1 THEN c.number END flow_number,
+              CASE WHEN c.is_flow=1 THEN COALESCE(q.workflow_step_slug,c.step_slug) END flow_step
+         FROM question_workflow c JOIN question q ON q.workflow_cursor_record_id=c.record_id
         WHERE c.state='awaiting-ruling' AND ${questionOpenSql('q')}`,
     )
     .all()
+    .map(omitAbsentFlowMetadata)
 
 export const cursorWorkForSession = (
   database: Database,
@@ -177,14 +195,15 @@ export const openStagesForSession = (
 ): TaskFlowOpenSessionStageRow[] => {
   const rows = database
     .query<TaskFlowOpenSessionStageRow & { step_actions_json: string | null }, [string]>(
-      `SELECT workflow_cursor.record_id,number,project,workflow_slug,mode_slug,workflow_key,step_slug,state,updated_at,
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT workflow_cursor.record_id,number,project,workflow_slug,mode_slug,workflow_key,step_slug,state,updated_at,
         (SELECT json_extract(step.value,'$.actions')
           FROM json_each(catalogue.definition,'$.steps') step
           WHERE json_extract(step.value,'$.slug')=workflow_cursor.step_slug) step_actions_json,
         (SELECT q.record_id FROM question q
           WHERE q.workflow_cursor_record_id=workflow_cursor.record_id
             AND ${questionOpenSql('q')} LIMIT 1) open_question_record_id
-       FROM workflow_cursor LEFT JOIN step_catalogue_version catalogue
+       FROM question_workflow workflow_cursor LEFT JOIN step_catalogue_version catalogue
          ON catalogue.record_id=workflow_cursor.catalogue_version_record_id
         WHERE session_id=? AND state NOT IN (${TASK_FLOW_CLOSED_STAGE_STATES_SQL}) ORDER BY number`,
     )
@@ -202,10 +221,11 @@ export const keylessSessionCursors = (
   const projectClause = project ? 'AND c.project=?' : ''
   return database
     .query<TaskFlowKeylessSessionCursorRow, string[]>(
-      `SELECT c.record_id,c.number,c.project,c.workflow_slug,c.step_slug,c.session_id,c.updated_at,
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT c.record_id,c.number,c.project,c.workflow_slug,c.step_slug,c.session_id,c.updated_at,
         (SELECT q.record_id FROM question q WHERE q.workflow_cursor_record_id=c.record_id
           AND ${questionOpenSql('q')} LIMIT 1) open_question_record_id
-       FROM workflow_cursor c WHERE c.workflow_key='' AND c.session_id IS NOT NULL
+       FROM question_workflow c WHERE c.is_flow=0 AND c.workflow_key='' AND c.session_id IS NOT NULL
          AND c.state NOT IN (${TASK_FLOW_CLOSED_STAGE_STATES_SQL}) ${projectClause} ORDER BY c.number`,
     )
     .all(...(project ? [project] : []))
@@ -218,14 +238,16 @@ export const workflowInboxQuestions = (
 ): TaskFlowInboxQuestionRow[] =>
   database
     .query<TaskFlowInboxQuestionRow, [number, number]>(
-      `SELECT q.number,q.record_id,(SELECT value FROM schema_meta WHERE key='machine_id') machine_id,q.asked_at,q.question,c.number cursor_record_id,c.project,c.project_record_id,c.workflow_slug,c.mode_slug,c.args,
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT q.number,q.record_id,(SELECT value FROM schema_meta WHERE key='machine_id') machine_id,q.asked_at,q.question,c.number cursor_record_id,c.project,c.project_record_id,c.workflow_slug,c.mode_slug,c.args,
               COALESCE(q.workflow_step_ordinal - 1,c.ordinal) ordinal,
-              COALESCE(q.workflow_step_slug,c.step_slug) step_slug,c.session_id
-         FROM question q JOIN workflow_cursor c ON c.record_id=q.workflow_cursor_record_id
+              COALESCE(q.workflow_step_slug,c.step_slug) step_slug,c.session_id,c.is_flow
+         FROM question q JOIN question_workflow c ON c.record_id=q.workflow_cursor_record_id
         WHERE c.state='awaiting-ruling' AND ${questionOpenSql('q')}
         ORDER BY q.asked_at,q.number LIMIT ? OFFSET ?`,
     )
     .all(limit ?? -1, offset)
+    .map(omitAbsentFlowMetadata)
 
 export function runInboxQuestionRows(
   database: Database,
@@ -280,9 +302,12 @@ export function rulingRows(
   }
   return database
     .query<TaskFlowRulingRow, string[]>(
-      `SELECT q.number,q.record_id,NULL space_id,q.run_record_id,r.number AS run_number,
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT q.number,q.record_id,NULL space_id,q.run_record_id,r.number AS run_number,
               q.workflow_cursor_record_id workflow_cursor_id,q.workflow_key,q.workflow_task_record_id,
               COALESCE(r.repo,c.project) project,c.workflow_slug,c.mode_slug,
+              CASE WHEN c.is_flow=1 THEN c.number END flow_number,
+              CASE WHEN c.is_flow=1 THEN COALESCE(q.workflow_step_slug,c.step_slug) END flow_step,
               COALESCE(r.session_id,c.session_id) session_id,
               q.asked_at,q.question,q.answer,q.answer_basis,q.answered_at,q.kind,q.jev_model,q.jev_pick,
               q.jev_probabilities,q.jev_agreed,q.jev_question_version,q.jev_fits,q.jev_order_flipped,
@@ -291,22 +316,27 @@ export function rulingRows(
               q.overturned_at,q.overturned_by,q.overturned_by_name,q.overturn_reason,q.replacement,
               q.filed_as,q.filed_ref,q.filed_record_id,q.filed_label,q.filed_at
          FROM question q LEFT JOIN run r ON r.record_id=q.run_record_id
-         LEFT JOIN workflow_cursor c ON c.record_id=q.workflow_cursor_record_id
+         LEFT JOIN question_workflow c ON c.record_id=q.workflow_cursor_record_id
         ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''}
         ORDER BY q.number`,
     )
     .all(...values)
+    .map(omitAbsentFlowMetadata)
 }
 
 export const rulingFileQuestion = (
   database: Database,
   questionId: string,
 ): TaskFlowRulingFileRow | null =>
-  database
-    .query<TaskFlowRulingFileRow, [string]>(
-      `SELECT q.number,q.record_id,q.run_record_id,r.record_id run_record_id,COALESCE(r.parent_run_record_id,r.record_id) root_id,
+  omitAbsentFlowMetadata(
+    database
+      .query<TaskFlowRulingFileRow, [string]>(
+        `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT q.number,q.record_id,q.run_record_id,r.record_id run_record_id,COALESCE(r.parent_run_record_id,r.record_id) root_id,
               q.workflow_cursor_record_id,c.number workflow_cursor_number,c.workflow_slug,c.mode_slug,c.session_id workflow_owner,
               c.updated_at workflow_updated_at,
+              CASE WHEN c.is_flow=1 THEN c.number END flow_number,
+              CASE WHEN c.is_flow=1 THEN COALESCE(q.workflow_step_slug,c.step_slug) END flow_step,
               q.question, q.answer, q.answer_basis,
               q.answered_at, q.answered_by, q.answered_by_name, q.answerer_kind,
               q.overturned_at, q.overturned_by, q.overturned_by_name,
@@ -314,11 +344,12 @@ export const rulingFileQuestion = (
               COALESCE(r.repo,c.project) repo, COALESCE(r.cwd,p.path) cwd,c.args,
               ${questionTaskHolderSql('q', 'r')} launch_key,p.path project_path
          FROM question q LEFT JOIN run r ON r.record_id = q.run_record_id
-         LEFT JOIN workflow_cursor c ON c.record_id=q.workflow_cursor_record_id
+         LEFT JOIN question_workflow c ON c.record_id=q.workflow_cursor_record_id
          LEFT JOIN project p ON p.record_id=c.project_record_id AND p.retired_at IS NULL
          WHERE q.record_id=?`,
-    )
-    .get(questionId)
+      )
+      .get(questionId),
+  )
 
 export const questionCloseFacts = (
   database: Database,
@@ -326,7 +357,8 @@ export const questionCloseFacts = (
 ): TaskFlowQuestionCloseRow | null =>
   database
     .query<TaskFlowQuestionCloseRow, [string]>(
-      `SELECT q.answered_at,q.closed_at,q.run_record_id,q.workflow_cursor_record_id,c.state cursor_state,
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT q.answered_at,q.closed_at,q.run_record_id,q.workflow_cursor_record_id,c.state cursor_state,
               COALESCE(owner.parent_run_record_id,owner.record_id) root_id,
               (SELECT latest.status FROM run latest
                 WHERE latest.record_id=COALESCE(owner.parent_run_record_id,owner.record_id)
@@ -334,7 +366,7 @@ export const questionCloseFacts = (
                 ORDER BY latest.turn DESC,latest.number DESC LIMIT 1) latest_status
          FROM question q
          LEFT JOIN run owner ON owner.record_id=q.run_record_id
-         LEFT JOIN workflow_cursor c ON c.record_id=q.workflow_cursor_record_id
+         LEFT JOIN question_workflow c ON c.record_id=q.workflow_cursor_record_id
         WHERE q.record_id=?`,
     )
     .get(questionId)
@@ -343,15 +375,20 @@ export const overturnRulingRow = (
   database: Database,
   questionId: string,
 ): TaskFlowOverturnRulingRow | null =>
-  database
-    .query<TaskFlowOverturnRulingRow, [string]>(
-      `SELECT q.number,q.record_id,q.run_record_id,COALESCE(owner.parent_run_record_id,owner.record_id) root_id,
+  omitAbsentFlowMetadata(
+    database
+      .query<TaskFlowOverturnRulingRow, [string]>(
+        `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT q.number,q.record_id,q.run_record_id,COALESCE(owner.parent_run_record_id,owner.record_id) root_id,
               q.workflow_cursor_record_id,c.session_id workflow_owner,c.updated_at workflow_updated_at,
+              CASE WHEN c.is_flow=1 THEN c.number END flow_number,
+              CASE WHEN c.is_flow=1 THEN COALESCE(q.workflow_step_slug,c.step_slug) END flow_step,
               q.answered_at,q.overturned_at,q.overturned_by,q.overturned_by_name,q.overturn_reason,q.replacement
          FROM question q LEFT JOIN run owner ON owner.record_id=q.run_record_id
-         LEFT JOIN workflow_cursor c ON c.record_id=q.workflow_cursor_record_id WHERE q.record_id=?`,
-    )
-    .get(questionId)
+         LEFT JOIN question_workflow c ON c.record_id=q.workflow_cursor_record_id WHERE q.record_id=?`,
+      )
+      .get(questionId),
+  )
 
 export const pendingTaskLinks = (
   database: Database,
@@ -367,8 +404,9 @@ export const pendingTaskLinks = (
         .all()
     : database
         .query<TaskFlowPendingTaskLinkRow, []>(
-          `SELECT q.record_id id,q.workflow_key task_key,p.name project
-           FROM question q JOIN workflow_cursor c ON c.record_id=q.workflow_cursor_record_id
+          `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT q.record_id id,q.workflow_key task_key,p.name project
+           FROM question q JOIN question_workflow c ON c.record_id=q.workflow_cursor_record_id
            JOIN project p ON p.record_id=c.project_record_id
            WHERE q.workflow_task_record_id IS NULL AND q.workflow_key IS NOT NULL`,
         )
@@ -387,8 +425,9 @@ export const linkedTaskReferences = (
         .all()
     : database
         .query<TaskFlowLinkedTaskReferenceRow, []>(
-          `SELECT q.workflow_task_record_id task_record_id,p.name project
-           FROM question q JOIN workflow_cursor c ON c.record_id=q.workflow_cursor_record_id
+          `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT q.workflow_task_record_id task_record_id,p.name project
+           FROM question q JOIN question_workflow c ON c.record_id=q.workflow_cursor_record_id
            JOIN project p ON p.record_id=c.project_record_id
            WHERE q.workflow_task_record_id IS NOT NULL`,
         )
@@ -410,8 +449,8 @@ export const taskRulingRows = (
 ): TaskFlowTaskRulingRow[] =>
   database
     .query<TaskFlowTaskRulingRow, [string, string, string, string, number]>(
-      `WITH raw_candidates AS (
-         SELECT q.number question_id,q.record_id question_record_id,root.record_id run_record_id,NULL workflow_cursor_record_id,
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}, raw_candidates AS (
+         SELECT q.number question_id,q.record_id question_record_id,root.record_id run_record_id,NULL workflow_cursor_record_id, NULL flow_number, NULL flow_step,
                 q.question, q.answer, q.answer_basis, q.answered_at,
                 q.answerer_kind, q.answered_by_name, q.overturned_at, q.overturned_by_name, q.replacement,
                 COALESCE(q.overturned_at,q.answered_at) effective_at
@@ -424,11 +463,13 @@ export const taskRulingRows = (
             AND NOT (q.overturned_at IS NOT NULL AND q.replacement IS NULL)
          UNION ALL
          SELECT q.number question_id,q.record_id question_record_id,NULL run_record_id,q.workflow_cursor_record_id,
+                CASE WHEN c.is_flow=1 THEN c.number END,
+                CASE WHEN c.is_flow=1 THEN COALESCE(q.workflow_step_slug,c.step_slug) END,
                 q.question, q.answer, q.answer_basis, q.answered_at,
                 q.answerer_kind, q.answered_by_name, q.overturned_at, q.overturned_by_name, q.replacement,
                 COALESCE(q.overturned_at,q.answered_at) effective_at
            FROM question q
-           JOIN workflow_cursor c ON c.record_id=q.workflow_cursor_record_id
+           JOIN question_workflow c ON c.record_id=q.workflow_cursor_record_id
           WHERE c.project_record_id=(SELECT record_id FROM project WHERE name=?)
             AND q.workflow_task_record_id=?
             AND q.answered_at IS NOT NULL
@@ -436,22 +477,24 @@ export const taskRulingRows = (
        ), candidates AS (
          SELECT *, COUNT(*) OVER () candidate_count FROM raw_candidates
        )
-       SELECT question_id,question_record_id,run_record_id,workflow_cursor_record_id,question,answer,answer_basis,answered_at,answerer_kind,
+       SELECT question_id,question_record_id,run_record_id,workflow_cursor_record_id,flow_number,flow_step,question,answer,answer_basis,answered_at,answerer_kind,
               answered_by_name,overturned_at,overturned_by_name,replacement,candidate_count
          FROM candidates
         ORDER BY effective_at DESC, question_id DESC
         LIMIT ?`,
     )
     .all(project, taskRecordId, project, taskRecordId, limit)
+    .map(omitAbsentFlowMetadata)
 
 export const localQuestionProjects = (database: Database): Array<{ project: string | null }> =>
   database
     .query<{ project: string | null }, []>(
-      `SELECT COALESCE(run_project.name,cursor.project) AS project
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT COALESCE(run_project.name,cursor.project) AS project
        FROM question q
        LEFT JOIN run r ON r.record_id=q.run_record_id
        LEFT JOIN project run_project ON run_project.record_id=r.project_record_id
-       LEFT JOIN workflow_cursor cursor ON cursor.record_id=q.workflow_cursor_record_id
+       LEFT JOIN question_workflow cursor ON cursor.record_id=q.workflow_cursor_record_id
       WHERE q.run_record_id IS NULL OR EXISTS (
         SELECT 1 FROM outbox o
          WHERE o.kind='run' AND o.row_id=r.record_id AND o.synced_at IS NOT NULL
@@ -462,7 +505,7 @@ export const localQuestionProjects = (database: Database): Array<{ project: stri
 const QUESTION_PORT_COLUMNS = `q.*,owner.number run_number,owner.record_id owner_id,
   owner.status owner_status,owner.pid owner_pid,
   COALESCE(owner.parent_run_record_id,owner.record_id) root_id,
-  cursor.number workflow_cursor_number,cursor.workflow_slug,cursor.mode_slug,
+  cursor.number workflow_cursor_number,cursor.is_flow,cursor.workflow_slug,cursor.mode_slug,
   cursor.session_id workflow_owner,cursor.updated_at workflow_updated_at,cursor.state cursor_state,
   cursor.args,COALESCE(owner.repo,cursor.project) repo,COALESCE(owner.cwd,project.path) cwd,
   project.path project_path,
@@ -482,10 +525,11 @@ export const questionsByIdRows = (
   if (ids.length === 0) return []
   return database
     .query(
-      `SELECT ${QUESTION_PORT_COLUMNS} FROM question q
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT ${QUESTION_PORT_COLUMNS} FROM question q
        LEFT JOIN run owner ON owner.record_id=q.run_record_id
        LEFT JOIN project run_project ON run_project.record_id=owner.project_record_id
-       LEFT JOIN workflow_cursor cursor ON cursor.record_id=q.workflow_cursor_record_id
+       LEFT JOIN question_workflow cursor ON cursor.record_id=q.workflow_cursor_record_id
        LEFT JOIN project ON project.record_id=cursor.project_record_id
        WHERE q.record_id IN (${ids.map(() => '?').join(',')}) ORDER BY q.number`,
     )
@@ -504,10 +548,11 @@ export const questionByNumberRow = (
 ): Record<string, unknown>[] =>
   database
     .query(
-      `SELECT ${QUESTION_PORT_COLUMNS} FROM question q
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT ${QUESTION_PORT_COLUMNS} FROM question q
        LEFT JOIN run owner ON owner.record_id=q.run_record_id
        LEFT JOIN project run_project ON run_project.record_id=owner.project_record_id
-       LEFT JOIN workflow_cursor cursor ON cursor.record_id=q.workflow_cursor_record_id
+       LEFT JOIN question_workflow cursor ON cursor.record_id=q.workflow_cursor_record_id
        LEFT JOIN project ON project.record_id=cursor.project_record_id
        WHERE q.number=?`,
     )
@@ -520,7 +565,11 @@ export const openQuestionsForCursors = (
   if (!cursorIds.length) return []
   return database
     .query<{ record_id: string; workflow_cursor_record_id: string; number: number }, string[]>(
-      `SELECT q.record_id,q.workflow_cursor_record_id,q.number FROM question q
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT q.record_id,q.workflow_cursor_record_id,q.number,
+            CASE WHEN c.is_flow=1 THEN c.number END flow_number,
+            CASE WHEN c.is_flow=1 THEN COALESCE(q.workflow_step_slug,c.step_slug) END flow_step
+       FROM question q LEFT JOIN question_workflow c ON c.record_id=q.workflow_cursor_record_id
        WHERE q.workflow_cursor_record_id IN (${cursorIds.map(() => '?').join(',')})
          AND q.answered_at IS NULL AND q.closed_at IS NULL
          AND q.number=(SELECT MIN(open.number) FROM question open
@@ -534,10 +583,11 @@ export const openQuestionsForCursors = (
 function filteredQuestionRows(database: Database, predicate: string, values: string[]) {
   return database
     .query(
-      `SELECT ${QUESTION_PORT_COLUMNS} FROM question q
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT ${QUESTION_PORT_COLUMNS} FROM question q
        LEFT JOIN run owner ON owner.record_id=q.run_record_id
        LEFT JOIN project run_project ON run_project.record_id=owner.project_record_id
-       LEFT JOIN workflow_cursor cursor ON cursor.record_id=q.workflow_cursor_record_id
+       LEFT JOIN question_workflow cursor ON cursor.record_id=q.workflow_cursor_record_id
        LEFT JOIN project ON project.record_id=cursor.project_record_id
        WHERE ${predicate} ORDER BY q.number`,
     )
@@ -585,10 +635,11 @@ export const questionsForCursor = (
 ): Record<string, unknown>[] =>
   database
     .query(
-      `SELECT ${QUESTION_PORT_COLUMNS} FROM question q
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT ${QUESTION_PORT_COLUMNS} FROM question q
        LEFT JOIN run owner ON owner.record_id=q.run_record_id
        LEFT JOIN project run_project ON run_project.record_id=owner.project_record_id
-       LEFT JOIN workflow_cursor cursor ON cursor.record_id=q.workflow_cursor_record_id
+       LEFT JOIN question_workflow cursor ON cursor.record_id=q.workflow_cursor_record_id
        LEFT JOIN project ON project.record_id=cursor.project_record_id
        WHERE q.workflow_cursor_record_id=? ORDER BY q.number`,
     )
@@ -611,10 +662,11 @@ export const ruleAuditReasons = (
 export const questionsForRun = (database: Database, runId: string): Record<string, unknown>[] =>
   database
     .query(
-      `SELECT ${QUESTION_PORT_COLUMNS} FROM question q
+      `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT ${QUESTION_PORT_COLUMNS} FROM question q
        LEFT JOIN run owner ON owner.record_id=q.run_record_id
        LEFT JOIN project run_project ON run_project.record_id=owner.project_record_id
-       LEFT JOIN workflow_cursor cursor ON cursor.record_id=q.workflow_cursor_record_id
+       LEFT JOIN question_workflow cursor ON cursor.record_id=q.workflow_cursor_record_id
        LEFT JOIN project ON project.record_id=cursor.project_record_id
        WHERE q.run_record_id=? ORDER BY q.number`,
     )
