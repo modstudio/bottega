@@ -3,16 +3,14 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { db, writeTransaction } from '../database/db.ts'
+import { db } from '../database/db.ts'
 import { JOBS } from '../jobs/jobs.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
-import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput, TaskFlowStageCursorRow } from './task-flow-store-types.ts'
 import {
   declaredCursorArguments,
@@ -234,16 +232,11 @@ export async function bindCursorArguments(
           },
         ],
       }
-      const hosted = await writeHostedTaskFlow(
-        'stage-update',
-        payload,
-        taskFlowWriteTarget(row.project, database),
+      await saveTaskFlow('stage-update', payload, {
+        target: taskFlowWriteTarget(row.project, database),
         client,
-      )
-      writeTransaction(
-        () => taskFlowLocalStore(database).write('stage-update', payload, hosted),
         database,
-      )
+      })
       return { action: 'updated' }
     }
     const suppliedResult = suppliedCursorArguments(row, stored, input, database)
@@ -267,16 +260,11 @@ export async function bindCursorArguments(
         },
       ],
     }
-    const hosted = await writeHostedTaskFlow(
-      'stage-update',
-      payload,
-      taskFlowWriteTarget(row.project, database),
+    await saveTaskFlow('stage-update', payload, {
+      target: taskFlowWriteTarget(row.project, database),
       client,
-    )
-    writeTransaction(
-      () => taskFlowLocalStore(database).write('stage-update', payload, hosted),
       database,
-    )
+    })
     return { action: 'updated' }
   } catch (error) {
     return { action: 'refused', warning: bindingFailureWarning(row.id, error) }

@@ -3,16 +3,14 @@
  * Reads what the record holds about one workflow text and writes a text back through the
  * attach-text write. Must not decide what happens to a document.
  */
+
 import type { Database } from 'bun:sqlite'
-import { writeTransaction } from '../database/db.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
-import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
 import { decideStepPlan, storedStepPlan } from './workflow-step-plan.ts'
 import { expandWorkflowModeSteps } from './workflow-step-sequences.ts'
@@ -94,15 +92,11 @@ export function stepTextRecordPorts(
         requestId: taskFlowRequestId('attach-text', [textId]),
         rows: [{ id: textId, ...text }],
       }
-      const hosted = await writeHostedTaskFlow(
-        'attach-text',
-        input,
-        taskFlowWriteTarget(project, database),
+      await saveTaskFlow('attach-text', input, {
+        target: taskFlowWriteTarget(project, database),
         client,
-      )
-      writeTransaction(() => {
-        taskFlowLocalStore(database).write('attach-text', input, hosted)
-      }, database)
+        database,
+      })
     },
     unreachable,
   }

@@ -16,7 +16,7 @@ import {
 import {
   resolveTaskFlowDestination,
   taskFlowWriteTarget,
-} from '../record/record-task-flow-write-client.ts'
+} from '../record/record-task-flow-write-target.ts'
 import {
   currentRecordWriteDecision,
   throwIfRecordRefused,

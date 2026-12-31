@@ -6,10 +6,6 @@ import {
   TASK_FLOW_STAGE_STATES,
   type TaskFlowStageState,
 } from '../record/record-task-flow-contract.ts'
-import type {
-  TaskFlowIntentResult,
-  TaskFlowLiveIntent,
-} from '../record/record-task-flow-write-contract.ts'
 import {
   currentRecordWriteDecision,
   throwIfRecordRefused,
@@ -18,16 +14,12 @@ import { hostedTaskFlowLocalStore } from './task-flow-store-hosted.ts'
 import type { TaskFlowWriteMethod } from './task-flow-store-methods.ts'
 import { resolveTaskFlowReadStore } from './task-flow-store-record.ts'
 import { sqliteTaskFlowLocalStore, sqliteTaskFlowReadStore } from './task-flow-store-sqlite.ts'
-import {
-  repairUnlinkedKeylessStagesSqlite,
-  type TaskFlowSqliteWriteResult,
-} from './task-flow-store-sqlite-write.ts'
+import { repairUnlinkedKeylessStagesSqlite } from './task-flow-store-sqlite-write.ts'
 import type {
   TaskFlowCloseOutStageRow,
   TaskFlowCursorLifecycleRow,
   TaskFlowCursorWorkRow,
   TaskFlowInboxQuestionRow,
-  TaskFlowIntentInput,
   TaskFlowKeylessSessionCursorRow,
   TaskFlowLinkedTaskReferenceRow,
   TaskFlowListedStageRow,
@@ -86,11 +78,6 @@ export async function localTaskReferencesForSession(
  * Migrations and their preflights write the local tables directly by design.
  */
 interface TaskFlowQueries {
-  write<K extends TaskFlowLiveIntent>(
-    intent: K,
-    payload: TaskFlowIntentInput<K>,
-    applied?: TaskFlowIntentResult<K> | null,
-  ): TaskFlowSqliteWriteResult<K>
   retireStageIdentity(input: {
     project: string
     workflow: string
@@ -226,7 +213,8 @@ type AsyncTaskFlowReads = {
 }
 
 /** Synchronous writes and reads that must remain atomic inside a local transaction. */
-export interface TaskFlowLocalStore extends Pick<TaskFlowQueries, TaskFlowWriteMethod> {}
+export interface TaskFlowLocalStore
+  extends Pick<TaskFlowQueries, Exclude<TaskFlowWriteMethod, 'write'>> {}
 
 /** Async task-flow reads, implemented locally now and by the hosted record in the next slice. */
 export interface TaskFlowReadStore extends AsyncTaskFlowReads {}
@@ -285,14 +273,6 @@ export function taskFlowStoreMode(database: Database): 'hosted' | 'local-authori
   const decision = currentRecordWriteDecision(database)
   throwIfRecordRefused(decision)
   return decision.verdict
-}
-
-export function writeLocalAdvance(
-  database: Database,
-  payload: TaskFlowIntentInput<'advance'>,
-  hosted: TaskFlowIntentResult<'advance'> | null,
-): void {
-  taskFlowLocalStore(database).write('advance', payload, hosted)
 }
 
 /** Resolves task-flow reads to the authoritative store for this install. */

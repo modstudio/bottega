@@ -1,17 +1,16 @@
 // concern: workflows
 /** Owns cursor-local text attachments, their reads and the pure decisions governing their lifetime. */
+
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { RECORD_ID_PATTERN_SOURCE } from '../../../shared/record-id.ts'
-import { db, writableDb, writeTransaction } from '../database/db.ts'
+import { db, writableDb } from '../database/db.ts'
 import { assertOrchestratorProse } from '../prose-service.ts'
 import { isClosedStageState } from '../record/record-task-flow-contract.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
-import { taskFlowLocalStore, taskFlowReadStore, taskFlowStoreMode } from './task-flow-store.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { taskFlowReadStore, taskFlowStoreMode } from './task-flow-store.ts'
 import { sqliteTaskFlowLocalStore } from './task-flow-store-sqlite.ts'
 import { unresolvedHubTaskKeyRefusal } from './workflow-cursor-format.ts'
 import { hubTrackerKeyNamesNoTask } from './workflow-cursor-project.ts'
@@ -296,23 +295,21 @@ async function attachWorkflowTextByHandleUnchecked(
   await checkOwner(row.project)
   const { recordId, createdAt, input } = attachTextIntent(row, body)
   const token = await attachSelectedWorkflowText(row, body, context, recordId, createdAt, d)
-  const hosted = await writeHostedTaskFlow(
-    'attach-text',
-    input,
-    taskFlowWriteTarget(row.project, d),
-    context.taskFlowClient,
-  )
-  return writeTransaction(() => {
-    if (!hosted) {
-      const revision = sqliteTaskFlowLocalStore(d).stageRevision(row.record_id)
-      if (revision === null || revision !== row.revision)
-        throw new Error(
-          `cursor ${cursor} changed while text was attached; rerun the attach command`,
-        )
-    }
-    taskFlowLocalStore(d).write('attach-text', input, hosted)
-    return token
-  }, d)
+  return saveTaskFlow('attach-text', input, {
+    target: taskFlowWriteTarget(row.project, d),
+    client: context.taskFlowClient,
+    database: d,
+    before: (_store, hosted) => {
+      if (!hosted) {
+        const revision = sqliteTaskFlowLocalStore(d).stageRevision(row.record_id)
+        if (revision === null || revision !== row.revision)
+          throw new Error(
+            `cursor ${cursor} changed while text was attached; rerun the attach command`,
+          )
+      }
+    },
+    after: () => token,
+  })
 }
 
 async function attachWorkflowTextUnchecked(
@@ -346,21 +343,21 @@ async function attachWorkflowTextUnchecked(
   if (!row) throw new Error('workflow has no live cursor; fetch its current step first')
   const { recordId, createdAt, input } = attachTextIntent(row, body)
   const token = await attachSelectedWorkflowText(row, body, context, recordId, createdAt, d)
-  const hosted = await writeHostedTaskFlow(
-    'attach-text',
-    input,
-    taskFlowWriteTarget(row.project, d),
-    context.taskFlowClient,
-  )
-  return writeTransaction(() => {
-    if (!hosted) {
-      const revision = sqliteTaskFlowLocalStore(d).stageRevision(row.record_id)
-      if (revision === null || revision !== row.revision)
-        throw new Error(`workflow cursor changed while text was attached; rerun the attach command`)
-    }
-    taskFlowLocalStore(d).write('attach-text', input, hosted)
-    return token
-  }, d)
+  return saveTaskFlow('attach-text', input, {
+    target: taskFlowWriteTarget(row.project, d),
+    client: context.taskFlowClient,
+    database: d,
+    before: (_store, hosted) => {
+      if (!hosted) {
+        const revision = sqliteTaskFlowLocalStore(d).stageRevision(row.record_id)
+        if (revision === null || revision !== row.revision)
+          throw new Error(
+            `workflow cursor changed while text was attached; rerun the attach command`,
+          )
+      }
+    },
+    after: () => token,
+  })
 }
 
 export async function attachWorkflowTextByHandle(

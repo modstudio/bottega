@@ -1,7 +1,8 @@
 // concern: workflow cursor task adoption
 /** Atomically adopts a task key and republishes every cursor-bound question. */
+
 import type { Database } from 'bun:sqlite'
-import { nowIso, writeTransaction } from '../database/db.ts'
+import { nowIso } from '../database/db.ts'
 import {
   mutateQuestion,
   requireQuestionMutationApplied,
@@ -9,13 +10,11 @@ import {
 import { questionsForWorkflowCursor } from '../question-store/question-store-read.ts'
 import { machineId } from '../record/machine-identity.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { refuseTaskFlowStageConflictLocal, vacateRetiredWorkflowKeySlot } from './task-flow.ts'
-import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import {
   unresolvedHubTaskKeyRefusal,
@@ -183,24 +182,28 @@ export async function adoptWorkflowTask(
       updatedMachineId: machineId(),
       updatedAt: at,
     }
-    const adopted = await writeHostedTaskFlow('adopt', adoptPayload, target, client)
-    writeTransaction(() => {
-      if (!adopted)
-        refuseTaskFlowStageConflictLocal(
-          {
-            taskRecordId: adoptedTaskId,
-            taskKey: key,
-            cursor: row.id,
-            workflow: row.workflow_slug,
-            mode: row.mode_slug,
-          },
-          d,
-        )
-      const store = taskFlowLocalStore(d)
-      const result = store.write('adopt', adoptPayload, adopted)
-      row.revision = result.revisions[row.record_id]!
-      assignWorkflowTaskKey(row, key, adoptedTaskId, d)
-    }, d)
+    await saveTaskFlow('adopt', adoptPayload, {
+      target,
+      client,
+      database: d,
+      before: (_store, adopted) => {
+        if (!adopted)
+          refuseTaskFlowStageConflictLocal(
+            {
+              taskRecordId: adoptedTaskId,
+              taskKey: key,
+              cursor: row.id,
+              workflow: row.workflow_slug,
+              mode: row.mode_slug,
+            },
+            d,
+          )
+      },
+      after: (_store, result) => {
+        row.revision = result.revisions[row.record_id]!
+        assignWorkflowTaskKey(row, key, adoptedTaskId, d)
+      },
+    })
     await linkCursorQuestions(d, row.record_id, key, adoptedTaskId, at)
     return
   }
@@ -219,17 +222,15 @@ export async function adoptWorkflowTask(
       },
     ],
   }
-  const updated = await writeHostedTaskFlow(
-    'stage-update',
-    payload,
-    taskFlowWriteTarget(row.project, d),
+  await saveTaskFlow('stage-update', payload, {
+    target: taskFlowWriteTarget(row.project, d),
     client,
-  )
-  writeTransaction(() => {
-    const result = taskFlowLocalStore(d).write('stage-update', payload, updated)
-    row.revision = result.revisions[row.record_id]!
-    assignWorkflowTaskKey(row, key, null, d)
-  }, d)
+    database: d,
+    after: (_store, result) => {
+      row.revision = result.revisions[row.record_id]!
+      assignWorkflowTaskKey(row, key, null, d)
+    },
+  })
   await linkCursorQuestions(d, row.record_id, key, null, at)
 }
 

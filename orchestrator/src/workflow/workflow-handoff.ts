@@ -3,21 +3,15 @@
 
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { db, nowIso, writeTransaction } from '../database/db.ts'
+import { db, nowIso } from '../database/db.ts'
 import { machineId } from '../record/machine-identity.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { refuseTaskFlowStageConflict } from './task-flow.ts'
-import {
-  openWorkflowQuestionForCursor,
-  taskFlowLocalStore,
-  taskFlowReadStore,
-} from './task-flow-store.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { openWorkflowQuestionForCursor, taskFlowReadStore } from './task-flow-store.ts'
 import { type TaskFlowIntentInput, workflowStageInsert } from './task-flow-store-types.ts'
 import type { CommitCountPort } from './workflow-compose-branch.ts'
 import { readCommitsPastLanding, workflowComposeBranchRefusal } from './workflow-compose-branch.ts'
@@ -306,13 +300,11 @@ async function handoffKeyedWorkflow(input: HandoffInput, d: Database) {
       input.lifecycleAttemptPorts,
     )
   const payload = await handoffPayload(input, d, validated)
-  const hosted = await writeHostedTaskFlow(
-    'handoff',
-    payload,
-    taskFlowWriteTarget(row.project, d),
-    input.context.taskFlowClient,
-  )
-  const applied = writeTransaction(() => taskFlowLocalStore(d).write('handoff', payload, hosted), d)
+  const applied = await saveTaskFlow('handoff', payload, {
+    target: taskFlowWriteTarget(row.project, d),
+    client: input.context.taskFlowClient,
+    database: d,
+  })
   let claimWarning: string | undefined
   try {
     await followTaskCursorClaim(

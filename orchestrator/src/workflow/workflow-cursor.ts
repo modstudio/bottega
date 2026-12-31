@@ -1,27 +1,17 @@
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { db, nowIso, writableDb, writeTransaction } from '../database/db.ts'
+import { db, nowIso, writableDb } from '../database/db.ts'
 import { notifyWaitingItem } from '../operator/operator-waiting.ts'
 import { projectByName } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
-import {
-  type TaskFlowIntentResult,
-  taskFlowRequestId,
-} from '../record/record-task-flow-write-contract.ts'
+import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { upsertWorkflowQuestion } from '../run/question-mutation.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { decideWorkflowTakeover, workflowTakeoverNotice } from './task-flow-decision.ts'
-import {
-  taskFlowLocalStore,
-  taskFlowReadStore,
-  taskFlowWritesHosted,
-  writeLocalAdvance,
-} from './task-flow-store.ts'
+import { checkLocalAdvance, saveTaskFlow } from './task-flow-save.ts'
+import { taskFlowReadStore, taskFlowWritesHosted } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { closeFinishedCursorChange } from './workflow-change-close.ts'
 import { type CommitCountPort, readCommitsPastLanding } from './workflow-compose-branch.ts'
@@ -509,18 +499,11 @@ async function persistWorkflowAdvance(
     deleteTextIds,
   }
   await prepareWorkflowSelfRuling(selfRulingPlan, payload, d)
-  const hosted = await writeHostedTaskFlow(
-    'advance',
-    payload,
-    taskFlowWriteTarget(row.project, d),
-    context.taskFlowClient,
-  )
-  await applyWorkflowAdvanceLocally({
-    row,
-    at,
+  await saveTaskFlow('advance', payload, {
+    target: taskFlowWriteTarget(row.project, d),
+    client: context.taskFlowClient,
     database: d,
-    payload,
-    hosted,
+    between: () => closeQuestionBeforeAdvance(row, at, d),
   })
   return null
 }
@@ -582,18 +565,11 @@ export async function writeFinishingWorkflowAdvance(input: {
     deleteTextIds,
   }
   await prepareWorkflowSelfRuling(input.selfRulingPlan, payload, database)
-  const hosted = await writeHostedTaskFlow(
-    'advance',
-    payload,
-    taskFlowWriteTarget(row.project, database),
-    input.taskFlowClient,
-  )
-  await applyWorkflowAdvanceLocally({
-    row,
-    at,
+  await saveTaskFlow('advance', payload, {
+    target: taskFlowWriteTarget(row.project, database),
+    client: input.taskFlowClient,
     database,
-    payload,
-    hosted,
+    between: () => closeQuestionBeforeAdvance(row, at, database),
   })
   return releaseClosedCursor(row, input.callerSession, 'finish', database)
 }
@@ -651,29 +627,17 @@ async function prepareWorkflowSelfRuling(
   database: Database,
 ): Promise<void> {
   if (!plan) return
-  if (!taskFlowWritesHosted(database)) {
-    // Record the ruling only once the local advance is known to apply.
-    database.exec('SAVEPOINT self_ruling_preflight')
-    try {
-      writeLocalAdvance(database, payload, null)
-    } finally {
-      database.exec('ROLLBACK TO self_ruling_preflight; RELEASE self_ruling_preflight')
-    }
-  }
+  if (!taskFlowWritesHosted(database)) checkLocalAdvance(database, payload)
   await recordWorkflowSelfRuling(plan, database)
 }
 
-async function applyWorkflowAdvanceLocally(input: {
-  row: SelectableCursorRow
-  at: string
-  database: Database
-  payload: TaskFlowIntentInput<'advance'>
-  hosted: TaskFlowIntentResult<'advance'> | null
-}): Promise<void> {
-  const { row, at, database: d, payload, hosted } = input
+async function closeQuestionBeforeAdvance(
+  row: SelectableCursorRow,
+  at: string,
+  database: Database,
+): Promise<void> {
   if (row.state === 'awaiting-ruling')
-    await closeOpenWorkflowQuestion(row.record_id, 'advanced-without-ruling', at, d)
-  writeTransaction(() => writeLocalAdvance(d, payload, hosted), d)
+    await closeOpenWorkflowQuestion(row.record_id, 'advanced-without-ruling', at, database)
 }
 
 async function adoptAndRefreshWorkflowTask(
@@ -969,16 +933,11 @@ async function awaitWorkflowRulingImpl(
     },
     d,
   )
-  const hosted = await writeHostedTaskFlow(
-    'await-ruling',
-    payload,
-    taskFlowWriteTarget(row.project, d),
-    context.taskFlowClient,
-  )
-  writeTransaction(() => {
-    const store = taskFlowLocalStore(d)
-    store.write('await-ruling', payload, hosted)
-  }, d)
+  await saveTaskFlow('await-ruling', payload, {
+    target: taskFlowWriteTarget(row.project, d),
+    client: context.taskFlowClient,
+    database: d,
+  })
   const result = {
     summary: {
       id: row.id,

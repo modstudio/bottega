@@ -13,7 +13,7 @@ import type { RecordWriteDestination } from '../record/record-api-client-paths.t
 import {
   resolveTaskFlowDestination,
   taskFlowWriteTarget,
-} from '../record/record-task-flow-write-client.ts'
+} from '../record/record-task-flow-write-target.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 
 export function planTaskComposeOpensChange(input: {

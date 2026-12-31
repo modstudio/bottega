@@ -4,17 +4,11 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { isOperatorSession } from '../../../shared/caller-classification.ts'
-import { db, nowIso, writeTransaction } from '../database/db.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
+import { db, nowIso } from '../database/db.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
-import {
-  openWorkflowQuestionForCursor,
-  taskFlowLocalStore,
-  taskFlowReadStore,
-} from './task-flow-store.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { openWorkflowQuestionForCursor, taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
 import { expandedCursorArguments } from './workflow-cursor-change-arguments.ts'
@@ -156,13 +150,11 @@ export async function repinWorkflowCursor(input: {
       },
     },
   }
-  const hosted = await writeHostedTaskFlow(
-    'repin',
-    payload,
-    taskFlowWriteTarget(input.row.project, d),
-    input.context.taskFlowClient,
-  )
-  writeTransaction(() => taskFlowLocalStore(d).write('repin', payload, hosted), d)
+  await saveTaskFlow('repin', payload, {
+    target: taskFlowWriteTarget(input.row.project, d),
+    client: input.context.taskFlowClient,
+    database: d,
+  })
   return {
     cursor: input.row.id,
     workflowVersion: {

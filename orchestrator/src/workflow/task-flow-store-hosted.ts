@@ -2,29 +2,9 @@
 /** Keeps local transactions free of hosted task-flow table access after a record write. */
 
 import type { Database } from 'bun:sqlite'
-import type {
-  TaskFlowIntentInput,
-  TaskFlowIntentResult,
-  TaskFlowLiveIntent,
-} from '../record/record-task-flow-write-contract.ts'
-import type { TaskFlowSqliteWriteResult } from './task-flow-store-sqlite-write.ts'
-
-function appliedResult<K extends TaskFlowLiveIntent>(
-  intent: K,
-  _input: TaskFlowIntentInput<K>,
-  applied?: TaskFlowIntentResult<K> | null,
-): TaskFlowSqliteWriteResult<K> {
-  if (!applied)
-    throw new Error(
-      `hosted ${intent} task-flow write returned no result; restore record access and retry`,
-    )
-  return applied
-}
-
 /** Hosted mode returns record results without touching local task-flow tables. */
 export function hostedTaskFlowLocalStore(_database: Database) {
   return {
-    write: appliedResult,
     retireStageIdentity: () => {},
     cacheAdoptedFlow: () => {
       throw new Error('hosted task flows are not cached locally')

@@ -11,21 +11,12 @@ import {
   TASK_FLOW_OPEN_STAGE_STATES_SQL,
   type TaskFlowStageState,
 } from '../record/record-task-flow-contract.ts'
-import type {
-  TaskFlowIntentResult,
-  TaskFlowLiveIntent,
-} from '../record/record-task-flow-write-contract.ts'
 import type { TaskFlowLocalReadMethod, TaskFlowWriteMethod } from './task-flow-store-methods.ts'
-import {
-  type TaskFlowSqliteWriteResult,
-  writeSqliteTaskFlow,
-} from './task-flow-store-sqlite-write.ts'
 import type {
   TaskFlowCloseOutStageRow,
   TaskFlowCursorLifecycleRow,
   TaskFlowCursorWorkRow,
   TaskFlowInboxQuestionRow,
-  TaskFlowIntentInput,
   TaskFlowKeylessSessionCursorRow,
   TaskFlowLinkedTaskReferenceRow,
   TaskFlowListedStageRow,
@@ -74,31 +65,6 @@ class SqliteTaskFlowStore {
       throw new Error(
         `${method} requires a transaction; use taskFlowReadStore outside a transaction`,
       )
-  }
-
-  write<K extends TaskFlowLiveIntent>(
-    intent: K,
-    payload: TaskFlowIntentInput<K>,
-    applied?: TaskFlowIntentResult<K> | null,
-  ): TaskFlowSqliteWriteResult<K> {
-    return writeTransaction(() => {
-      if (intent === 'compose') {
-        const stage = (payload as TaskFlowIntentInput<'compose'>).stageInsert
-        if (stage?.workflowKey && stage.instanceId === '')
-          this.retireStageIdentity({
-            project: this.database
-              .query<{ name: string }, [string]>('SELECT name FROM project WHERE record_id=?')
-              .get(stage.projectId)!.name,
-            workflow: stage.workflow,
-            mode: stage.mode,
-            key: stage.workflowKey,
-            exceptRecordId: stage.id,
-          })
-      }
-      return writeSqliteTaskFlow(this.database, intent, payload, applied) as unknown as {
-        readonly then?: undefined
-      }
-    }, this.database) as TaskFlowSqliteWriteResult<K>
   }
 
   retireStageIdentity(input: {

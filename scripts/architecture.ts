@@ -5,7 +5,7 @@ import { boardModules } from './architecture-board-modules.ts'
 import {
   commandStaticHeavyImportRule,
   importBoundaries,
-  sqliteAdapterImportRule,
+  sqliteAdapterImportRules,
 } from './architecture-boundaries.ts'
 import { branchModuleSpecs } from './architecture-branch-modules.ts'
 import { branchStoreModuleSpecs } from './architecture-branch-store.ts'
@@ -130,7 +130,6 @@ const declaredModules: ArchitectureModule[] = [
   module('orchestrator/src/workflow/task-flow-store.ts', [
     'bun:sqlite',
     '../record/record-task-flow-contract.ts',
-    '../record/record-task-flow-write-contract.ts',
     '../record/record-write-authority.ts',
     './task-flow-store-hosted.ts',
     './task-flow-store-record.ts',
@@ -955,7 +954,7 @@ export function architectureRules() {
     },
     ...standaloneArchitectureRules,
     configStoreOnePlaceRule(exactArchitecturePath),
-    sqliteAdapterImportRule,
+    ...sqliteAdapterImportRules,
     commandStaticHeavyImportRule,
     treeRunScriptArchitectureRule(exactArchitecturePath),
     {

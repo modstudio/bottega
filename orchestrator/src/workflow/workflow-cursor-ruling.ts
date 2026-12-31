@@ -2,25 +2,21 @@
 /** Applies one hosted-first ruling to a waiting workflow cursor and its local question. */
 
 import type { Database } from 'bun:sqlite'
-import { nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
+import { nowIso, sessionId, writableDb } from '../database/db.ts'
 import { assertOrchestratorProse } from '../prose-service.ts'
 import {
   openQuestionOnStep,
   questionsForWorkflowCursor,
 } from '../question-store/question-store-read.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
-import type { TaskFlowIntentResult } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { RefusalError } from '../refusal-error.ts'
 import {
   answerWorkflowQuestion,
   authorizeWorkflowQuestionMutation,
 } from '../run/question-mutation.ts'
 import { resolvedRulingPersonName } from '../run/ruling-attribution.ts'
-import { taskFlowLocalStore } from './task-flow-store.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { cursorName } from './workflow-cursor-format.ts'
@@ -118,12 +114,6 @@ export async function ruleWorkflow(
       },
     ],
   }
-  const hosted = await writeHostedTaskFlow(
-    'stage-update',
-    payload,
-    taskFlowWriteTarget(row.project, database),
-    context.taskFlowClient,
-  )
   return applyWorkflowRulingLocally({
     row,
     question,
@@ -136,7 +126,6 @@ export async function ruleWorkflow(
     at,
     context,
     payload,
-    hosted,
     database,
   })
 }
@@ -153,32 +142,35 @@ async function applyWorkflowRulingLocally(input: {
   at: string
   context: WorkflowCursorContext
   payload: TaskFlowIntentInput<'stage-update'>
-  hosted: TaskFlowIntentResult<'stage-update'> | null
   database: Database
 }): Promise<{ summary: string; questionId: number; cursorRecordId: string }> {
   const { row, question, database } = input
-  await answerWorkflowQuestion(
-    {
-      questionId: question.record_id,
-      cursorId: row.record_id,
-      ruling: input.ruling,
-      at: input.at,
-      actor: input.actor,
-      fromOperator: input.fromOperator,
-      forOverride: input.forOverride,
-      personName: resolvedRulingPersonName(input.fromOperator),
-      channel: input.channel,
-      adoptionReason: input.adoptionReason,
-    },
+  const result = await saveTaskFlow('stage-update', input.payload, {
+    target: taskFlowWriteTarget(row.project, database),
+    client: input.context.taskFlowClient,
     database,
-  )
-  const result = writeTransaction(() => {
-    const store = taskFlowLocalStore(database)
-    store.write('stage-update', input.payload, input.hosted)
-    return {
-      summary: `${cursorName(row.workflow_slug, row.mode_slug, row.workflow_key, true)} is running at step ${row.ordinal + 1} ${row.step_slug}.`,
-      questionId: question.number,
-    }
-  }, database)
+    between: () =>
+      answerWorkflowQuestion(
+        {
+          questionId: question.record_id,
+          cursorId: row.record_id,
+          ruling: input.ruling,
+          at: input.at,
+          actor: input.actor,
+          fromOperator: input.fromOperator,
+          forOverride: input.forOverride,
+          personName: resolvedRulingPersonName(input.fromOperator),
+          channel: input.channel,
+          adoptionReason: input.adoptionReason,
+        },
+        database,
+      ),
+    after: () => {
+      return {
+        summary: `${cursorName(row.workflow_slug, row.mode_slug, row.workflow_key, true)} is running at step ${row.ordinal + 1} ${row.step_slug}.`,
+        questionId: question.number,
+      }
+    },
+  })
   return { summary: result.summary, questionId: result.questionId, cursorRecordId: row.record_id }
 }
