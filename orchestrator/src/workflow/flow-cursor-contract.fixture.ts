@@ -340,20 +340,15 @@ const requirement = (id: string, stageRecordId: string) => ({
   abandonedReason: null,
 })
 
-async function childrenFollowTheStep(client: RecordLifecycleClient, { flow, id }: Setup) {
-  const [met, dropped, textId] = [newRecordId(), newRecordId(), newRecordId()]
-  const obligations = async () =>
-    (await client.listLifecycleObligations({ changeId: id }, destination)).items
-  const texts = async () =>
-    (await client.listLifecycleStepTexts({ changeId: id }, destination)).items
-  const first = (await flow.read(id))!
-  const review = {
-    state: 'running' as const,
-    activeSlug: 'review',
-    activeOrdinal: 2,
-    closedStepNotes: [note(1, 'first', 1)],
-    updatedAt: stamp(1),
-  }
+const review = {
+  state: 'running' as const,
+  activeSlug: 'review',
+  activeOrdinal: 2,
+  closedStepNotes: [note(1, 'first', 1)],
+  updatedAt: stamp(1),
+}
+
+function refusedBeforeWriting(flow: Setup['flow'], first: FlowCursorRow) {
   for (const [row, values, reason] of [
     [
       first,
@@ -367,10 +362,20 @@ async function childrenFollowTheStep(client: RecordLifecycleClient, { flow, id }
         intent: 'advance',
         payload: {
           requestId: newRecordId(),
-          stage: { id, expectedRevision: first.revision, values },
+          stage: { id: first.record_id, expectedRevision: first.revision, values },
         },
       }),
     ).toThrow(reason)
+}
+
+async function childrenFollowTheStep(client: RecordLifecycleClient, { flow, id }: Setup) {
+  const [met, dropped, textId] = [newRecordId(), newRecordId(), newRecordId()]
+  const obligations = async () =>
+    (await client.listLifecycleObligations({ changeId: id }, destination)).items
+  const texts = async () =>
+    (await client.listLifecycleStepTexts({ changeId: id }, destination)).items
+  const first = (await flow.read(id))!
+  refusedBeforeWriting(flow, first)
   await flow.write(first, {
     intent: 'advance',
     payload: {
