@@ -57,3 +57,15 @@ describe('forbidden commit identity', () => {
     ])
   })
 })
+
+test('an AI vendor identity is refused as author or committer', () => {
+  for (const identity of [
+    { name: 'ChatGPT', email: 'noreply@openai.com' },
+    { name: 'Codex', email: 'codex@openai.com' },
+    { name: 'Copilot', email: '175728472+Copilot@users.noreply.github.com' },
+    { name: 'Gemini', email: 'gemini@google.com' },
+  ])
+    expect(forbiddenIdentity(identity)).toBe(true)
+  expect(forbiddenIdentity({ name: 'Sam', email: 'sam@openai.com' })).toBe(false)
+})
+

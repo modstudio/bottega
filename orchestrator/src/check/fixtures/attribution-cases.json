@@ -45,7 +45,8 @@
     "Co-authored-by: Pat <pat@host.invalid>",
     "Co-authored-by: Pat <pat@host.test>",
     "Co-authored-by: Pat <pat@host.example>",
-    "Co-authored-by: Bob <claude@anthropic.com>"
+    "Co-authored-by: Bob <claude@anthropic.com>",
+    "Co-authored-by: Pat <pat@sub.example.com>"
   ],
   "allowed": [
     "Use Claude to inspect the logs.",

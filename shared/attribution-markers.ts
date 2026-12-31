@@ -4,12 +4,6 @@ const ATTRIBUTION_MARKER_PATTERNS: readonly string[] = markerPatterns
 
 const attributionMarker = new RegExp(ATTRIBUTION_MARKER_PATTERNS.join('|'), 'iu')
 
-// The one marker entry that holds the forbidden-address rule, so the rule exists once.
-const forbiddenCoAuthor = new RegExp(
-  ATTRIBUTION_MARKER_PATTERNS.find((pattern) => pattern.includes('example'))!,
-  'iu',
-)
-
 export type AttributionFinding = {
   line: number
   text: string
@@ -26,12 +20,17 @@ export function attributionFindings(text: string): AttributionFinding[] {
 
 export type CommitIdentity = { name: string; email: string }
 
-/** Whether an author or committer is an AI or a test identity. */
+// A whole name only, so a person called Claude Shannon still commits.
+const AI_NAME =
+  /^(?:claude(?: code)?|chatgpt|codex|(?:github )?copilot|gemini|grok|cursor(?: agent)?|openai|anthropic)$/iu
+
+/** Whether an author or committer is an AI or a test identity. The address is judged by the co-author rules. */
 export function forbiddenIdentity({ name, email }: CommitIdentity): boolean {
-  return /^claude$/iu.test(name.trim()) || forbiddenCoAuthor.test(`Co-authored-by: <${email}>`)
+  return AI_NAME.test(name.trim()) || attributionMarker.test(`Co-authored-by: x <${email}>`)
 }
 
-export const IDENTITY_REMEDY = 'git config --unset user.name; git config --unset user.email'
+export const IDENTITY_REMEDY =
+  'set your own user.name and user.email with git config, removing any repository, global or GIT_AUTHOR_ and GIT_COMMITTER_ environment value that names another'
 
 export function identityFindingText(role: string, { name, email }: CommitIdentity): string {
   return `${role} ${name} <${email}> is an AI or test identity; run: ${IDENTITY_REMEDY}`

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { spawnFixtureGitSync, spawnFixtureSync } from '../../test/fixtures/spawn.ts'
 import { dir } from '../../test/preload.ts'
@@ -8,6 +8,8 @@ import { checkAttributionMain } from './check-attribution.ts'
 import { checkCommand } from './check-commands.ts'
 
 const script = resolve(import.meta.dir, '../../../scripts/check-commit-identity.ts')
+const hook = resolve(import.meta.dir, '../../../.githooks/pre-push')
+const tree = resolve(import.meta.dir, '../../..')
 const BOUND = [
   'GIT_AUTHOR_NAME',
   'GIT_AUTHOR_EMAIL',
@@ -96,7 +98,7 @@ describe('commit identity refusal', () => {
     stamp('test@example.com')
     const refused = await gate('--message', message)
     expect(refused).toHaveLength(2)
-    expect(refused[0]).toContain('git config --unset user.name; git config --unset user.email')
+    expect(refused[0]).toContain('set your own user.name and user.email')
     stamp('pat@studio.local')
     expect(await gate('--message', message)).toEqual([])
   })
@@ -108,7 +110,23 @@ describe('commit identity refusal', () => {
       spawnFixtureSync(['bun', '--no-env-file', script, range], { cwd: root })
     const refused = run('HEAD')
     expect(refused.exitCode).toBe(1)
-    expect(refused.stderr.toString()).toContain('git config --unset user.name')
+    expect(refused.stderr.toString()).toContain('set your own user.name and user.email')
     expect(run('HEAD~1').exitCode).toBe(0)
+  })
+
+  test('the pre-push hook refuses a range holding a test identity', () => {
+    // The hook finds the script under the pushed tree, so this repository borrows the real one.
+    for (const folder of ['scripts', 'shared']) symlinkSync(join(tree, folder), join(root, folder))
+    const sha = (ref: string) =>
+      spawnFixtureGitSync(['rev-parse', ref], { cwd: root }).stdout.toString().trim()
+    const push = (local: string, remote: string) => {
+      const line = `refs/heads/x ${local} refs/heads/x ${remote}\n`
+      return spawnFixtureSync(['sh', '-c', `printf '%s' "$1" | sh "$2"`, 'sh', line, hook], {
+        cwd: root,
+        env: { ...process.env, BOTTEGA_MAIN_CHECKOUT: join(root, 'absent') },
+      })
+    }
+    expect(push(sha('HEAD'), sha('HEAD~1')).exitCode).toBe(1)
+    expect(push(sha('HEAD~1'), '0'.repeat(40)).exitCode).toBe(0)
   })
 })
