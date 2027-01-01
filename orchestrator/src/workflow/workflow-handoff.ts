@@ -9,6 +9,7 @@ import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
 import { refuseUnsupportedFlow } from './flow-cursor-row.ts'
+import { refuseLegacyFlowDefinition } from './flow-kind-steps.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { refuseTaskFlowStageConflict } from './task-flow.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
@@ -16,6 +17,7 @@ import { openWorkflowQuestionForCursor, taskFlowReadStore } from './task-flow-st
 import { type TaskFlowIntentInput, workflowStageInsert } from './task-flow-store-types.ts'
 import type { CommitCountPort } from './workflow-compose-branch.ts'
 import { readCommitsPastLanding, workflowComposeBranchRefusal } from './workflow-compose-branch.ts'
+import { projectTrialsFlows } from './workflow-compose-flow.ts'
 import { adoptWorkflowTask } from './workflow-cursor-adoption.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { storedCursorAutonomyForComposition } from './workflow-cursor-autonomy.ts'
@@ -173,6 +175,7 @@ async function validateHandoffTarget(input: HandoffInput, d: Database) {
     input.live.resolution,
     expanded,
   )
+  refuseLegacyFlowDefinition(composition, projectTrialsFlows(row.project, d))
   if (!composition.mode)
     throw new Error(`workflow "${input.workflow}" needs a mode; pass --mode <slug>`)
   if (composition.needs.arguments)

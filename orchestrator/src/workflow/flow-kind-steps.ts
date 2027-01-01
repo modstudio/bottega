@@ -1,4 +1,6 @@
 // concern: decide the entry step of a keyed workflow mode
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { LIFECYCLE_FLOW_KINDS } from '../../../shared/lifecycle-contract.ts'
 import type { Project } from '../project/project-read.ts'
 import type { StepCatalogueDefinition } from './step-catalogue-definition.ts'
 import { type ClosedStep, skippedClosedStep } from './workflow-cursor-trail.ts'
@@ -11,6 +13,25 @@ import {
   stepSettingCommand,
 } from './workflow-step-plan.ts'
 import { selectProjectSteps } from './workflow-step-selection.ts'
+
+export function isFlowDefinition({ modes }: WorkflowDefinition): boolean {
+  return (
+    modes.some(({ slug }) => slug === 'explore') &&
+    modes.some(({ slug }) => LIFECYCLE_FLOW_KINDS.some((kind) => kind === slug))
+  )
+}
+
+export function refuseLegacyFlowDefinition(
+  composition: { flowOnly: boolean; project: string; workflow: { slug: string } },
+  trial: boolean,
+) {
+  if (!composition.flowOnly) return
+  const { workflow, project } = composition
+  const remedy = trial
+    ? `open a flow with ${PLATFORM_SLUG} workflow compose ${workflow.slug} --project ${project}`
+    : `project ${project} does not open flows; use ${PLATFORM_SLUG} workflow compose with explore, plan-task, fix-defect, ship-task, or operate`
+  throw new Error(`workflow ${workflow.slug} runs only as a flow; ${remedy}`)
+}
 
 type Slug = { slug: string }
 type Mode<Step> = { slug: string; steps: readonly Step[] }
@@ -91,9 +112,10 @@ export function kindEntrySkips(
   at: string,
   closed: readonly ClosedStep[] = [],
   open?: { slug: string; ordinal: number },
+  because = `task ${key} was given to the flow`,
 ): ClosedStep[] {
   const closedSlugs = new Set(closed.map(({ slug }) => slug))
-  const reason = { because: `task ${key} was given to the flow` }
+  const reason = { because }
   const skipped = shared.flatMap(({ slug }, ordinal) =>
     slug === open?.slug || !closedSlugs.has(slug)
       ? [skippedClosedStep(slug, ordinal, at, reason)]

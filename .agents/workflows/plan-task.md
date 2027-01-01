@@ -9,20 +9,13 @@ modes:
     title: Plan a feature
     entry: Does the work add or change user-visible behavior?
     steps:
-      - dedupe
-      - refresh
-      - discover
-      - suggest-collaborators
-      - research
-      - prior-art
-      - design
+      - sequence: feature-research
       - step: design-signoff
         when:
           step: design
           outcome:
             - schema-or-names
-      - decompose
-      - signoff
+      - sequence: finish-plan
       - write
       - start
   - slug: fix

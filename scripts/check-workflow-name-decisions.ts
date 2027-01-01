@@ -13,8 +13,8 @@ const exceptions: Record<string, { count: number; reason: string }> = {
     reason: 'Built-in seed metadata is keyed by workflow name.',
   },
   'orchestrator/src/workflow/workflow-child-service.ts': {
-    count: 2,
-    reason: 'Child start selects and composes legacy cursors by name.',
+    count: 1,
+    reason: 'Child start composes legacy cursors by name.',
   },
   'hub/src/friction-report/queries.ts': {
     count: 1,

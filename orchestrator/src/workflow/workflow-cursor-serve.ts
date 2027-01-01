@@ -35,6 +35,7 @@ import {
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
 import type { CursorTrailEntry } from './workflow-cursor-trail.ts'
+import { isClosedStep } from './workflow-cursor-trail.ts'
 import {
   cursorOwnerAfter,
   cursorValue,
@@ -483,7 +484,12 @@ async function servedWorkflowStep(
       decision.slug,
       prepared.input.effectiveArgs,
       database,
-      prepared.input.selection,
+      {
+        ...prepared.input.selection,
+        flowClosed: isFlowCursor(row)
+          ? (JSON.parse(row.closed) as CursorTrailEntry[]).filter(isClosedStep)
+          : undefined,
+      },
       cursorAutonomy(row, live),
       prepared.expanded,
       releasedArguments(JSON.parse(row.closed) as CursorTrailEntry[]),

@@ -12,6 +12,7 @@ import { isFlowCursor } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
 import { listedPinnedDefinition } from './flow-read-store.ts'
 import { assignFlowTask } from './flow-task.ts'
+import { flowWorkContract } from './flow-work-contract.fixture.ts'
 import { hostedStage } from './task-flow-store-record.fixture.ts'
 import { returnWorkflowFlow } from './workflow-back.ts'
 import { composeNumberedFlow } from './workflow-compose-flow.ts'
@@ -21,7 +22,7 @@ import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { renderWorkflowStep } from './workflow-render.ts'
 import { composeWorkflow } from './workflows.ts'
 
-type Fixture = {
+export type FlowTaskFixture = {
   database: Database
   record: RecordLifecycleClient
   projectId: string
@@ -31,7 +32,9 @@ type Fixture = {
   hosted: boolean
   setHostedCursor(cursor: ReturnType<typeof hostedStage>): void
 }
-type WithFixture = (use: (fixture: Fixture) => Promise<void>) => Promise<void>
+type Fixture = FlowTaskFixture
+export type WithFlowTaskFixture = (use: (fixture: Fixture) => Promise<void>) => Promise<void>
+type WithFixture = WithFlowTaskFixture
 const destination = { destinationSpaceId: '' }
 
 function command(project: string, database: Database, taskId = newRecordId()) {
@@ -386,6 +389,7 @@ export function flowTaskContract(project: string, withFixture: WithFixture) {
   kindComposeCases(project, withFixture)
   conditionalEntryCases(project, withFixture)
   earlyEndingCase(project, withFixture)
+  flowWorkContract(project, withFixture)
   keyCases(project, withFixture)
   assignmentCases(project, withFixture)
   leaseCase(project, withFixture)
@@ -908,7 +912,7 @@ function seedEarlyEnding(fixture: Fixture) {
       {
         slug: 'default',
         steps: [
-          'choose',
+          { step: 'choose', endsAt: { close: 'closing' } },
           'regular',
           { step: 'conditional', when: { step: 'choose', outcome: ['close'] } },
           'closing',
@@ -925,9 +929,7 @@ function seedEarlyEnding(fixture: Fixture) {
       actions: [],
       autonomy: 'auto',
       needs: [],
-      ...(slug === 'choose'
-        ? { outcomes: ['close', 'continue'], endsAt: { close: 'closing' } }
-        : {}),
+      ...(slug === 'choose' ? { outcomes: ['close', 'continue'] } : {}),
     })),
   )
 }

@@ -1,8 +1,10 @@
 // concern: compose and serve the selected workflow representation
+
 import type { Database } from 'bun:sqlite'
 import { db } from '../database/db.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
 import { isFlowCursor } from './flow-cursor-row.ts'
+import { refuseLegacyFlowDefinition } from './flow-kind-steps.ts'
 import { type CommitCountPort, readCommitsPastLanding } from './workflow-compose-branch.ts'
 import { followComposeTaskClaim } from './workflow-compose-claim.ts'
 import {
@@ -69,6 +71,7 @@ export const workflowComposeWithCursor =
     const composeFresh = (values: Record<string, string>) =>
       composeWorkflow(slug, project, mode, values, d, selection, live.resolution)
     const shape = composeWorkflow(slug, project, mode, args, d, { ...selection, previewOnly: true })
+    if (!trial) refuseLegacyFlowDefinition(shape, trial)
     if (!shape.mode || shape.needs.arguments)
       return { ...shape, cursor: null, graduated: undefined }
     await refuseLocalComposeBranch(

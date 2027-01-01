@@ -846,6 +846,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../record/lifecycle-client-selection.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor.ts', [
+    './workflow-flow-close.ts',
     './workflow-compose-with-cursor.ts',
     './flow-cursor-row.ts',
     './workflow-step-plan.ts',

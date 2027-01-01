@@ -14,6 +14,7 @@ import { namingFindings } from '../shared/prose/naming-rule.ts'
  */
 const DISPATCH_PROOFS: ReadonlyMap<string, readonly string[]> = new Map([
   ['apply-findings', ['no-accepted-findings']],
+  ['build', ['change-built']],
   ['fix-defect-fix', ['change-built']],
   ['implement-fix', ['change-built']],
   ['review-lenses', ['no-lens-owed']],

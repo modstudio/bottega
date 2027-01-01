@@ -14,6 +14,7 @@ import { fixesDefect } from './work-phase.ts'
 import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
+import type { ClosedStep } from './workflow-cursor-trail.ts'
 import {
   suppliedCursorTreeArguments,
   type WorkflowChangeTreeResolver,
@@ -47,6 +48,24 @@ function composedKindEntry(
     kind,
     project,
   })
+}
+
+function entryFromEpic(
+  entry: ReturnType<typeof composedKindEntry>,
+  epic: { number: number; closed: readonly ClosedStep[] } | undefined,
+) {
+  if (!entry) return undefined
+  const start = epic ? entry.mode.steps.findIndex(({ slug }) => slug === 'start') : -1
+  const closed = new Set(epic?.closed.map(({ slug }) => slug))
+  const beforeStart = entry.mode.steps.slice(0, start)
+  if (!epic || start < entry.ordinal || !beforeStart.every(({ slug }) => closed.has(slug)))
+    return { ...entry, inheritedFrom: undefined }
+  return {
+    ...entry,
+    ordinal: start,
+    shared: beforeStart,
+    inheritedFrom: `planned in epic flow ${epic.number}`,
+  }
 }
 
 async function taskFlow(selection: Selection, key: string) {
@@ -116,6 +135,7 @@ export async function composeNumberedFlow(
   context: WorkflowCursorContext,
   database: Database,
   beforeStart: () => Promise<void>,
+  epic?: { number: number; closed: readonly ClosedStep[] },
 ) {
   const session = context.session
   if (!session) throw new Error('flow compose requires an active session identity')
@@ -152,7 +172,10 @@ export async function composeNumberedFlow(
   }
   const mode = composition.mode!.slug
   const kind = modeKind(mode)
-  const entry = composedKindEntry(composition, kind, key, selection.project, database)
+  const entry = entryFromEpic(
+    composedKindEntry(composition, kind, key, selection.project, database),
+    epic,
+  )
   const advance = entry && advanceKindEntry(entry, [])
   await beforeStart()
   change = await saveComposedFlow({
@@ -175,7 +198,17 @@ export async function composeNumberedFlow(
           stepPlan: entry ? entry.stepPlan : (recordedStepPlan(composition) ?? null),
         },
         advance?.step ?? composition.steps[0]!,
-        entry && advance && kindEntrySkips(entry.shared, advance, key, flow.createdAt),
+        entry &&
+          advance &&
+          kindEntrySkips(
+            entry.shared,
+            advance,
+            key,
+            flow.createdAt,
+            [],
+            undefined,
+            entry.inheritedFrom,
+          ),
       )
     },
     readAssigned: () => taskFlow(scoped, key),

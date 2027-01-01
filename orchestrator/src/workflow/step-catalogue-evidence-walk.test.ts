@@ -13,6 +13,7 @@ import {
   type FloorDecision,
   type ValidatedEvidence,
 } from './workflow-floor.ts'
+import { cursorStepOutcomes } from './workflow-flow-close.ts'
 import type { StepRunObligation, WorkflowRunChainEvidence } from './workflow-run-obligation.ts'
 import {
   gatherStepQuestionEvidenceFromRows,
@@ -296,7 +297,10 @@ function catalogueKeys(): string[] {
   for (const workflow of tracked.workflows.filter(({ slug }) => WALKED_WORKFLOWS.includes(slug)))
     for (const mode of workflow.definition.modes)
       for (const { slug } of expandWorkflowModeSteps(mode.steps, tracked.sequences)) {
-        const outcomes = tracked.steps.find((step) => step.slug === slug)?.outcomes
+        const outcomes = cursorStepOutcomes(
+          tracked.steps.find((step) => step.slug === slug)!,
+          false,
+        )
         if (!outcomes?.length) keys.add(slug)
         for (const outcome of outcomes ?? []) keys.add(`${slug}:${outcome}`)
       }
@@ -347,7 +351,9 @@ describe('step evidence walk', () => {
       const sample = samples[key]!
       const catalogued = tracked.steps.find((step) => step.slug === sample.step)!
       if (!sample.handoff)
-        expect(decideStepOutcome(sample.step, catalogued.outcomes, sample.outcome)).toEqual({
+        expect(
+          decideStepOutcome(sample.step, cursorStepOutcomes(catalogued, false), sample.outcome),
+        ).toEqual({
           action: 'allow',
         })
       const decision = decideClose(sample)

@@ -63,6 +63,7 @@ import {
 import { refuseForeignKeylessCursor } from './workflow-floor-apply.ts'
 import { type FloorEvidencePorts, productionFloorPorts } from './workflow-floor-evidence.ts'
 import { withReplayedFloorEvidenceAsync } from './workflow-floor-evidence-replay.ts'
+import { cursorClosingStep, cursorStepOutcomes } from './workflow-flow-close.ts'
 import type { CursorSummary } from './workflow-handoff-types.ts'
 import { refuseKeylessStepClose } from './workflow-keyless-close.ts'
 import { refuseHeldFlow, renewOwnedFlow } from './workflow-lease-renewal.ts'
@@ -219,10 +220,21 @@ async function closeFloorsForStep(
   callerSession?: string | null,
   stageExitPorts?: StageExitPorts,
 ) {
-  const currentStep = composition.steps[row.ordinal]!
-  const outcomeDecision = decideStepOutcome(currentStep.slug, currentStep.outcomes, outcome)
-  if (outcomeDecision.action === 'refuse') throw new Error(outcomeDecision.message)
   const closed = JSON.parse(row.closed) as CursorTrailEntry[]
+  const numbered = isFlowCursor(row)
+  const currentStep = cursorClosingStep(
+    composition.steps[row.ordinal]!,
+    numbered,
+    closed.filter(isClosedStep),
+    outcome,
+    composition.facts,
+  )
+  const outcomeDecision = decideStepOutcome(
+    currentStep.slug,
+    cursorStepOutcomes(currentStep, numbered),
+    outcome,
+  )
+  if (outcomeDecision.action === 'refuse') throw new Error(outcomeDecision.message)
   const advance = decideConditionalAdvance(
     composition.steps,
     effectiveClosedSteps(closed),

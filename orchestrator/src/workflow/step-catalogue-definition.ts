@@ -20,7 +20,6 @@ export type CatalogueStep = {
   outcomes?: string[]
   rulingOutcomes?: string[]
   outcomeFloors?: Record<string, FloorKind[]>
-  endsAt?: Record<string, string>
   reenter?: { to: string; outcome: string }
   deferrable?: FloorKind[]
   expectedExitCodes?: Record<string, number>

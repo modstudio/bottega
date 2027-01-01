@@ -97,6 +97,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     'bun:sqlite',
   ]),
   module('orchestrator/src/workflow/flow-kind-steps.ts', [
+    '../../../shared/lifecycle-contract.ts',
     '../../../shared/brand.ts',
     '../project/project-read.ts',
     './step-catalogue-definition.ts',
@@ -297,6 +298,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-cursor-trail.ts',
   ]),
   module('orchestrator/src/workflow/workflow-compose-flow.ts', [
+    './workflow-cursor-trail.ts',
     './workflow-pinned-versions.ts',
     './flow-kind-steps.ts',
     './workflow-tree-handles.ts',
@@ -318,6 +320,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     'bun:sqlite',
   ]),
   module('orchestrator/src/workflow/workflow-compose-with-cursor.ts', [
+    './flow-kind-steps.ts',
     '../database/db.ts',
     './autonomy.ts',
     './flow-cursor-row.ts',
@@ -432,6 +435,10 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-task-tree.ts',
   ]),
   module('orchestrator/src/workflow/workflow-child-service.ts', [
+    '../../../shared/brand.ts',
+    './flow-cursor-row.ts',
+    './flow-kind-steps.ts',
+    './workflow-compose-flow.ts',
     './work-phase.ts',
     'bun:sqlite',
     '../board/board-claim-policy.ts',
@@ -464,6 +471,8 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-task-reference.ts',
   ]),
   module('orchestrator/src/workflow/workflow-handoff.ts', [
+    './flow-kind-steps.ts',
+    './workflow-compose-flow.ts',
     './flow-cursor-row.ts',
     './workflow-cursor-project.ts',
     './workflow-step-plan.ts',
@@ -532,6 +541,10 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-definition.ts',
   ]),
   module('orchestrator/src/workflow/workflow-step-selection.ts', [
+    './step-catalogue-definition.ts',
+    './workflow-definition.ts',
+    './workflow-flow-close.ts',
+    './workflow-project-facts.ts',
     '../project/project-read.ts',
     './autonomy.ts',
     './step-catalogue.ts',
@@ -873,6 +886,8 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../project/projects.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-compose.ts', [
+    './flow-kind-steps.ts',
+    './workflow-compose-flow.ts',
     './workflow-tree-handles.ts',
     './work-phase.ts',
     './workflow-step-plan.ts',

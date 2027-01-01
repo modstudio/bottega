@@ -229,6 +229,7 @@ export async function serveWorkflowAdvanceStep(
           catalogueVersion: row.catalogue_version,
           catalogueVersionRecordId: row.catalogue_version_record_id,
           stepPlan: storedStepPlan(row.step_plan),
+          flowClosed: isFlowCursor(row) ? closed.filter(isClosedStep) : undefined,
         },
         cursorAutonomy(row, live),
         composition.cursorBinding,

@@ -81,6 +81,7 @@ export const healthModules = [
   {
     file: 'orchestrator/src/health/doctor-record.ts',
     allowed: [
+      'orchestrator/src/workflow/workflow-space-parity.ts',
       'bun:sqlite',
       'shared/brand.ts',
       'shared/record-remedies.ts',

@@ -5,6 +5,9 @@ lifecycle: plan
 step: signoff
 floor:
   - recorded-artifact
+outcomes:
+  - written
+  - recorded
 jobs: []
 autonomy: auto
 needs:
@@ -22,3 +25,7 @@ An update replaces a description the task already has; the hub tracker requires 
 Keep one plan document per task. When `{{key}}` already has one, revise it rather than adding a second: with `bottega task doc put`, run it again with `--version <token>`, which its refusal prints; otherwise use `{{tracker.actions.document-update}}` with the plan document reference that the `{{tracker.actions.get}}` read-back lists. Workflow step texts stay in the workflow record and are never copied onto the task; the plan document is the authored synthesis.
 
 This step is done when the tracker returns the created or updated task, a read-back with `{{tracker.actions.get}}` confirms its key and a description holding only the outcome, acceptance criteria and, on an epic, the status section, and reading the plan document with `{{tracker.actions.document-read}}` using the plan document reference that the `{{tracker.actions.get}}` read-back lists confirms its body matches the approved plan.
+
+<!-- flow -->
+Close with `written` when the approved work will proceed, or `recorded` when the task is written and will wait for another time.
+<!-- end -->

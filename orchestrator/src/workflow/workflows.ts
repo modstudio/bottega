@@ -13,6 +13,7 @@ import {
   resolveAutonomy,
   type WorkflowAutonomyResolution,
 } from './autonomy.ts'
+import { isFlowDefinition } from './flow-kind-steps.ts'
 import {
   compatibleCatalogueStep,
   productionStepCatalogue,
@@ -28,6 +29,7 @@ import { BUILT_IN_WORKFLOW_AUTHOR } from './workflow-built-ins.ts'
 import { boundChangeTreeLine, type CursorChangeBinding } from './workflow-cursor-format.ts'
 import { admitsDeclaredValue, type TolerateUnknownValue } from './workflow-declared-values.ts'
 import type { WorkflowDefinition, WorkflowMode, WorkflowModeStep } from './workflow-definition.ts'
+import { cursorClosingStep, cursorStepBody, servedOutcomeFields } from './workflow-flow-close.ts'
 import { workflowHostedSpace } from './workflow-hosted-space.ts'
 import { owedStepArguments } from './workflow-owed-arguments.ts'
 import {
@@ -47,21 +49,18 @@ import {
   composedSteps,
   enabledSuccessor,
   refuseOffStep,
+  renderedStepDetails,
   selectProjectSteps,
 } from './workflow-step-selection.ts'
 import {
   expandWorkflowSteps,
   inspectWorkflowSteps,
-  isConditionalStep,
+  isModeStepEntry,
   isSequenceReference,
   workflowConditionErrors,
   workflowModeStepError,
 } from './workflow-step-sequences.ts'
-import {
-  keylessTrackerActionMetadata,
-  resolveWorkflowStepTemplates,
-  resolveWorkflowTemplate,
-} from './workflow-template.ts'
+import { resolveWorkflowTemplate } from './workflow-template.ts'
 import {
   selectCatalogueVersion,
   selectWorkflowVersion,
@@ -149,7 +148,7 @@ function workflowModeReferenceErrors(
   if (!catalogue) return []
   const entries = mode.steps.filter(
     (entry): entry is WorkflowModeStep =>
-      typeof entry === 'string' || isSequenceReference(entry) || isConditionalStep(entry),
+      typeof entry === 'string' || isSequenceReference(entry) || isModeStepEntry(entry),
   )
   const stepNames = new Set(catalogue.steps.map((step) => step.slug))
   const inspection = inspectWorkflowSteps(entries, catalogue.sequences ?? [], stepNames)
@@ -885,6 +884,7 @@ export function composeWorkflow(
     project: projectName,
     catalogue: { record_id: catalogue.record_id, version: catalogue.n },
     mode: mode ? { slug: mode.slug, title: mode.title } : null,
+    flowOnly: isFlowDefinition(definition),
     declaredArguments: definition.arguments,
     arguments: args,
     steps: composedSteps(
@@ -968,22 +968,16 @@ export function getWorkflowStep(
     mergedChangeSources(d),
     cursorBinding,
   )
-  const values: Record<string, unknown> = { project: projectName, ...args, ...facts }
-  const keylessTrackerActionPaths = new Set<string>()
-  const resolve = (template: string) =>
-    resolveWorkflowTemplate(template, values, {
-      argumentNames: new Set(definition.arguments.map(({ name }) => name)),
-      project: project.name,
-      key: args.key,
-      onKeylessTrackerAction: (path) => keylessTrackerActionPaths.add(path),
-    })
-  const templates = resolveWorkflowStepTemplates(step, resolve)
-  const next = enabledSuccessor({ ...served, selectedMode, containingModes })
   return {
-    ...step,
-    floor: templates.floor,
-    expectedStatus: templates.expectedStatus,
-    commandEvidence: step.commandEvidence,
+    ...renderedStepDetails({
+      step,
+      definition,
+      project: projectName,
+      args,
+      facts,
+      flow: selection.flowClosed,
+      entry: selectedMode?.steps.find(({ slug }) => slug === stepSlug),
+    }),
     resolvedAutonomy: effectiveAutonomy.steps[step.slug]!,
     workflow: slug,
     version: row.n,
@@ -991,9 +985,7 @@ export function getWorkflowStep(
     project: projectName,
     mode: selectedMode?.mode.slug,
     facts,
-    body: templates.body,
-    ...keylessTrackerActionMetadata(keylessTrackerActionPaths),
-    next,
+    next: enabledSuccessor({ ...served, selectedMode, containingModes }),
     ...autonomyNoticeOutput(autonomy, projectName),
   }
 }

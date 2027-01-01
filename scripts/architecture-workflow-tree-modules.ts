@@ -12,6 +12,16 @@ const module = (file: string, allowed: string[]): WorkflowTreeModule => ({
 })
 
 export const workflowTreeModules: WorkflowTreeModule[] = [
+  module('orchestrator/src/workflow/workflow-flow-close.ts', [
+    '../../../shared/brand.ts',
+    './step-catalogue-definition.ts',
+    './workflow-cursor-trail.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-space-parity.ts', [
+    'bun:sqlite',
+    '../../../shared/brand.ts',
+    './workflow-tree.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-command-project.ts', [
     'node:path',
     '../../../shared/git.ts',

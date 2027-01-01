@@ -80,7 +80,6 @@ const stepIdentityFrontMatter = (step: CatalogueStep) => ({
   ...(step.outcomes?.length ? { outcomes: step.outcomes } : {}),
   ...(step.rulingOutcomes?.length ? { rulingOutcomes: step.rulingOutcomes } : {}),
   ...(step.outcomeFloors ? { outcomeFloors: step.outcomeFloors } : {}),
-  ...(step.endsAt ? { endsAt: step.endsAt } : {}),
   ...(step.reenter ? { reenter: step.reenter } : {}),
 })
 
@@ -244,7 +243,6 @@ const STEP_FRONTMATTER_KEY_SCHEMA = {
   rulingOutcomes: true,
   outcomeFloors: true,
   reenter: true,
-  endsAt: true,
   deferrable: true,
   expectedExitCodes: true,
   expectedStatus: true,
@@ -297,9 +295,6 @@ function parsedCatalogueStep(
     ...rulingOutcomesFrom(frontMatter),
     ...outcomeFloorsFrom(frontMatter),
     ...reenterFrom(frontMatter),
-    ...(frontMatter.endsAt === undefined
-      ? {}
-      : { endsAt: frontMatter.endsAt as CatalogueStep['endsAt'] }),
     ...(frontMatter.deferrable === undefined
       ? {}
       : { deferrable: frontMatter.deferrable as CatalogueStep['deferrable'] }),

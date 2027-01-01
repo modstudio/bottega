@@ -24,6 +24,7 @@ import {
 } from '../record/record-task-flow-write-target.ts'
 import type { AutonomyResolution } from './autonomy.ts'
 import { exploreGraduation } from './explore-graduation.ts'
+import { refuseLegacyFlowDefinition } from './flow-kind-steps.ts'
 import { refuseTaskFlowStageConflict } from './task-flow.ts'
 import { taskFlowState } from './task-flow-decision.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
@@ -43,6 +44,7 @@ import {
   workflowComposeBranchRefusal,
 } from './workflow-compose-branch.ts'
 import { planTaskComposeChange } from './workflow-compose-change.ts'
+import { projectTrialsFlows } from './workflow-compose-flow.ts'
 import { decidePlanTaskNoteProvenance } from './workflow-compose-note-provenance.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { storedCursorAutonomyForComposition } from './workflow-cursor-autonomy.ts'
@@ -546,6 +548,7 @@ export async function insertWorkflowCursor(
   listNotes: ListWorkflowNotesPort = listPromotedNotesForWorkflow,
   resolveChange?: WorkflowChangeTreeResolver,
 ): Promise<SelectableCursorRow> {
+  refuseLegacyFlowDefinition(composition, projectTrialsFlows(composition.project, database))
   const refusal = workflowComposeBranchRefusal({
     workflow: composition.workflow.slug,
     project: composition.project,
