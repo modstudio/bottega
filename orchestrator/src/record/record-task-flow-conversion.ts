@@ -8,6 +8,13 @@ export function* planForConversion(input: LifecycleConversion, sqlite: boolean, 
   const columns = sqlite
     ? 'session_id, number, args AS arguments, ordinal, last_advanced_machine_id AS machine'
     : 'session_id, number, arguments, active_ordinal AS ordinal, last_advanced_machine_id AS machine'
+  // Every writer of these two tables locks task_flow before its stage.
+  if (!sqlite && input.apply)
+    yield* rows(
+      'SELECT id FROM task_flow WHERE open_stage_record_id=? AND space_id=? FOR UPDATE',
+      input.cursorId,
+      spaceId,
+    )
   return yield* one(
     `SELECT ${columns} FROM ${stage}
      WHERE ${sqlite ? 'record_id=? AND project_record_id=?' : 'id=? AND project_id=? AND space_id=?'}

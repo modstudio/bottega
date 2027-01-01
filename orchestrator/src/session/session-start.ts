@@ -129,7 +129,10 @@ async function sessionWorkflow(
   const prompt = dependencies.source === 'user-prompt'
   if (project && session && projectTrialsFlows(project.name, database))
     return trialSessionWorkflow(project.name, session, database, prompt)
-  if (prompt) return { cursor: null, line: '' }
+  if (prompt) {
+    if (session) markSessionPrompt(session)
+    return { cursor: null, line: '' }
+  }
   return legacySessionWorkflow(cwd, project?.name, session, database)
 }
 
