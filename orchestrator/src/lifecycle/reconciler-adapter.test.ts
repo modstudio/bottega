@@ -53,7 +53,7 @@ beforeEach(() => {
 })
 afterEach(() => restoreAuthority())
 
-test('process claims drop own groups and exclusions while retaining foreign holders', () => {
+test('process claims drop own groups, their descendants and exclusions while retaining foreign holders', () => {
   expect(
     filterProcessClaims({
       tree: '/project/tree',
@@ -62,12 +62,15 @@ test('process claims drop own groups and exclusions while retaining foreign hold
         [42, '/project/tree'],
         [43, '/project/tree'],
         [44, '/project/other'],
+        [46, '/project/tree'],
       ]),
       processFacts: [
-        { pid: 41, pgid: 41 },
-        { pid: 42, pgid: 42 },
-        { pid: 43, pgid: 43 },
-        { pid: 44, pgid: 44 },
+        { pid: 41, ppid: 1, pgid: 41 },
+        { pid: 42, ppid: 1, pgid: 42 },
+        { pid: 43, ppid: 1, pgid: 43 },
+        { pid: 44, ppid: 1, pgid: 44 },
+        { pid: 45, ppid: 42, pgid: 45 },
+        { pid: 46, ppid: 45, pgid: 46 },
       ],
       excludedPids: new Set([41]),
       ownGroups: new Set([42]),

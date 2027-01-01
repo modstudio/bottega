@@ -40,6 +40,7 @@ import {
 import { linkedNodeModules, permittedNodeModuleCarvebacks } from './node-module-read-carvebacks.ts'
 import { assembleAreaReadProfile } from './sandbox-area-read-profile.ts'
 import { launchWithSandboxRuntime, resetSandboxRuntime } from './sandbox-runtime.ts'
+import { shellCommand } from './sandbox-shell-command.ts'
 import { sandboxDeveloperDirectory, sandboxToolchainPrefix } from './sandbox-toolchain-path.ts'
 import { missingWritableRoots, WritableRootRefusalError } from './sandbox-writable-roots.ts'
 import { protectSshTargets, sshDenyWritePaths } from './ssh-protected-paths.ts'
@@ -674,17 +675,6 @@ export function sandboxRuntimeConfig(profile: SandboxRuntimeConfig): LibrarySand
       denyWrite: filesystem.denyWrite,
     },
   }
-}
-
-/** Quote argv into the command input that sandbox-runtime wraps behind an argv shell launch; mirrors the runtime's unexported utils/shell-quote so the srt CLI and this adapter re-parse identically. */
-function shellCommand(argv: string[]): string {
-  return argv
-    .map((arg) => {
-      if (arg === '') return "''"
-      if (/^[A-Za-z0-9_./:@+,-][A-Za-z0-9_./:=@+,-]*$/.test(arg)) return arg
-      return `'${arg.replaceAll("'", `'"'"'`)}'`
-    })
-    .join(' ')
 }
 
 /** Initialize the run-scoped manager and return an argv-safe sandbox launch. */

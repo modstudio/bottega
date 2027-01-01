@@ -1,9 +1,10 @@
 // concern: on-demand services owned by a change tree
 /** Starts declared tree services and safely stops their recorded process groups. */
 
-import { closeSync, mkdirSync, openSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { closeSync, existsSync, mkdirSync, openSync, rmSync } from 'node:fs'
 import { createConnection } from 'node:net'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { startBoundedSync, startDetachedProcessGroup } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
@@ -14,9 +15,11 @@ import { type TerminateResult, terminateProcessGroup } from '../idle-kill.ts'
 import type { PhaseService } from '../recipe/recipe-schema.ts'
 import { stepCommandPlan } from '../recipe/recipe-step.ts'
 import type { RecipeAllocations } from '../recipe/tracked-recipe-types.ts'
+import { ancestorChain } from '../resources/session-process-anchoring.ts'
 import { type ChangeTreeChild, writeChangeTreeChild } from './change-tree-child-write.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import type { TreeServiceConfinement } from './tree-service-confinement.ts'
+import { treeServiceLinuxParent, treeServiceLinuxWrapper } from './tree-service-linux-wrapper.ts'
 
 const DEFAULT_READY_TIMEOUT_SECONDS = 30
 const SERVICE_STOP_GRACE_MS = 5_000
@@ -108,17 +111,19 @@ const pathInside = (path: string, tree: string) => path === tree || path.startsW
 export function filterProcessClaims(input: {
   tree: string
   cwdByPid: ReadonlyMap<number, string>
-  processFacts: readonly { pid: number; pgid: number }[]
+  processFacts: readonly { pid: number; ppid: number; pgid: number }[]
   excludedPids: ReadonlySet<number>
   ownGroups: ReadonlySet<number>
 }): string[] {
   const processFacts = new Map(input.processFacts.map((fact) => [fact.pid, fact]))
+  const inOwnGroup = (pid: number) => input.ownGroups.has(processFacts.get(pid)?.pgid ?? Number.NaN)
+  const isOwn = (pid: number) =>
+    input.ownGroups.size > 0 &&
+    (inOwnGroup(pid) || ancestorChain(pid, input.processFacts).some(inOwnGroup))
   return [...input.cwdByPid]
     .filter(
       ([pid, cwd]) =>
-        !input.excludedPids.has(pid) &&
-        !input.ownGroups.has(processFacts.get(pid)?.pgid ?? Number.NaN) &&
-        pathInside(resolve(cwd), input.tree),
+        !input.excludedPids.has(pid) && pathInside(resolve(cwd), input.tree) && !isOwn(pid),
     )
     .map(([pid]) => String(pid))
 }
@@ -198,7 +203,11 @@ export function treeServiceLeaseHeldError(taskKey: string): Error {
   )
 }
 
+type ServiceListener = { readonly fd: number; stop(closeActiveConnections: boolean): void }
+
 type StartTreeServicesDeps = {
+  closedNetwork: boolean
+  listen(port: number): ServiceListener
   now(): number
   sleep(ms: number): Promise<void>
   alive(pid: number): boolean
@@ -206,7 +215,13 @@ type StartTreeServicesDeps = {
   probeTcp(port: number): Promise<boolean>
   probeExec(argv: string[], cwd: string, env: Record<string, string>): boolean
   confine(argv: string[], env: Record<string, string>): Promise<string[]>
-  spawn(argv: string[], cwd: string, env: Record<string, string>, log: string): SpawnedService
+  spawn(
+    argv: string[],
+    cwd: string,
+    env: Record<string, string>,
+    log: string,
+    extraDescriptors?: readonly number[],
+  ): SpawnedService
   terminateSpawn(pid: number): Promise<TerminateResult>
   stop(child: ServiceChild): Promise<ChildUndoResult>
   logPath(treeName: string, serviceName: string): string
@@ -253,6 +268,15 @@ export async function tcpReady(port: number): Promise<boolean> {
 }
 
 const defaultDeps: StartTreeServicesDeps = {
+  closedNetwork: false,
+  // Bun exposes the listening fd at runtime. The bundled Bun types omit it.
+  listen: (port) =>
+    Bun.listen({
+      hostname: '127.0.0.1',
+      port,
+      exclusive: true,
+      socket: { data() {} },
+    }) as Bun.TCPSocketListener & ServiceListener,
   now: Date.now,
   sleep: (ms) => Bun.sleep(ms),
   alive: pidAlive,
@@ -263,10 +287,16 @@ const defaultDeps: StartTreeServicesDeps = {
   confine: async () => {
     throw new Error('tree service confinement was not bound')
   },
-  spawn: (argv, cwd, env, log) => {
+  spawn: (argv, cwd, env, log, extraDescriptors) => {
     const fd = openSync(log, 'a', 0o600)
     try {
-      const child = startDetachedProcessGroup(argv, { cwd, env, stdout: fd, stderr: fd })
+      const child = startDetachedProcessGroup(argv, {
+        cwd,
+        env,
+        stdout: fd,
+        stderr: fd,
+        ...(extraDescriptors?.length ? { extraDescriptors } : {}),
+      })
       return { pid: child.pid, exitCode: () => child.exitCode }
     } finally {
       closeSync(fd)
@@ -325,20 +355,16 @@ async function recordStartedService(
 }
 
 async function waitUntilReady(
-  input: StartTreeServicesInput,
   declared: PhaseService,
   spawned: SpawnedService,
-  env: Record<string, string>,
-  execPlan: { argv: string[]; cwd: string } | null,
+  probe: () => boolean | Promise<boolean>,
   deps: StartTreeServicesDeps,
 ): Promise<void> {
   const timeoutSeconds = declared.readyTimeoutSeconds ?? DEFAULT_READY_TIMEOUT_SECONDS
   const deadlineMs = deps.now() + timeoutSeconds * 1_000
   for (;;) {
-    const ready =
-      'tcp' in declared.ready
-        ? await deps.probeTcp(input.allocations.ports[declared.ready.tcp]!)
-        : deps.probeExec(execPlan!.argv, execPlan!.cwd, env)
+    const probed = probe()
+    const ready = typeof probed === 'boolean' ? probed : await probed
     const decision = serviceReadinessDecision({
       ready,
       alive: deps.alive(spawned.pid),
@@ -400,6 +426,81 @@ function commandPlans(input: StartTreeServicesInput, declared: PhaseService) {
   return { launch, readiness }
 }
 
+function openServicePort(declared: PhaseService, port: number, deps: StartTreeServicesDeps) {
+  try {
+    return deps.listen(port)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
+    throw new Error(
+      renderRefusalLine(
+        refusal('tree.service-port-busy', `service ${declared.name} port ${port} is busy`, {
+          kind: 'edit',
+          text: `stop the process listening on port ${port}, then retry tree start`,
+        }),
+      ),
+    )
+  }
+}
+
+async function launchLinuxService(
+  input: StartTreeServicesInput,
+  declared: PhaseService,
+  plans: ReturnType<typeof commandPlans>,
+  env: Record<string, string>,
+  deps: StartTreeServicesDeps,
+) {
+  const { launch, readiness } = plans
+  const log = deps.logPath(input.treeName || basename(input.treeRoot), declared.name)
+  const marker = join(dirname(log), `${randomUUID()}.ready`)
+  const portNumbers = [...new Set(declared.ports ?? [])].map(
+    (name) => input.allocations.ports[name]!,
+  )
+  const wrapper = treeServiceLinuxWrapper({
+    argv: launch.argv,
+    ports: portNumbers.map((port, index) => ({ port, fd: index + 3 })),
+    readiness:
+      'tcp' in declared.ready ? { port: input.allocations.ports[declared.ready.tcp]! } : readiness!,
+    marker,
+  })
+  const argv = treeServiceLinuxParent(await deps.confine(['bash', '-c', wrapper], env))
+  const listeners: ServiceListener[] = []
+  try {
+    for (const port of portNumbers) listeners.push(openServicePort(declared, port, deps))
+    rmSync(marker, { force: true })
+    const spawned = deps.spawn(
+      argv,
+      launch.cwd,
+      env,
+      log,
+      listeners.map(({ fd }) => fd),
+    )
+    return { spawned, log, probe: () => existsSync(marker), marker }
+  } finally {
+    for (const listener of listeners) listener.stop(true)
+  }
+}
+
+async function launchService(
+  input: StartTreeServicesInput,
+  declared: PhaseService,
+  deps: StartTreeServicesDeps,
+) {
+  const plans = commandPlans(input, declared)
+  const env = serviceEnvironment(input.environment ?? {})
+  if (deps.closedNetwork) return launchLinuxService(input, declared, plans, env, deps)
+  const launchArgv = await deps.confine(plans.launch.argv, env)
+  const readinessPlan = plans.readiness
+    ? { ...plans.readiness, argv: await deps.confine(plans.readiness.argv, env) }
+    : null
+  const log = deps.logPath(input.treeName || basename(input.treeRoot), declared.name)
+  const spawned = deps.spawn(launchArgv, plans.launch.cwd, env, log)
+  const probe = () =>
+    'tcp' in declared.ready
+      ? deps.probeTcp(input.allocations.ports[declared.ready.tcp]!)
+      : deps.probeExec(readinessPlan!.argv, readinessPlan!.cwd, env)
+  return { spawned, log, probe, marker: null }
+}
+
 async function readinessFailure(
   input: StartTreeServicesInput,
   declared: PhaseService,
@@ -426,22 +527,12 @@ async function readinessFailure(
   )
 }
 
-async function startOneService(
+async function recordAndWaitForService(
   input: StartTreeServicesInput,
   declared: PhaseService,
-  existing: ServiceChild | undefined,
+  { spawned, log, probe }: Awaited<ReturnType<typeof launchService>>,
   deps: StartTreeServicesDeps,
-): Promise<StartTreeServiceResult> {
-  if (serviceAlreadyRunning(existing, deps))
-    return { name: declared.name, status: 'already running' }
-  const plans = commandPlans(input, declared)
-  const env = serviceEnvironment(input.environment ?? {})
-  const launchArgv = await deps.confine(plans.launch.argv, env)
-  const readinessPlan = plans.readiness
-    ? { ...plans.readiness, argv: await deps.confine(plans.readiness.argv, env) }
-    : null
-  const log = deps.logPath(input.treeName || basename(input.treeRoot), declared.name)
-  const spawned = deps.spawn(launchArgv, plans.launch.cwd, env, log)
+): Promise<ServiceChild> {
   const startedAt = deps.startTime(spawned.pid)
   if (!startedAt) {
     const stopped = await deps.terminateSpawn(spawned.pid)
@@ -460,9 +551,27 @@ async function startOneService(
     )
   }
   try {
-    await waitUntilReady(input, declared, spawned, env, readinessPlan, deps)
+    await waitUntilReady(declared, spawned, probe, deps)
   } catch (cause) {
     return readinessFailure(input, declared, written, undo, cause, deps)
+  }
+  return written
+}
+
+async function startOneService(
+  input: StartTreeServicesInput,
+  declared: PhaseService,
+  existing: ServiceChild | undefined,
+  deps: StartTreeServicesDeps,
+): Promise<StartTreeServiceResult> {
+  if (serviceAlreadyRunning(existing, deps))
+    return { name: declared.name, status: 'already running' }
+  const launched = await launchService(input, declared, deps)
+  let written: ServiceChild
+  try {
+    written = await recordAndWaitForService(input, declared, launched, deps)
+  } finally {
+    if (launched.marker) rmSync(launched.marker, { force: true })
   }
   await input.lifecycle.writeResourceObservation(
     written.id,
@@ -484,6 +593,7 @@ export async function startTreeServices(
 ): Promise<StartTreeServiceResult[]> {
   const deps = {
     ...defaultDeps,
+    closedNetwork: input.confinement.closedNetwork,
     confine: input.confinement.launch,
     ...overrides,
   }

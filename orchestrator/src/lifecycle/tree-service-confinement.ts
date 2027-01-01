@@ -10,6 +10,8 @@ import { sandboxLaunchArgv } from '../sandbox/sandbox.ts'
 import { treeServiceProfile } from '../sandbox/tree-service-profile.ts'
 
 export type TreeServiceConfinement = {
+  /** The service cannot be reached from this machine unless its ports are handed in. */
+  closedNetwork: boolean
   launch(argv: string[], environment: Record<string, string>): Promise<string[]>
 }
 
@@ -40,6 +42,8 @@ export function createTreeServiceConfinement(input: {
     logDirectory: input.logDirectory,
   })
   return {
+    // sandbox-runtime gives a command its own network namespace on Linux only.
+    closedNetwork: process.platform === 'linux',
     launch: (argv, environment) =>
       sandboxLaunchArgv(profile, argv[0]!, argv.slice(1), temporaryDirectory, environment),
   }
