@@ -33,7 +33,11 @@ export function workflowSpaceParity(database: Database, spaces: readonly Space[]
   const started = performance.now()
   const source = spaces.find(({ slug }) => slug === PLATFORM_SLUG)
   const refresh = `${PLATFORM_SLUG} record sync`
-  const finished = (lines: string[]) => ({ lines, elapsedMs: performance.now() - started })
+  const finished = (lines: string[], failed = false) => ({
+    lines,
+    failed,
+    elapsedMs: performance.now() - started,
+  })
   if (!source)
     return finished([
       `workflow parity: not checked because membership in space ${PLATFORM_SLUG} is unavailable; run ${refresh}`,
@@ -44,6 +48,7 @@ export function workflowSpaceParity(database: Database, spaces: readonly Space[]
       `workflow parity: space ${source.slug} not checked because its production mirror is empty or exceeds the read limit; run ${refresh}`,
     ])
   const expected = definitions(base)
+  let failed = false
   const lines = spaces
     .filter(({ spaceId }) => spaceId !== source.spaceId)
     .flatMap((space) => {
@@ -55,11 +60,12 @@ export function workflowSpaceParity(database: Database, spaces: readonly Space[]
       const actual = definitions(rows)
       return [...expected].flatMap(([name, definition]) => {
         if (sameWorkflowTreeValue(definition, actual.get(name))) return []
+        failed = true
         const issue = actual.has(name) ? 'differs' : 'is missing'
         return [
           `workflow parity: space ${space.slug} ${name} ${issue}; run ${refresh}, then ${PLATFORM_SLUG} workflow promote-tree --space ${space.slug} --reason "restore shared workflow definitions"`,
         ]
       })
     })
-  return finished(lines)
+  return finished(lines, failed)
 }

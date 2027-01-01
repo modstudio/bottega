@@ -15,7 +15,7 @@ import {
   type ReviewOwedFloorDecision,
 } from './workflow-review-owed-decision.ts'
 
-async function gatherReviewOwedFloor(
+export async function gatherReviewOwedFloor(
   projectName: string,
   args: Record<string, string>,
   database: Database,

@@ -176,5 +176,5 @@ export async function reportRecordDoctor(
   for (const line of workflowParity.lines) presentation.log(line)
   const parity = await historyParity()
   for (const line of parity.lines) presentation.log(line)
-  if (parity.failed) presentation.exitCode(1)
+  if (workflowParity.failed || parity.failed) presentation.exitCode(1)
 }

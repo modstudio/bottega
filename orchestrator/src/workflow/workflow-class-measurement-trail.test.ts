@@ -12,7 +12,11 @@ const floor: Floor = {
   operatorRuling: false,
 }
 
-test('round-trips persisted floor evidence into a trail class measurement', () => {
+test.each([
+  ['implement-fix', false],
+  ['build', false],
+  ['build', true],
+] as const)('reads class measurement when %s is closed (skipped: %p)', (slug, skipped) => {
   const decision = decideFloorSatisfaction({
     floors: [floor],
     evidence: {
@@ -55,14 +59,14 @@ test('round-trips persisted floor evidence into a trail class measurement', () =
       at: '2026-11-24T10:00:00Z',
       evidence: decision.refs,
     },
-    { n: 2, slug: 'implement-fix', note: 'fixed', at: '2026-11-24T11:00:00Z' },
+    { n: 2, slug, skipped, note: 'fixed', at: '2026-11-24T11:00:00Z' },
   ])
   expect(classMeasurementFromClosedSteps(closedStepsFromTrail(trail))).toEqual({
     className: 'reader leak',
     command: "'sh' '-c' 'rg leak | wc -l'",
     count: 3,
     execId: 7,
-    implementClosedAt: '2026-11-24T11:00:00Z',
+    ...(skipped ? {} : { implementClosedAt: '2026-11-24T11:00:00Z' }),
   })
 })
 

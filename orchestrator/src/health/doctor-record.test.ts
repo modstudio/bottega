@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { RECORD_ACTIVE_SPACE_REMEDY } from '../../../shared/record-remedies.ts'
@@ -226,4 +227,64 @@ test('workflow-history parity appends passing elapsed time', async () => {
     'workflow history task_flow: 0 local; 0 on the record — ok',
     'workflow history parity: pass in 3 ms',
   ])
+})
+
+test.each([
+  ['equal', [], false],
+  ['changed', ['workflow work differs'], true],
+  ['missing', ['workflow work is missing'], true],
+  ['extra', [], false],
+  ['empty', ['space alpha not checked'], false],
+  ['no membership', ['not checked because membership'], false],
+] as const)('production definition parity handles %s', async (scenario, expected, failed) => {
+  using database = new Database(':memory:')
+  database.exec(`
+    CREATE TABLE workflow (record_id TEXT, space_id TEXT, slug TEXT);
+    CREATE TABLE workflow_version (workflow_record_id TEXT, definition TEXT, status TEXT, superseded_at TEXT);
+    CREATE TABLE step_catalogue (record_id TEXT, space_id TEXT, slug TEXT);
+    CREATE TABLE step_catalogue_version (catalogue_record_id TEXT, definition TEXT, status TEXT, superseded_at TEXT);
+    INSERT INTO step_catalogue VALUES ('source-cat','source','shared');
+    INSERT INTO step_catalogue_version VALUES ('source-cat','{}','production',NULL);
+    INSERT INTO workflow VALUES ('source-work','source','work');
+    INSERT INTO workflow_version VALUES ('source-work','{"steps":["frame"]}','production',NULL);
+  `)
+  if (scenario !== 'empty')
+    database.exec(`
+    INSERT INTO step_catalogue VALUES ('alpha-cat','space-a','shared');
+    INSERT INTO step_catalogue_version VALUES ('alpha-cat','{}','production',NULL);
+  `)
+  if (scenario !== 'empty' && scenario !== 'missing') {
+    database.run("INSERT INTO workflow VALUES ('alpha-work','space-a','work')")
+    database.run("INSERT INTO workflow_version VALUES ('alpha-work',?,'production',NULL)", [
+      JSON.stringify({ steps: [scenario === 'changed' ? 'close' : 'frame'] }),
+    ])
+  }
+  if (scenario === 'extra')
+    database.exec(`
+    INSERT INTO workflow VALUES ('alpha-extra','space-a','extra');
+    INSERT INTO workflow_version VALUES ('alpha-extra','{}','production',NULL);
+  `)
+  const memberships = [...activeIdentity.memberships]
+  if (scenario !== 'no membership')
+    memberships.push({
+      ...memberships[0]!,
+      space_id: 'source',
+      slug: PLATFORM_SLUG,
+    })
+  const lines: string[] = []
+  const exitCodes: number[] = []
+  await reportRecordDoctor(
+    { log: (line) => lines.push(line), exitCode: (code) => exitCodes.push(code) },
+    async () => ({ ...activeIdentity, memberships }),
+    async () => ({ lines: [], failed: false }),
+    () => true,
+    (action) => action(database),
+  )
+  const reports = lines.filter((line) => line.startsWith('workflow parity:'))
+  expect(reports).toEqual(expected.map((part) => expect.stringContaining(part)))
+  expect(exitCodes).toEqual(failed ? [1] : [])
+  if (failed) expect(reports[0]).toContain(`workflow promote-tree --space alpha`)
+  const timing = lines.find((line) => line.startsWith('workflow parity checked in'))
+  expect(timing).toMatch(/checked in \d+\.\d+ ms/)
+  if (scenario === 'equal') console.log(timing)
 })

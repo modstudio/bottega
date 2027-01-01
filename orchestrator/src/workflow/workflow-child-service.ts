@@ -277,7 +277,7 @@ async function composeChild(
     )
     if (!parent) throw new Error(`${child.key} has no open ancestor epic cursor`)
     const kind = tasks.some(({ parent_key }) => parent_key === child.key) ? 'epic' : 'feature'
-    const slug = 'work'
+    const slug = epic.workflow_slug
     const live = await resolveCompositionLiveAutonomy(
       { slug, project, mode: kind, args, context },
       database,
@@ -299,7 +299,7 @@ async function composeChild(
         kind,
         parentFlowRecordId: null,
         parentEpic: { key: parent.workflow_key, number: parent.id },
-        note: `Epic ${parent.workflow_key}, flow ${parent.id}. Open a defect with ${PLATFORM_SLUG} workflow compose work --mode fix --arg key=${child.key}.`,
+        note: `Epic ${parent.workflow_key}, flow ${parent.id}. Open a defect with ${PLATFORM_SLUG} workflow compose ${slug} --mode fix --arg key=${child.key}.`,
       },
     }
   }

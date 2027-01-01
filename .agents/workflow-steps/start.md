@@ -25,7 +25,11 @@ Read the current state and assignee with `{{tracker.actions.get}}` immediately b
 When the task's scope no longer fits the current mode after the task is written, abandon the cursor with `bottega workflow abandon --cursor <cursor> --reason "<why the mode no longer fits>"`, then compose `plan-task` again in the fitting mode with the existing task key passed as its `key` argument.
 <!-- end -->
 
-When the task has children, it is an epic. Dispatch nothing for the epic itself. Queue its children for this session with `bottega workflow queue <child> --session <name> --project {{project}}` and start them lazily with `bottega workflow start-child --cursor <cursor> --project {{project}} [--task <child>]`; each child gets its own cursor and ships independently. Keep this epic cursor on `start` until every descendant is done or dropped and the epic itself has been moved to the tracker's done state. Then close this step with `bottega workflow next --cursor <cursor> --task {{key}} --outcome epic-done`; the evidence is the epic read back as active or done with every descendant done or dropped. Never hand the epic to `ship-task`.
+When the task has children, it is an epic. Dispatch nothing for the epic itself. Queue its children for this session with `bottega workflow queue <child> --session <name> --project {{project}}` and start them lazily with `bottega workflow start-child --cursor <cursor> --project {{project}} [--task <child>]`; each child gets its own cursor and ships independently. Keep this epic cursor on `start` until every descendant is done or dropped and the epic itself has been moved to the tracker's done state. Then close this step with `bottega workflow next --cursor <cursor> --task {{key}} --outcome epic-done`; the evidence is the epic read back as active or done with every descendant done or dropped.
+
+<!-- legacy -->
+Never hand the epic to `ship-task`.
+<!-- end -->
 
 The rest of this step applies only when the task has no children.
 

@@ -40,10 +40,45 @@ function dispatchProofErrors(steps: WorkflowTreeStore['steps']): string[] {
   })
 }
 
+function stepMarkerError(body: string): string | undefined {
+  let open: { marker: string; end: number } | undefined
+  for (const match of body.matchAll(/<!--([\s\S]*?)(?:-->|$)/g)) {
+    const marker = match[1]?.trim()
+    const offset = match.index
+    const end = offset + match[0].length
+    if (
+      (offset > 0 && body[offset - 1] !== '\n') ||
+      (end < body.length && body[end] !== '\n') ||
+      match[0] !== `<!-- ${marker} -->`
+    )
+      return 'malformed cursor marker'
+    if (marker === 'end') {
+      if (!open) return 'unexpected cursor end marker'
+      if (offset === open.end + 1) return `empty cursor marker ${open.marker}`
+      open = undefined
+    } else if (
+      marker === 'flow' ||
+      marker === 'legacy' ||
+      marker === 'merged' ||
+      marker === 'unmerged'
+    ) {
+      if (open) return `nested cursor marker ${marker}`
+      open = { marker, end }
+    } else {
+      return `unknown cursor marker ${marker}`
+    }
+  }
+  if (open) return `unclosed cursor marker ${open.marker}`
+}
+
 export function workflowTreeValidationErrors(tree: WorkflowTreeStore): string[] {
   const catalogue = { steps: tree.steps, sequences: tree.sequences }
   return [
     ...dispatchProofErrors(tree.steps),
+    ...tree.steps.flatMap(({ slug, body }) => {
+      const error = stepMarkerError(body)
+      return error ? [`step "${slug}": ${error}`] : []
+    }),
     ...validateStepCatalogue(catalogue).map((error) => `catalogue: ${error}`),
     ...tree.workflows.flatMap(({ slug, definition }) =>
       validateWorkflowDefinition(definition, undefined, catalogue).map(

@@ -2,19 +2,26 @@
 
 import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { installTaskShow } from '../../test/fixtures/task-reader.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
+import { builtInAutonomyScope, resolveAutonomy } from './autonomy.ts'
+import { flowClosedSteps } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
 import { listedPinnedDefinition } from './flow-read-store.ts'
 import { assignFlowTask } from './flow-task.ts'
+import { type ShippingWork, shippingWork } from './flow-work-shipping.fixture.ts'
 import { installTaskReader, taskReader } from './task-read-port.ts'
 import { startWorkflowChild } from './workflow-child-service.ts'
 import { awaitWorkflowRuling, composeWorkflowWithCursor } from './workflow-cursor.ts'
 import { closeCursorResult } from './workflow-cursor-close.ts'
 import { ruleWorkflow } from './workflow-cursor-ruling.ts'
 import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
+import { closedStepsFromTrail } from './workflow-cursor-trail.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { workflowReadSpaceFor } from './workflow-read-space.ts'
 import { recordedStepPlan } from './workflow-step-plan.ts'
@@ -34,12 +41,12 @@ type WithWorkFixture = (use: (fixture: WorkFixturePorts) => Promise<void>) => Pr
 const root = fileURLToPath(new URL('../../..', import.meta.url))
 const destination = { destinationSpaceId: '' }
 
-function loadWork({ database, pin }: WorkFixturePorts, project: string) {
+function loadWork({ database, pin }: WorkFixturePorts, project: string, slug: string) {
   const { workflows, steps, sequences } = parseWorkflowTree(collectWorkflowTree(root))
   const definition = workflows.find(({ slug }) => slug === 'work')!.definition
   const space = workflowReadSpaceFor(database, project)
   database.run('UPDATE workflow SET slug=?, space_id=? WHERE record_id=?', [
-    'work',
+    slug,
     space,
     pin.workflowVersionId,
   ])
@@ -68,13 +75,22 @@ function loadWork({ database, pin }: WorkFixturePorts, project: string) {
     }),
     project,
   ])
-  return definition
+  return {
+    resolution: resolveAutonomy(
+      steps,
+      [
+        { name: 'session', settings: { 'ship-to': 'production' } },
+        builtInAutonomyScope(definition.defaultPreset),
+      ],
+      slug,
+    ),
+  }
 }
 
 async function startWorkAt(
   fixture: WorkFixturePorts,
   project: string,
-  identity: { key: string; session: string; taskRecordId: string },
+  identity: { key: string; session: string; taskRecordId: string; workflowSlug: string },
   mode: 'epic' | 'feature',
   at: 'start' | 'close-task' | 'promote-release',
   throughMerge: boolean,
@@ -96,7 +112,7 @@ async function startWorkAt(
     { id: flow.id, session, epoch: flow.epoch, taskKey: key, kind: mode },
     destination,
   )
-  const work = composeWorkflow('work', project, mode, { key }, database, {
+  const work = composeWorkflow(identity.workflowSlug, project, mode, { key }, database, {
     versionRecordId: pin.workflowVersionId,
     catalogueVersionRecordId: pin.catalogueVersionId,
   })
@@ -117,12 +133,40 @@ async function startWorkAt(
   return keyed.number!
 }
 
-function workFixture(fixture: WorkFixturePorts, project: string) {
+function epicChild(key: string) {
+  let childStatus = 'open'
+  return {
+    addEpicChild() {
+      const reader = taskReader()
+      installTaskReader({
+        ...reader,
+        list: async () => {
+          const { task } = await reader.show(key)
+          return [
+            {
+              ...task,
+              key: 'DEV-403',
+              record_id: newRecordId(),
+              parent_key: key,
+              status: childStatus,
+              status_category: childStatus,
+            },
+          ]
+        },
+      })
+    },
+    finishEpicChild() {
+      childStatus = 'done'
+    },
+  }
+}
+
+function workFixture(fixture: WorkFixturePorts, project: string, workflowSlug = 'work') {
   const { database, record } = fixture
-  loadWork(fixture, project)
+  const production = loadWork(fixture, project, workflowSlug)
   const session = newRecordId()
   const taskRecordId = newRecordId()
-  const key = `DEV-${taskRecordId}`.toUpperCase()
+  const key = `DEV-${Number.parseInt(taskRecordId.slice(-12), 16)}`
   const restore = installTaskShow({
     key,
     record_id: taskRecordId,
@@ -147,6 +191,8 @@ function workFixture(fixture: WorkFixturePorts, project: string) {
     key,
     context,
     restore,
+    ...epicChild(key),
+    production,
     startAt: (
       mode: 'epic' | 'feature',
       at: 'start' | 'close-task' | 'promote-release',
@@ -156,7 +202,7 @@ function workFixture(fixture: WorkFixturePorts, project: string) {
       startWorkAt(
         fixture,
         project,
-        { key, session, taskRecordId },
+        { key, session, taskRecordId, workflowSlug },
         mode,
         at,
         throughMerge,
@@ -166,19 +212,26 @@ function workFixture(fixture: WorkFixturePorts, project: string) {
       cursor: number,
       outcome?: string,
       evidence: WorkflowEvidenceInput = { task: key },
-      active = false,
+      state = 'done',
+      shipping?: ShippingWork,
+      slug?: string,
     ) {
       return closeCursorResult(
         {
           action: 'next',
           note: 'Recorded the result.',
           context,
-          args: {},
+          args:
+            slug === 'build' && shipping
+              ? { branch: shipping.branch, worktree: shipping.path }
+              : {},
           project,
           cursor,
           outcome,
           evidence,
+          live: shipping ? production : undefined,
           floorPorts: {
+            ...shipping?.ports(slug),
             resolveCheckout: () => ({
               project,
               checkoutPath: '/fixture',
@@ -189,8 +242,8 @@ function workFixture(fixture: WorkFixturePorts, project: string) {
               key,
               recordId: taskRecordId,
               updatedAt: null,
-              status: active ? 'active' : 'done',
-              statusCategory: active ? 'active' : 'done',
+              status: state,
+              statusCategory: state,
               commentIds: [],
             }),
           },
@@ -215,7 +268,7 @@ const walks = {
   explore: [['close', 'answered']],
   feature: [...planning, ['write', 'recorded'], ['close-task', 'recorded']],
   fix: [['refresh'], ['diagnose', 'no-defect'], ['close-task', 'done']],
-  epic: [...planning, ['write', 'written'], ['start', 'no-ship'], ['close-task', 'done']],
+  epic: [...planning, ['write', 'written'], ['start', 'epic-done'], ['close-task', 'done']],
   operation: [
     ['start', 'ready'],
     ['confirm-write', 'production'],
@@ -230,6 +283,7 @@ async function walkTrackedWork(
   project: string,
   kind: keyof typeof walks,
   work: ReturnType<typeof workFixture>,
+  shipping?: ShippingWork,
 ) {
   const { database } = fixture
   const { context, key } = work
@@ -245,27 +299,36 @@ async function walkTrackedWork(
     },
     database,
     {},
-    {},
+    shipping ? work.production : {},
   )
   const cursor = opened.cursor!.id
   let next = opened.cursor!.slug
   const walk = async (steps: readonly (readonly string[])[], mode: string) => {
     for (const [slug, outcome] of steps) {
       expect(next).toBe(slug!)
-      const evidence = await workStepEvidence(fixture, project, work, cursor, mode, slug!, outcome)
-      const result = await work.advance(cursor, outcome, evidence, outcome === 'ready')
+      const evidence =
+        shipping?.evidence(slug!) ??
+        (await workStepEvidence(fixture, project, work, cursor, mode, slug!, outcome))
+      if (outcome === 'epic-done') {
+        await expect(work.advance(cursor, outcome, evidence)).rejects.toThrow(
+          'unfinished descendants: DEV-403',
+        )
+        work.finishEpicChild()
+      }
+      const state =
+        outcome === 'ready' ? 'active' : slug === 'waiting-for-review' ? 'review' : 'done'
+      if (shipping && slug === 'close-task') {
+        await expect(
+          work.advance(cursor, outcome, evidence, state, shipping, 'unmerged'),
+        ).rejects.toThrow('merged pull request')
+        shipping.pullRequestReads.length = 0
+      }
+      const result = await work.advance(cursor, outcome, evidence, state, shipping, slug)
       next = result.stepSlug ?? ''
     }
   }
   await walk([['frame'], ['investigate'], ['discuss']], 'explore')
-  if (kind === 'epic') {
-    const reader = taskReader()
-    const { task } = await reader.show(key)
-    installTaskReader({
-      ...reader,
-      list: async () => [{ ...task, key: 'DEV-403', record_id: newRecordId(), parent_key: key }],
-    })
-  }
+  if (kind === 'epic') work.addEpicChild()
   if (kind !== 'explore') {
     const assigned = await assignFlowTask({
       database,
@@ -284,8 +347,25 @@ async function walkTrackedWork(
     expect(assigned.cursor).toBe(cursor)
     next = assigned.step!
   }
-  await walk(walks[kind], kind)
+  await walk(shipping ? fullWalks[kind as 'feature' | 'fix'] : walks[kind], kind)
   expect(next).toBe('')
+  if (shipping) {
+    expect(shipping.pullRequestReads).toContainEqual(['close-task', 42])
+    const {
+      items: [change],
+    } = await fixture.record.listLifecycleChanges(
+      { projectId: fixture.projectId, number: cursor },
+      destination,
+    )
+    const { items: attempts } = await fixture.record.listLifecycleAttempts(
+      { changeId: change!.id },
+      destination,
+    )
+    const closed = closedStepsFromTrail(flowClosedSteps(attempts))
+    expect(closed.map(({ slug, skipped }) => (skipped ? `skip:${slug}` : slug))).toEqual(
+      expectedShippingTrail(kind as 'feature' | 'fix'),
+    )
+  }
 }
 
 async function workStepEvidence(
@@ -301,7 +381,15 @@ async function workStepEvidence(
   const { database } = fixture
   const args: Record<string, string> = mode === 'explore' ? {} : { key }
   if (
-    ['close', 'discover', 'signoff', 'confirm-write', 'confirm-production-write'].includes(slug)
+    [
+      'close',
+      'discover',
+      'design-signoff',
+      'signoff',
+      'triage-findings',
+      'confirm-write',
+      'confirm-production-write',
+    ].includes(slug)
   ) {
     await awaitWorkflowRuling(
       'work',
@@ -337,7 +425,12 @@ async function workStepEvidence(
     )
     return { artifacts: [`exec:${id}`] }
   }
-  if (slug === 'start' || (slug === 'close-task' && outcome === 'done')) return { task: key }
+  if (
+    slug === 'start' ||
+    slug === 'waiting-for-review' ||
+    (slug === 'close-task' && outcome === 'done')
+  )
+    return { task: key }
   const body = [
     '## Overlap search',
     'The existing tasks and rules were read.',
@@ -411,6 +504,20 @@ export function flowWorkContract(project: string, withFixture: WithWorkFixture) 
       }
     }))
 
+  test.each(['feature', 'fix'] as const)('work ships %s from frame to close-task', (kind) =>
+    withFixture(async (fixture) => {
+      const work = workFixture(fixture, project)
+      const path = mkdtempSync(join(tmpdir(), 'work-shipping-'))
+      try {
+        const shipping = shippingWork(fixture.database, project, work, path)
+        await walkTrackedWork(fixture, project, kind, work, shipping)
+      } finally {
+        rmSync(path, { recursive: true, force: true })
+        work.restore()
+      }
+    }),
+  )
+
   workClosingContract(project, withFixture)
   workChildContract(project, withFixture)
 }
@@ -421,6 +528,7 @@ function workClosingContract(project: string, withFixture: WithWorkFixture) {
       const work = workFixture(fixture, project)
       try {
         const cursor = await work.startAt('epic', 'close-task', false)
+        await expect(work.advance(cursor, 'partial')).rejects.toThrow('done or recorded')
         expect(await work.advance(cursor, 'done')).toMatchObject({
           cursorNumber: cursor,
           finished: true,
@@ -484,7 +592,8 @@ function workClosingContract(project: string, withFixture: WithWorkFixture) {
 function workChildContract(project: string, withFixture: WithWorkFixture) {
   test.each([true, false])('work starts a child at the entry its epic covered (%p)', (covered) =>
     withFixture(async (fixture) => {
-      const work = workFixture(fixture, project)
+      const workflowSlug = covered ? 'work' : 'alternate-work'
+      const work = workFixture(fixture, project, workflowSlug)
       const reader = taskReader()
       const { task: epic } = await reader.show(work.key)
       const child = {
@@ -513,10 +622,136 @@ function workChildContract(project: string, withFixture: WithWorkFixture) {
           parentFlowRecordId: null,
           parentEpic: { key: epic.key, number: cursor },
           cursor: { slug: covered ? 'start' : 'dedupe' },
+          note: expect.stringContaining(`workflow compose ${workflowSlug} --mode fix`),
         })
+        const { items } = await fixture.record.listLifecycleFlows(
+          { projectId: fixture.projectId, taskKeys: [child.key] },
+          destination,
+        )
+        expect(
+          listedPinnedDefinition(items[0]!.change, project, fixture.database)?.workflow.slug,
+        ).toBe(workflowSlug)
+        const skipped = closedStepsFromTrail(flowClosedSteps(items[0]!.attempts))
+        if (covered) {
+          expect(skipped.length).toBeGreaterThan(0)
+          expect(skipped.every(({ note }) => note.includes(`planned in epic flow ${cursor}`))).toBe(
+            true,
+          )
+        }
       } finally {
         work.restore()
       }
     }),
   )
+}
+
+const shippingSteps = [
+  ['rebase-trunk'],
+  ['scope'],
+  ['flag-check'],
+  ['review-lenses'],
+  ['triage-findings'],
+  ['apply-findings', 'applied'],
+  ['record-review'],
+  ['docs-deviations', 'no-deviations'],
+  ['docs-apply'],
+  ['run-gate'],
+  ['acceptance', 'owed'],
+  ['open-pr'],
+  ['waiting-for-review', 'review'],
+  ['judge-after-ci', 'judged'],
+  ['merge-pr', 'merged'],
+  ['finish-ship-cleanup'],
+  ['judge-after-landing', 'judged'],
+  ['promote-release', 'promoted'],
+  ['judge-after-release', 'judged'],
+] as const
+
+const fullWalks = {
+  feature: [
+    ...planning.slice(0, 3),
+    ['suggest-collaborators'],
+    ...planning.slice(3, 5),
+    ['design', 'schema-or-names'],
+    ['design-signoff', 'approved'],
+    ...planning.slice(6),
+    ['write', 'written'],
+    ['start', 'ready'],
+    ['build'],
+    ...shippingSteps,
+    ['close-task', 'done'],
+  ],
+  fix: [
+    ['refresh'],
+    ['diagnose', 'schema-or-names'],
+    ['design', 'schema-or-names'],
+    ['design-signoff', 'approved'],
+    ['measure-class'],
+    ['reproduce'],
+    ['start', 'ready'],
+    ['build'],
+    ['verify'],
+    ['blast-radius'],
+    ...shippingSteps,
+    ['resolve-signal', 'not-applicable'],
+    ['close-task', 'done'],
+  ],
+} as const
+
+function expectedShippingTrail(kind: 'feature' | 'fix') {
+  const first = ['frame', 'investigate', 'discuss', 'skip:close']
+  const beforeShipping =
+    kind === 'feature'
+      ? [
+          'dedupe',
+          'refresh',
+          'discover',
+          'suggest-collaborators',
+          'research',
+          'prior-art',
+          'design',
+          'design-signoff',
+          'decompose',
+          'signoff',
+          'write',
+          'start',
+          'build',
+        ]
+      : [
+          'refresh',
+          'diagnose',
+          'design',
+          'design-signoff',
+          'measure-class',
+          'reproduce',
+          'start',
+          'build',
+          'verify',
+          'blast-radius',
+        ]
+  return [
+    ...first,
+    ...beforeShipping,
+    'rebase-trunk',
+    'scope',
+    'flag-check',
+    'review-lenses',
+    'triage-findings',
+    'apply-findings',
+    'record-review',
+    'docs-deviations',
+    'docs-apply',
+    'run-gate',
+    'acceptance',
+    'open-pr',
+    'waiting-for-review',
+    'judge-after-ci',
+    'merge-pr',
+    'finish-ship-cleanup',
+    'judge-after-landing',
+    'promote-release',
+    'judge-after-release',
+    ...(kind === 'fix' ? ['resolve-signal'] : []),
+    'close-task',
+  ]
 }
