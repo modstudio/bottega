@@ -377,8 +377,8 @@ function recordedRun(fixture: Fixture, d: Database, at: string) {
 function recordedGate(d: Database, run: string, at: string) {
   const id = newRecordId()
   d.run(
-    `INSERT INTO gate_execution (record_id,run_record_id,requested_at,started_at,finished_at,exit_code,head_commit)
-     VALUES (?,?,?3,?3,?3,0,'tip')`,
+    `INSERT INTO gate_execution (record_id,run_record_id,requested_at,started_at,finished_at,exit_code,timed_out,head_commit)
+     VALUES (?,?,?3,?3,?3,0,0,'tip')`,
     [id, run, at],
   )
   return id
@@ -410,7 +410,9 @@ async function timedRunAndGateProof(fixture: Fixture, d: Database) {
   const run = recordedRun(fixture, d, at)
   const gate = recordedGate(d, oldRun, at)
   expect((await gatherReturnedProof(fixture, d, {}, {}, [floor])).passingGateForTree).toEqual(
-    d.query('SELECT number FROM gate_execution WHERE record_id=?').get(gate),
+    d
+      .query<{ number: number }, [string]>('SELECT number FROM gate_execution WHERE record_id=?')
+      .get(gate),
   )
   await expect(gatherReturnedProof(fixture, d, { run, gate })).resolves.toMatchObject({
     run: { id: run, terminal: true },
