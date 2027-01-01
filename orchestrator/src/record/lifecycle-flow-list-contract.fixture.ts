@@ -9,8 +9,11 @@ const session = 'list-flow-owner'
 const target = { destinationSpaceId: '' }
 const at = '2026-12-25T12:00:00.000Z'
 
-async function open(client: RecordLifecycleClient, projectId: string) {
-  return client.openLifecycleFlow({ projectId, session, machine: 'list-flow-machine' }, target)
+async function open(client: RecordLifecycleClient, projectId: string, owner = session) {
+  return client.openLifecycleFlow(
+    { projectId, session: owner, machine: 'list-flow-machine' },
+    target,
+  )
 }
 
 async function startPinned(
@@ -19,9 +22,10 @@ async function startPinned(
   pin: LifecycleFlowPin,
   taskKey?: string,
   stage: 'explore' | 'plan' | 'land' = 'explore',
+  owner = session,
 ) {
-  const flow = await open(client, projectId)
-  const fence = { session, epoch: flow.epoch }
+  const flow = await open(client, projectId, owner)
+  const fence = { session: owner, epoch: flow.epoch }
   if (taskKey)
     await client.assignLifecycleFlow({ id: flow.id, ...fence, taskKey, kind: 'fix' }, target)
   return client.moveLifecycleFlow(
@@ -60,15 +64,16 @@ function shippingBranchContract(
   seed: () => LifecycleFlowPin,
 ) {
   test('close-out finds the recorded branch only for a flow in a shipping stage', async () => {
+    const owner = 'close-out-flow-owner'
     const client = store()
     const projectId = project()
     const pin = { ...seed(), arguments: { branch: 'saved-branch' } }
-    const landed = await startPinned(client, projectId, pin, 'DEV-CLOSE-SHIP', 'land')
-    await startPinned(client, projectId, pin, 'DEV-CLOSE-PLAN', 'plan')
+    const landed = await startPinned(client, projectId, pin, 'DEV-CLOSE-SHIP', 'land', owner)
+    await startPinned(client, projectId, pin, 'DEV-CLOSE-PLAN', 'plan', owner)
     await client.writeLifecycleResourceIntent(
       landed.change.id,
       {
-        session,
+        session: owner,
         machine: 'list-flow-machine',
         epoch: landed.change.epoch,
         kind: 'tree',
@@ -99,11 +104,12 @@ function shippingBranchContract(
         return tree ? { branch: tree.branch, worktree: tree.path } : null
       },
     )
-    const name = (await client.listLifecycleFlows({ projectId, session }, target)).items[0]!.project
-    expect(await lookup.closeOutShipTaskStage(session, name, 'external-branch')).toMatchObject([
+    const name = (await client.listLifecycleFlows({ projectId, session: owner }, target)).items[0]!
+      .project
+    expect(await lookup.closeOutShipTaskStage(owner, name, 'external-branch')).toMatchObject([
       { id: landed.change.number },
     ])
-    expect(await lookup.closeOutShipTaskStage(session, name, 'saved-branch')).toEqual([])
+    expect(await lookup.closeOutShipTaskStage(owner, name, 'saved-branch')).toEqual([])
     expect(reads).toEqual([landed.change.id, landed.change.id])
   })
 }

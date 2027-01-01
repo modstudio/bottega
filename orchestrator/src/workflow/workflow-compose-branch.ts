@@ -8,7 +8,6 @@ import { gitContext, observeGitRef } from '../git/git-environment.ts'
 import { projectByName } from '../project/projects.ts'
 import { shipsBranch } from './work-phase.ts'
 
-/** Workflows that land a branch an implementation run built, so an empty branch is not their work. */
 export type LandingBranchFacts = {
   workflow: string
   branch: string
