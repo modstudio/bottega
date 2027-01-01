@@ -20,6 +20,7 @@ import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
 import { db } from '../database/db.ts'
 import { reconcileMachineChangeTrees } from '../lifecycle/reconciler-adapter.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
+import { stopRecordedTreeService } from '../lifecycle/tree-services.ts'
 import { projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
@@ -33,9 +34,9 @@ import { treeCreateCommand, treeStartCommand } from './tree-commands.ts'
 const session = 'flow-review-test'
 const destination = { destinationSpaceId: '' }
 
-function asSession<T>(action: () => T): T {
+function asSession<T>(action: () => T, owner = session): T {
   const caller = resolveRequestSession({
-    meta: { sessionId: session },
+    meta: { sessionId: owner },
     published: { kind: 'absent' },
   })
   if (caller.kind !== 'session') throw new Error(caller.reason)
@@ -110,11 +111,11 @@ describe('flow review worktree', () => {
       )
     const resources = async () =>
       (await store.listLifecycleResources({ changeId: flow.id }, destination)).items
-    const close = () =>
+    const close = (lease = fence) =>
       store.moveLifecycleFlow(
         flow.id,
         {
-          ...fence,
+          ...lease,
           close: {
             attemptId: position.attempt!.id,
             status: 'done',
@@ -127,9 +128,10 @@ describe('flow review worktree', () => {
     return { store, flow, fence, create, resources, close }
   }
 
-  const sweep = (id: string) =>
-    asSession(() =>
-      reconcileMachineChangeTrees({ selector: id, readTreeHolders: async () => () => [] }),
+  const sweep = (id: string, owner = session) =>
+    asSession(
+      () => reconcileMachineChangeTrees({ selector: id, readTreeHolders: async () => () => [] }),
+      owner,
     )
 
   const assign = (key: string) =>
@@ -243,6 +245,54 @@ describe('flow review worktree', () => {
     })
   })
 
+  test('tree start renews the owner, refuses a live foreign lease, and takes an expired lease', async () => {
+    addReviewService()
+    const { store, flow, create, close, resources } = await open()
+    const other = 'second-session'
+    const current = () => store.getLifecycleChange(flow.id, destination)
+    const expireAt = (at: string) =>
+      db().run('UPDATE lifecycle_change SET lease_until=? WHERE id=?', [at, flow.id])
+    try {
+      const tree = await create()
+      const displayed: string[] = []
+      const start = (caller: string) =>
+        asSession(
+          () => treeStartCommand(tree.path, undefined, { log: (line) => displayed.push(line) }),
+          caller,
+        )
+      expireAt(new Date(Date.now() + 30_000).toISOString())
+      const nearExpiry = await current()
+      await start(session)
+      const renewed = await current()
+      expect(renewed.ownerSession).toBe(session)
+      expect(Date.parse(renewed.leaseUntil!)).toBeGreaterThan(Date.parse(nearExpiry.leaseUntil!))
+      expect(displayed).toEqual([`flow ${flow.number} web: already running`])
+      const before = await resources()
+      const service = before.find(({ kind }) => kind === 'service')!
+      expect(await stopRecordedTreeService(service)).toEqual({ ok: true })
+      displayed.length = 0
+      await expect(start(other)).rejects.toThrow(
+        `flow ${flow.number} is held by session ${session}`,
+      )
+      expect(await current()).toEqual(renewed)
+      expect(await resources()).toEqual(before)
+      expect(displayed).toEqual([])
+      expireAt('2000-01-01T00:00:00.000Z')
+      await start(other)
+      expect(await current()).toMatchObject({ ownerSession: other, epoch: renewed.epoch + 1 })
+      expect(displayed).toEqual([`flow ${flow.number} web: started`])
+    } finally {
+      const owner = (await current()).ownerSession ?? session
+      const lease = await store.takeLifecycleLease(
+        flow.id,
+        { session: owner, machine: machineId(), ttlSeconds: 900 },
+        destination,
+      )
+      await close({ session: owner, epoch: lease.epoch })
+      await sweep(flow.id, owner)
+    }
+  }, 20_000)
+
   test('flow services start once and stay up through assignment until release', async () => {
     addReviewService()
     const flow = await open()
@@ -271,6 +321,11 @@ describe('flow review worktree', () => {
       )
       expect(displayed).toEqual([`flow ${flow.flow.number} web: already running`])
       await assign('DEV-314707')
+      displayed.length = 0
+      await asSession(() =>
+        treeStartCommand(tree.path, undefined, { log: (line) => displayed.push(line) }),
+      )
+      expect(displayed).toEqual([`flow ${flow.flow.number} web: already running`])
       expect(await service()).toEqual(started)
       const ports = (await flow.resources()).find(({ kind }) => kind === 'ports')!.undo as {
         start: number

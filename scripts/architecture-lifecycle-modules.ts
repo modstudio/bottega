@@ -643,7 +643,9 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/tree-service-adapter.ts',
     allowed: [
-      'orchestrator/src/lifecycle/change-lease.ts',
+      'orchestrator/src/workflow/current-flow.ts',
+      'orchestrator/src/workflow/flow-task.ts',
+      'orchestrator/src/workflow/workflow-lease-renewal.ts',
       'orchestrator/src/lifecycle/flow-tree-rename.ts',
       'orchestrator/src/lifecycle/change-label.ts',
       'node:fs',

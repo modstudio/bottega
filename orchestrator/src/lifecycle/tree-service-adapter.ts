@@ -13,8 +13,10 @@ import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
 import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
+import { openProjectFlowRows } from '../workflow/current-flow.ts'
+import { flowAtNumber } from '../workflow/flow-task.ts'
+import { renewOwnedFlow } from '../workflow/workflow-lease-renewal.ts'
 import { changeLabel } from './change-label.ts'
-import { changeLeaseHeld } from './change-lease.ts'
 import { finishFlowTreeRename } from './flow-tree-rename.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { createTreeServiceConfinement } from './tree-service-confinement.ts'
@@ -94,13 +96,14 @@ async function takeTreeServiceLease(input: {
   ownerSession: string
   machine: string
   destination: Parameters<LifecycleService['resources']>[1]
-}): Promise<Awaited<ReturnType<LifecycleService['takeLease']>>> {
+}): Promise<number> {
   try {
-    return await input.lifecycle.takeLease(
+    const lease = await input.lifecycle.takeLease(
       input.change.id,
       { session: input.ownerSession, machine: input.machine, ttlSeconds: 900 },
       input.destination,
     )
+    return lease.epoch
   } catch (cause) {
     if (!(cause instanceof RecordApiRequestError && cause.code === 'lifecycle_write_fenced'))
       throw cause
@@ -220,6 +223,25 @@ function requireTreeServiceMachine(treeMachine: string, machine: string): void {
     )
 }
 
+async function renewFlowTreeLease(
+  project: string,
+  flowNumber: number,
+  changeId: string,
+  ownerSession: string,
+) {
+  const database = db()
+  const rows = await openProjectFlowRows(database, project)
+  const row = flowAtNumber(
+    rows.filter(({ record_id }) => record_id === changeId),
+    {
+      project,
+      cursor: flowNumber,
+    },
+  )
+  const held = await renewOwnedFlow({ ...row, project }, ownerSession, database)
+  return held.listed_flow.change
+}
+
 type LabeledTreeServiceResult = StartTreeServiceResult & { flow?: number }
 
 async function startResolvedRunTree(
@@ -228,7 +250,6 @@ async function startResolvedRunTree(
   ownerSession: string,
 ): Promise<LabeledTreeServiceResult[]> {
   const snapshot = serviceSnapshot(row)
-  const services = snapshot.recipe.services
   const worktree = row.worktree!
   const projectName = row.project_name!
   const project = projectByName(projectName)
@@ -243,32 +264,32 @@ async function startResolvedRunTree(
   })
   const machine = machineId()
   requireTreeServiceMachine(matched.tree.machine, machine)
-  const flow = row.launch_key === null && matched.change.number !== null
-  if (!flow) requireTreeServiceCliOwner(row.session_id, ownerSession)
-  const ownsFlowLease =
-    flow &&
-    matched.change.ownerMachine === machine &&
-    changeLeaseHeld(matched.change, ownerSession, Date.now())
-  const lease = ownsFlowLease
-    ? matched.change
-    : await takeTreeServiceLease({
-        lifecycle,
-        change: { id: matched.change.id, taskKey: changeLabel(matched.change) },
-        ownerSession,
-        machine,
-        destination,
-      })
+  const flowNumber = matched.change.number
+  if (flowNumber === null) requireTreeServiceCliOwner(row.session_id, ownerSession)
+  const change =
+    flowNumber === null
+      ? matched.change
+      : await renewFlowTreeLease(projectName, flowNumber, matched.change.id, ownerSession)
+  const epoch =
+    flowNumber === null
+      ? await takeTreeServiceLease({
+          lifecycle,
+          change: { id: change.id, taskKey: changeLabel(change) },
+          ownerSession,
+          machine,
+          destination,
+        })
+      : change.epoch
   try {
     const renamed = await finishFlowTreeRename({
       project,
-      change: { ...matched.change, ownerSession, epoch: lease.epoch },
+      change: { ...change, ownerSession, epoch },
       service: lifecycle,
       destination,
       database: db(),
     })
     if (renamed) row = { ...row, branch: renamed.branch }
-    const treeName =
-      matched.change.taskKey === null ? changeLabel(matched.change) : (row.branch ?? row.record_id)
+    const treeName = flowNumber === null ? (row.branch ?? row.record_id) : `flow ${flowNumber}`
     const logDirectory = treeServiceLogDirectory(treeName)
     const serviceAddresses = Object.values(snapshot.allocations.ports).map(
       (port) => `127.0.0.1:${port}`,
@@ -276,10 +297,10 @@ async function startResolvedRunTree(
     const results = await startTreeServices({
       treeRoot: worktree,
       treeName,
-      services,
+      services: snapshot.recipe.services,
       selected,
       allocations: snapshot.allocations,
-      vars: runTreeVars({ ...row, launch_key: matched.change.taskKey }, snapshot, project.path),
+      vars: runTreeVars({ ...row, launch_key: change.taskKey }, snapshot, project.path),
       environment: recipeAllocationEnvironment(snapshot.allocations, row.record_id),
       confinement: createTreeServiceConfinement({
         runId: row.record_id,
@@ -289,24 +310,18 @@ async function startResolvedRunTree(
         serviceAddresses,
         logDirectory,
       }),
-      changeId: matched.change.id,
+      changeId: change.id,
       tree: matched.tree,
       ownerSession,
-      epoch: lease.epoch,
+      epoch,
       destination,
       lifecycle,
     })
-    const flowNumber = matched.change.taskKey === null ? matched.change.number : null
-    return flowNumber === null
-      ? results
-      : results.map((result) => ({ ...result, flow: flowNumber }))
+    if (flowNumber === null) return results
+    return results.map((result) => ({ ...result, flow: flowNumber }))
   } finally {
-    if (!flow)
-      await lifecycle.releaseLease(
-        matched.change.id,
-        { session: ownerSession, epoch: lease.epoch },
-        destination,
-      )
+    if (flowNumber === null)
+      await lifecycle.releaseLease(change.id, { session: ownerSession, epoch }, destination)
   }
 }
 
