@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { relative } from 'node:path'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, relative } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { teardownHostedChangeTreeChildren } from './change-tree-teardown.ts'
 import { ipv6LoopbackAvailable } from './ipv6-loopback.fixture.ts'
@@ -237,6 +239,7 @@ test('start failure is cleared by retrying the service after compensation', asyn
       lifecycle,
     },
     {
+      platform: 'darwin',
       now: () => now,
       sleep: async () => {
         now = 1_000
@@ -304,6 +307,7 @@ test('restart replaces stale undo and readiness failure stops the new process', 
         lifecycle,
       },
       {
+        platform: 'darwin',
         now: () => now,
         sleep: async () => {
           now = 1_000
@@ -394,6 +398,7 @@ test('a throwing readiness probe stops and observes the new service', async () =
   const events: string[] = []
   const environments: Record<string, string>[] = []
   const launched: string[][] = []
+  const spawnedWith: unknown[] = []
   const lifecycle = {
     resources: async () => [],
     writeResourceIntent: async (_change: string, write: { undo: unknown }) => ({
@@ -430,14 +435,16 @@ test('a throwing readiness probe stops and observes the new service', async () =
         lifecycle,
       },
       {
+        platform: 'darwin',
         alive: () => true,
         startTime: () => 'new birth',
         confine: async (argv, env) => {
           environments.push(env)
           return ['srt', ...argv]
         },
-        spawn: (argv) => {
-          launched.push(argv)
+        spawn: (...args) => {
+          spawnedWith.push(args)
+          launched.push(args[0])
           return { pid: 42, exitCode: () => null }
         },
         probeExec: (argv) => {
@@ -457,6 +464,7 @@ test('a throwing readiness probe stops and observes the new service', async () =
     ['srt', 'serve'],
     ['srt', 'probe'],
   ])
+  expect(spawnedWith).toEqual([[['srt', 'serve'], '/tree', environments[0], '/logs/web.log']])
   expect(environments).toHaveLength(2)
   for (const environment of environments) {
     expect(environment.BOTTEGA_PORTS_WEB).toBe('44001')
@@ -467,3 +475,105 @@ test('a throwing readiness probe stops and observes the new service', async () =
     ).toEqual([])
   }
 })
+
+function linuxStartInput() {
+  const lifecycle = {
+    resources: async () => [],
+    writeResourceIntent: async (_change: string, write: { undo: unknown }) => ({
+      ...child,
+      undo: write.undo,
+    }),
+    writeResourceObservation: async () => child,
+  } as unknown as LifecycleService
+  return {
+    treeRoot: '/tree',
+    treeName: 'tree',
+    services: [
+      {
+        name: 'web',
+        run: { command: 'serve', args: [] },
+        ready: { tcp: 'web' },
+        ports: ['web', 'admin'],
+      },
+    ],
+    allocations: { index: 0, ports: { web: 3000, admin: 3001 }, databases: {}, strings: {} },
+    vars: {},
+    confinement,
+    changeId: 'change',
+    tree: { id: 'tree-id', machine: 'machine' },
+    ownerSession: 'session',
+    epoch: 1,
+    destination: { destinationSpaceId: 'space' },
+    lifecycle,
+  }
+}
+
+test('Linux removes stale readiness and waits for a new marker before reporting ready', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'tree-service-'))
+  const log = join(directory, 'web.log')
+  const marker = `${log}.ready`
+  const closed: number[] = []
+  let polls = 0
+  writeFileSync(marker, '')
+  try {
+    await expect(
+      startTreeServices(linuxStartInput(), {
+        platform: 'linux',
+        logPath: () => log,
+        listen: (port) => ({ fd: port + 10, stop: () => closed.push(port) }),
+        spawn: (argv, _cwd, _env, _log, descriptors) => {
+          expect(existsSync(marker)).toBe(false)
+          expect(argv.slice(0, 6)).toEqual(['sh', '-c', '"$@"; exit "$?"', 'sh', 'bash', '-c'])
+          expect(descriptors).toEqual([3010, 3011])
+          expect(closed).toEqual([])
+          return { pid: 42, exitCode: () => null }
+        },
+        alive: () => true,
+        startTime: () => 'birth',
+        probeTcp: async () => true,
+        sleep: async () => {
+          polls += 1
+          expect(closed).toEqual([3000, 3001])
+          writeFileSync(marker, '')
+        },
+      }),
+    ).resolves.toEqual([{ name: 'web', status: 'started' }])
+    expect(polls).toBe(1)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test.each(['busy port', 'spawn error'] as const)(
+  'Linux closes acquired listeners after %s',
+  async (failure) => {
+    const directory = mkdtempSync(join(tmpdir(), 'tree-service-'))
+    const events: string[] = []
+    try {
+      await expect(
+        startTreeServices(linuxStartInput(), {
+          platform: 'linux',
+          logPath: () => join(directory, 'web.log'),
+          listen: (port) => {
+            if (failure === 'busy port' && port === 3001)
+              throw Object.assign(new Error('in use'), { code: 'EADDRINUSE' })
+            return { fd: port, stop: () => events.push(`close:${port}`) }
+          },
+          spawn: () => {
+            events.push('spawn')
+            throw new Error('spawn error')
+          },
+        }),
+      ).rejects.toThrow(
+        failure === 'busy port'
+          ? /service web port 3001 is busy.*tree.service-port-busy.*cleared by:.*3001/
+          : 'spawn error',
+      )
+      expect(events).toEqual(
+        failure === 'busy port' ? ['close:3000'] : ['spawn', 'close:3000', 'close:3001'],
+      )
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  },
+)

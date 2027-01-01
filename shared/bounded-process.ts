@@ -39,6 +39,7 @@ type DetachedProcessGroupOptions = {
   env: Record<string, string>
   stdout: number
   stderr: number
+  extraDescriptors?: readonly number[]
 }
 
 type ParentBoundChild = {
@@ -125,9 +126,9 @@ export function startDetachedProcessGroup(
   const child = Bun.spawn([...argv], {
     cwd: options.cwd,
     env: options.env,
-    stdin: 'ignore',
-    stdout: options.stdout,
-    stderr: options.stderr,
+    ...(options.extraDescriptors?.length
+      ? { stdio: ['ignore', options.stdout, options.stderr, ...options.extraDescriptors] }
+      : { stdin: 'ignore', stdout: options.stdout, stderr: options.stderr }),
     detached: true,
   })
   child.unref()

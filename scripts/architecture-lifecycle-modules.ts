@@ -622,6 +622,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/change-tree-child-write.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/lifecycle/tree-service-confinement.ts',
+      'orchestrator/src/lifecycle/tree-service-linux-wrapper.ts',
     ],
   },
   {
@@ -646,6 +647,10 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/tree-services.ts',
       'orchestrator/src/record/lifecycle-client-selection.ts',
     ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/tree-service-linux-wrapper.ts',
+    allowed: ['orchestrator/src/sandbox/sandbox-shell-command.ts'],
   },
   {
     file: 'orchestrator/src/lifecycle/tree-service-confinement.ts',

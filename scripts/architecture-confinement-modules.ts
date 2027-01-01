@@ -76,7 +76,9 @@ export const confinementModules: ConfinementModule[] = [
     '../project/projects.ts',
     './ssh-protected-paths.ts',
   ]),
+  module('orchestrator/src/sandbox/sandbox-shell-command.ts', []),
   module('orchestrator/src/sandbox/sandbox.ts', [
+    './sandbox-shell-command.ts',
     '../../../shared/brand.ts',
     '../../../shared/refusal.ts',
     '../../../shared/self-spawn.ts',
