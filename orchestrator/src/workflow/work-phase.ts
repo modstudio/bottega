@@ -22,7 +22,7 @@ const shipStages = new Set<LifecycleStage>(
 )
 const afterLegacyCleanup = new Set(['finish-ship-cleanup', 'promote-release', 'close-task'])
 
-/** The step a flow is at: the one rule every reader of a flow's attempts uses. */
+/** The step a flow is at now, which a return can move before its furthest step. */
 export function openAttempt<T extends Attempt>(attempts: readonly T[]): T | undefined {
   return attempts.find(
     ({ step, status }) => step != null && (status === 'running' || status === 'waiting'),

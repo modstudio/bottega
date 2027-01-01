@@ -35,11 +35,15 @@ const namedDecision = new RegExp(
     String.raw`\bworkflow(?:Slug|_slug)?:\s*${name}`,
     String.raw`\bnew\s+Set(?:<[^>]+>)?\s*\(\s*\[[^\]]*${name}[^\]]*\]`,
     String.raw`\[[^\]]*${name}[^\]]*\]\s*\.includes\(\s*${field}`,
+    // These three names mean nothing but a workflow, so any comparison with one decides by it.
+    `${comparison}\\s*${taskWorkflowName}`,
     // A name kept in a constant, a map, a list or a case is the same decision one step away.
     String.raw`\bconst\s+\w+(?:\s*:[^=\n]+)?\s*=\s*${name}`,
     `\\bcase\\s+${name}`,
     String.raw`\b\w+\s*:\s*${taskWorkflowName}`,
-    String.raw`\[[^\]]*${name}[^\]]*\]`,
+    String.raw`\[[^\]]*${taskWorkflowName}[^\]]*\]`,
+    // Explore is also a lifecycle stage, so a longer list that holds it may be a list of stages.
+    String.raw`\[\s*['"]explore['"]\s*,?\s*\]`,
     String.raw`\b(?:eq|ne|inArray|notInArray)\(\s*${field}\s*,\s*(?:\[\s*)?${name}`,
   ].join('|'),
   'gi',

@@ -140,13 +140,13 @@ function checkOutsideReads(
 
 export function scanCurrentFlowReads(files: Readonly<Record<string, string>>) {
   const sources = Object.keys(files).filter(productionSource)
-  const paths = new Set(sources.filter((path) => !path.startsWith('hub/src/')))
+  const paths = new Set(sources.filter((path) => !/^(?:hub\/src|shared)\//.test(path)))
   for (const relative of [...Object.keys(exceptions), ...Object.keys(engineReadBaseline)]) {
     paths.add(prefix + relative)
   }
 
   const violations = sources
-    .filter((path) => /^(?:hub|orchestrator)\/src\//.test(path))
+    .filter((path) => /^(?:(?:hub|orchestrator)\/src|shared)\//.test(path))
     .flatMap((path) => workflowNameDecisions(path, files[path]!))
   const outsideExceptions: string[] = []
   let engineReads = 0
@@ -169,7 +169,7 @@ export function scanCurrentFlowReads(files: Readonly<Record<string, string>>) {
 export function scanCurrentFlowSources() {
   const files = sourceFiles(
     root,
-    ['orchestrator/src', 'orchestrator/hooks', 'hub/src'],
+    ['orchestrator/src', 'orchestrator/hooks', 'hub/src', 'shared'],
     productionSource,
   )
   return scanCurrentFlowReads(
