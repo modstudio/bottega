@@ -164,6 +164,7 @@ export const pullRequestModuleSpecs = [
   {
     file: 'orchestrator/src/pull-request/task-cursor-admission.ts',
     allowed: [
+      '../workflow/work-phase.ts',
       'bun:sqlite',
       'node:fs',
       '../../../shared/brand.ts',

@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
+import { openAttempt } from './work-phase.ts'
 
 export type PinnedFlowDefinition = {
   workflow: { slug: string; version: number }
@@ -87,7 +88,7 @@ export function flowCursorRow(
   const steps = attempts
     .filter(({ step }) => step != null)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-  const open = steps.find(({ status }) => status === 'running' || status === 'waiting') ?? null
+  const open = openAttempt(steps) ?? null
   const attempt = open ?? steps.at(-1)
   if (!attempt) return null
   const ordinal = definition.steps.findIndex(({ slug }) => slug === attempt.step)

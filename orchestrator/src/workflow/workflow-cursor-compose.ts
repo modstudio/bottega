@@ -36,6 +36,7 @@ import {
   type WorkflowCursorInsert,
   workflowStageInsert,
 } from './task-flow-store-types.ts'
+import { plansTask } from './work-phase.ts'
 import {
   type CommitCountPort,
   readCommitsPastLanding,
@@ -55,7 +56,6 @@ import { closedStepsFromTrail } from './workflow-cursor-trail.ts'
 import { cursorOwnerAfter, decideCursorStart } from './workflow-cursor-transition.ts'
 import {
   changeTreeResolver,
-  lifecycleChangeTreeHandles,
   omitMatchingTreeArguments,
   type WorkflowChangeTreeResolver,
 } from './workflow-cursor-worktrees.ts'
@@ -65,6 +65,7 @@ import {
 } from './workflow-explore-lifecycle-close.ts'
 import type { GraduatedExplore } from './workflow-handoff-types.ts'
 import { recordedStepPlan, storedPlanJson } from './workflow-step-plan.ts'
+import { lifecycleChangeTreeHandles } from './workflow-tree-handles.ts'
 import type { composeWorkflow } from './workflows.ts'
 
 type Composition = ReturnType<typeof composeWorkflow>
@@ -85,7 +86,7 @@ export async function assertPlanTaskNoteProvenance(
   listNotes: ListWorkflowNotesPort = listPromotedNotesForWorkflow,
 ): Promise<void> {
   const key = workflowKeyOf(composition.arguments)
-  if (composition.workflow.slug !== 'plan-task' || !key) return
+  if (!plansTask({ workflow: composition.workflow.slug }) || !key) return
   let read: Parameters<typeof decidePlanTaskNoteProvenance>[0]['read']
   try {
     const notes = await listNotes(composition.project, key, { cwd: process.cwd() })

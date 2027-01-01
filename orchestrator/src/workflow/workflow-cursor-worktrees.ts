@@ -3,12 +3,9 @@
 
 import type { Database } from 'bun:sqlite'
 import { db, nowIso } from '../database/db.ts'
-import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { projectByName } from '../project/project-read.ts'
 import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
-import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
-import type { RecordWriteDestination } from '../record/record-api-client-paths.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
@@ -20,6 +17,7 @@ import type { ArgumentReboundEvent, CursorTrailEntry } from './workflow-cursor-t
 import {
   type ChangeTreeHandles,
   differingTreeHandles,
+  lifecycleChangeTreeHandles,
   TREE_ARGUMENT_NAMES,
 } from './workflow-tree-handles.ts'
 
@@ -141,18 +139,6 @@ export async function recordedChangeTreeResolver(
     hostedClient,
   })
   return lifecycleChangeTreeHandles(client, destination, changeId)
-}
-
-export async function lifecycleChangeTreeHandles(
-  client: RecordLifecycleClient,
-  destination: RecordWriteDestination,
-  changeId: string,
-): Promise<ChangeTreeHandles | null> {
-  const resources = await lifecycleService(client).resources({ changeId }, destination)
-  const tree = resources.find((resource) => resource.kind === 'tree')
-  return tree
-    ? { branch: tree.branch, worktree: tree.observed === 'absent' ? null : tree.path }
-    : null
 }
 
 /** Resolve legacy path args or the tree resource named by a lifecycle change. */

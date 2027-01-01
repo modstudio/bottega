@@ -44,6 +44,19 @@ test('landing trees are active for a matching ship cursor or any matching active
     landingTreeIsActive(tree, [], [{ project: PLATFORM_NAME, branch: 'DEV-other' }]),
   ).toBeFalse()
   expect(landingTreeIsActive(tree, [{ ...cursor, step_slug: 'close-task' }], [])).toBeFalse()
+  for (const [stage, active] of [
+    ['land', true],
+    ['plan', false],
+    ['clean', false],
+  ] as const) {
+    const listedFlow = {
+      change: { kind: 'feature', taskKey: 'DEV-2297', outcome: null },
+      attempts: [{ stage, step: 'now', status: 'running' }],
+      treePaths: [tree.worktree],
+    } as unknown as NonNullable<typeof cursor.listed_flow>
+    const flow = { ...cursor, workflow_slug: 'new-flow', args: '{}', listed_flow: listedFlow }
+    expect(landingTreeIsActive(tree, [flow], [])).toBe(active)
+  }
 })
 
 test('session summary assembles only this session owed runs, held remedies, and cursor ordinal', async () => {

@@ -180,6 +180,7 @@ export const recordQuestionModules: RecordModule[] = [
     './question-store-types.ts',
   ]),
   module('orchestrator/src/question-store/question-store-sqlite-reads.ts', [
+    '../workflow/work-phase.ts',
     'bun:sqlite',
     '../../../shared/session-liveness.ts',
     '../evidence/evidence-query.ts',
@@ -188,6 +189,7 @@ export const recordQuestionModules: RecordModule[] = [
     './question-store-sql.ts',
   ]),
   module('orchestrator/src/question-store/question-store-record-task-flow-compat.ts', [
+    '../workflow/work-phase.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../record/record-question-contract.ts',

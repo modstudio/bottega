@@ -7,6 +7,7 @@ import { boardClaimTake, boardQueuedClaimClose } from '../board/board-operations
 import { db } from '../database/db.ts'
 import { readProjectTaskList } from './project-task-list.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
+import { epicWaitsForChildren, listedWork } from './work-phase.ts'
 import {
   childAncestorKeys,
   gatherChildTaskFacts,
@@ -189,7 +190,7 @@ export async function startWorkflowChild(
     database,
     checkOwner,
   ))!
-  if (epic.workflow_slug !== 'plan-task' || epic.step_slug !== 'start')
+  if (!epicWaitsForChildren(listedWork(epic)))
     throw new Error(`cursor ${input.cursor} is not an epic plan-task cursor at start`)
   const tasks = await readProjectTaskList(input.project)
   const claims = await liveChildClaims(database, input.project)

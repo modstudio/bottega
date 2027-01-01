@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { workflowNameDecisions } from './check-workflow-name-decisions.ts'
 import { sourceFiles } from './source-analysis.ts'
 
 const exceptions: Record<string, Record<string, string>> = {
@@ -33,8 +34,6 @@ const cursorOnlyReasons: Record<string, string> = {
     'Idle admission retains the legacy cursor read and adds numbered flows for trial projects.',
   'workflow/workflow-change-resume.ts':
     'Resume selects the legacy cursor durably bound to the change.',
-  'workflow/workflow-child-facts.ts':
-    'Epic selection stays on the cursor engine until compose switches.',
   'workflow/workflow-cursor-binding.ts': 'Tree binding selects a legacy cursor to update.',
   'workflow/workflow-cursor-compose.ts': 'Graduation selects a legacy explore cursor to finish.',
 }
@@ -43,6 +42,7 @@ const engineReadBaseline: Record<string, Record<string, number>> = {
   'workflow/current-flow.ts': {
     openQuestionStages: 1,
     listOpenStages: 3,
+    listStages: 1,
     listOpenCursorStages: 1,
     keylessSessionCursors: 1,
     localOpenStageExists: 1,
@@ -53,7 +53,7 @@ const engineReadBaseline: Record<string, Record<string, number>> = {
   'workflow/task-flow.ts': { openStageForTask: 2 },
   'workflow/workflow-change-close.ts': { listOpenStages: 1 },
   'workflow/workflow-change-resume.ts': { listOpenCursorStages: 1 },
-  'workflow/workflow-child-facts.ts': { listStages: 1, listCursorStages: 1 },
+  'workflow/workflow-child-facts.ts': { listStages: 1 },
   'workflow/workflow-child-service.ts': { stageByRecordId: 1 },
   'workflow/workflow-cursor-adoption.ts': { stageHoldingTaskKey: 1 },
   'workflow/workflow-cursor-binding.ts': { listCursorStages: 1, stageByRecordId: 1 },
@@ -139,12 +139,15 @@ function checkOutsideReads(
 }
 
 export function scanCurrentFlowReads(files: Readonly<Record<string, string>>) {
-  const paths = new Set(Object.keys(files).filter(productionSource))
+  const sources = Object.keys(files).filter(productionSource)
+  const paths = new Set(sources.filter((path) => !/^(?:hub\/src|shared)\//.test(path)))
   for (const relative of [...Object.keys(exceptions), ...Object.keys(engineReadBaseline)]) {
     paths.add(prefix + relative)
   }
 
-  const violations: string[] = []
+  const violations = sources
+    .filter((path) => /^(?:(?:hub|orchestrator)\/src|shared)\//.test(path))
+    .flatMap((path) => workflowNameDecisions(path, files[path]!))
   const outsideExceptions: string[] = []
   let engineReads = 0
   for (const path of [...paths].sort()) {
@@ -164,21 +167,27 @@ export function scanCurrentFlowReads(files: Readonly<Record<string, string>>) {
 }
 
 export function scanCurrentFlowSources() {
-  const files = sourceFiles(root, ['orchestrator/src', 'orchestrator/hooks'], productionSource)
+  const files = sourceFiles(
+    root,
+    ['orchestrator/src', 'orchestrator/hooks', 'hub/src', 'shared'],
+    productionSource,
+  )
   return scanCurrentFlowReads(
     Object.fromEntries(files.map((path) => [path, readFileSync(resolve(root, path), 'utf8')])),
   )
 }
 
 if (import.meta.main) {
+  const started = performance.now()
   const { violations, outsideExceptions, engineReads } = scanCurrentFlowSources()
+  console.log(`Current-flow source scan took ${(performance.now() - started).toFixed(1)} ms`)
   for (const exception of outsideExceptions) console.log(exception)
   console.log(`Current-flow exceptions outside workflow: ${outsideExceptions.length}`)
   console.log(`Current-flow engine reads inside workflow: ${engineReads}`)
   for (const [path, reason] of Object.entries(cursorOnlyReasons)) console.log(`${path}: ${reason}`)
   if (violations.length) {
     console.error(
-      `Read current workflow facts through workflow/current-flow.ts:\n${violations.join('\n')}`,
+      `Read current workflow facts through workflow/current-flow.ts, and decide by phase through workflow/work-phase.ts:\n${violations.join('\n')}`,
     )
     process.exitCode = 1
   }

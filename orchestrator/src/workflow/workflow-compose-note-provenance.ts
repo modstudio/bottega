@@ -2,6 +2,7 @@
 /** Pure plan-task compose refusal based only on note-promotion provenance. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { plansTask } from './work-phase.ts'
 
 type PromotedNoteFact = { label: string; promotedTask: string | null }
 export type NoteProvenanceRead =
@@ -14,7 +15,7 @@ export function decidePlanTaskNoteProvenance(input: {
   key?: string
   read: NoteProvenanceRead
 }): { kind: 'allow' } | { kind: 'refuse'; message: string } {
-  if (input.workflow !== 'plan-task' || !input.key) return { kind: 'allow' }
+  if (!plansTask(input) || !input.key) return { kind: 'allow' }
   const remedy = `${PLATFORM_SLUG} workflow compose fix-defect --mode single --project ${input.project} --arg key=${input.key}`
   if (input.read.kind === 'unavailable')
     return {

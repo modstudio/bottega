@@ -2,14 +2,18 @@
 import { expect, test } from 'bun:test'
 import type { LifecycleFlowPin } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { flowListReads } from '../workflow/flow-list-reads.ts'
 import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
 
 const session = 'list-flow-owner'
 const target = { destinationSpaceId: '' }
 const at = '2026-12-25T12:00:00.000Z'
 
-async function open(client: RecordLifecycleClient, projectId: string) {
-  return client.openLifecycleFlow({ projectId, session, machine: 'list-flow-machine' }, target)
+async function open(client: RecordLifecycleClient, projectId: string, owner = session) {
+  return client.openLifecycleFlow(
+    { projectId, session: owner, machine: 'list-flow-machine' },
+    target,
+  )
 }
 
 async function startPinned(
@@ -17,9 +21,11 @@ async function startPinned(
   projectId: string,
   pin: LifecycleFlowPin,
   taskKey?: string,
+  stage: 'explore' | 'plan' | 'land' = 'explore',
+  owner = session,
 ) {
-  const flow = await open(client, projectId)
-  const fence = { session, epoch: flow.epoch }
+  const flow = await open(client, projectId, owner)
+  const fence = { session: owner, epoch: flow.epoch }
   if (taskKey)
     await client.assignLifecycleFlow({ id: flow.id, ...fence, taskKey, kind: 'fix' }, target)
   return client.moveLifecycleFlow(
@@ -27,7 +33,7 @@ async function startPinned(
     {
       ...fence,
       pin,
-      open: { stage: 'explore', step: 'first-step', idempotencyKey: 'first-step' },
+      open: { stage, step: 'first-step', idempotencyKey: 'first-step' },
       obligations: {
         add: [
           {
@@ -52,11 +58,68 @@ async function startPinned(
   )
 }
 
+function shippingBranchContract(
+  store: () => RecordLifecycleClient,
+  project: () => string,
+  seed: () => LifecycleFlowPin,
+) {
+  test('close-out finds the recorded branch only for a flow in a shipping stage', async () => {
+    const owner = 'close-out-flow-owner'
+    const client = store()
+    const projectId = project()
+    const pin = { ...seed(), arguments: { branch: 'saved-branch' } }
+    const landed = await startPinned(client, projectId, pin, 'DEV-CLOSE-SHIP', 'land', owner)
+    await startPinned(client, projectId, pin, 'DEV-CLOSE-PLAN', 'plan', owner)
+    await client.writeLifecycleResourceIntent(
+      landed.change.id,
+      {
+        session: owner,
+        machine: 'list-flow-machine',
+        epoch: landed.change.epoch,
+        kind: 'tree',
+        path: '/trees/shipping',
+        branch: 'external-branch',
+        desired: 'present',
+        observed: 'present',
+      },
+      target,
+    )
+    const reads: string[] = []
+    const empty = async () => []
+    const lookup = flowListReads(
+      {
+        listFlows: async (input) =>
+          (await client.listLifecycleFlows({ ...input, projectId }, target)).items,
+        listStages: empty,
+        listOpenStages: empty,
+        openStageWorktrees: empty,
+        closeOutShipTaskStage: empty,
+        cursorLifecycleForSession: empty,
+        keyedStageHistory: empty,
+      },
+      async (_project, changeId) => {
+        reads.push(changeId)
+        const { items } = await client.listLifecycleResources({ changeId }, target)
+        const tree = items.find(({ kind }) => kind === 'tree')
+        return tree ? { branch: tree.branch, worktree: tree.path } : null
+      },
+    )
+    const name = (await client.listLifecycleFlows({ projectId, session: owner }, target)).items[0]!
+      .project
+    expect(await lookup.closeOutShipTaskStage(owner, name, 'external-branch')).toMatchObject([
+      { id: landed.change.number },
+    ])
+    expect(await lookup.closeOutShipTaskStage(owner, name, 'saved-branch')).toEqual([])
+    expect(reads).toEqual([landed.change.id, landed.change.id])
+  })
+}
+
 export function lifecycleFlowListContract(
   store: () => RecordLifecycleClient,
   project: () => string,
   seed: () => LifecycleFlowPin,
 ) {
+  shippingBranchContract(store, project, seed)
   test('lists pinned flows with steps and obligations, and pages the server-filtered rows', async () => {
     const client = store()
     const projectId = project()

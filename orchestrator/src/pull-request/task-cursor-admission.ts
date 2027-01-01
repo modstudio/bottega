@@ -20,6 +20,7 @@ import {
   flowClosedStepsAndArguments,
   openSessionFlowsInMemberSpaces,
 } from '../workflow/current-flow.ts'
+import { fixesDefect, type WorkFlow } from '../workflow/work-phase.ts'
 import {
   classMeasurementExecCwd,
   classMeasurementExecsForSession,
@@ -37,8 +38,11 @@ type HeldTaskCursor = {
   workflowKey: string
   stepSlug: string
   actions: readonly string[]
+  flow?: WorkFlow
   closed?: string
   args?: string
+  /** The worktree a flow recorded; its saved arguments may be older. */
+  worktree?: string
 }
 
 export type PullRequestTaskCursorAdmission = { kind: 'allow' } | { kind: 'refuse'; message: string }
@@ -161,6 +165,12 @@ function passClassGuardRefusal(denied: Refusal, branch: string, tip: string | un
   )
 }
 
+function heldCursorWorktree(cursor: HeldTaskCursor): string | undefined {
+  if (cursor.worktree) return cursor.worktree
+  const args = cursor.args ? (JSON.parse(cursor.args) as Record<string, string>) : {}
+  return args.worktree?.trim() || undefined
+}
+
 export async function assertPullRequestTaskCursorAdmission(
   input: {
     command: 'pr create' | 'pr merge'
@@ -202,8 +212,10 @@ export async function assertPullRequestTaskCursorAdmission(
           workflowKey: cursor.workflow_key,
           stepSlug: cursor.step_slug,
           actions: cursor.step_actions,
+          flow: cursor.listed_flow,
           closed: stage?.closed,
           args: stage?.args,
+          worktree: cursor.listed_flow?.treePaths[0],
         }
       }),
     ),
@@ -234,16 +246,15 @@ export async function assertPullRequestTaskCursorAdmission(
     (item) =>
       item.project === input.project.name &&
       item.workflowKey === taskKey &&
-      item.workflowSlug === 'fix-defect' &&
+      fixesDefect({ workflow: item.workflowSlug, flow: item.flow }) &&
       item.closed,
   )
   if (!cursor?.closed) return undefined
   const closed = closedStepsFromTrail(cursor.closed)
   const measurement = classMeasurementFromClosedSteps(closed)
   if (!measurement) return undefined
-  const args = cursor.args ? (JSON.parse(cursor.args) as Record<string, string>) : {}
   const worktree = resolvedClassGuardWorktree(
-    args.worktree?.trim() || undefined,
+    heldCursorWorktree(cursor),
     input.cwd,
     input.branch,
     readTree,

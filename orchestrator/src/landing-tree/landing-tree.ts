@@ -6,6 +6,7 @@ import { isOperatorSession } from '../../../shared/caller-classification.ts'
 import { guardedTreeReleaseCommand } from '../lifecycle/run-tree-holder.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
+import { shipsBeforeCleanup, type WorkFlow } from '../workflow/work-phase.ts'
 
 export { LANDING_TREE_JOB }
 export const LANDING_TREE_AGENT = '(architect)'
@@ -173,9 +174,6 @@ export function landingTreeHoldDecision<T>(
   }
 }
 
-const SHIP_TASK_WORKFLOW = 'ship-task'
-const AFTER_FINISH_SHIP_CLEANUP = new Set(['finish-ship-cleanup', 'promote-release', 'close-task'])
-
 /**
  * A ship-task cursor's own facts for one tree.
  *
@@ -184,6 +182,7 @@ const AFTER_FINISH_SHIP_CLEANUP = new Set(['finish-ship-cleanup', 'promote-relea
  */
 export type HeldTreeCursorFacts = {
   flow?: true
+  listed_flow?: WorkFlow & { treePaths?: readonly string[] }
   id: number
   workflow: string | null
   step: string | null
@@ -260,12 +259,11 @@ export function heldTreeLiveHolderInFlight(
 
 /** Whether a claiming ship-task cursor still has its own landing steps ahead of it. */
 function shipTaskCursorIsInFlight(
-  cursor: Pick<HeldTreeCursorFacts, 'workflow' | 'step' | 'claimed'>,
+  cursor: Pick<HeldTreeCursorFacts, 'workflow' | 'step' | 'claimed' | 'listed_flow'>,
 ): boolean {
   return (
     cursor.claimed &&
-    cursor.workflow === SHIP_TASK_WORKFLOW &&
-    !AFTER_FINISH_SHIP_CLEANUP.has(cursor.step ?? '')
+    shipsBeforeCleanup({ workflow: cursor.workflow, step: cursor.step, flow: cursor.listed_flow })
   )
 }
 
@@ -291,6 +289,8 @@ export function shipCursorWorksTree(
   tree: Pick<HeldTreeInFlightFacts, 'treePath' | 'project' | 'branch'>,
   cursor: HeldTreeCursorFacts | null,
 ): boolean {
+  if (tree.treePath && cursor?.listed_flow?.treePaths?.includes(tree.treePath))
+    return cursor.project === tree.project && shipTaskCursorIsInFlight(cursor)
   return cursorMatchesThisTree(tree, cursor)
 }
 

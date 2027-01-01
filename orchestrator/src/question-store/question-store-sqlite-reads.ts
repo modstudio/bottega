@@ -24,6 +24,7 @@ import type {
   TaskFlowTaskRulingRow,
   TaskFlowWaitingQuestionRow,
 } from '../workflow/task-flow-store-types.ts'
+import { listedWork, shipsBranch } from '../workflow/work-phase.ts'
 import { QUESTION_WORKFLOW, questionOpenSql, questionTaskHolderSql } from './question-store-sql.ts'
 
 /** Sign-in uploads cursors but not local flows, so a flow's questions stay here with their flow. */
@@ -138,12 +139,12 @@ export const closeOutShipTaskStage = (
          FROM workflow_cursor
         WHERE session_id = ?
           AND project = ?
-          AND workflow_slug = 'ship-task'
           AND state IN (${TASK_FLOW_OPEN_STAGE_STATES_SQL})
           AND json_extract(args, '$.branch') = ?
         ORDER BY number`,
     )
     .all(sessionId, project, branch)
+    .filter((row) => shipsBranch(listedWork(row)))
 
 /** Flow metadata is absent on legacy question rows. */
 export function omitAbsentFlowMetadata<T>(row: T): T {

@@ -27,6 +27,7 @@ import type {
   TaskFlowTaskRulingRow,
   TaskFlowWaitingQuestionRow,
 } from '../workflow/task-flow-store-types.ts'
+import { shipsBranch } from '../workflow/work-phase.ts'
 import { questionStore } from './question-store.ts'
 import { questionRulingsPaged } from './question-store-read.ts'
 import type { QuestionReadRow, QuestionStore } from './question-store-types.ts'
@@ -136,13 +137,15 @@ function stageReads(questions: QuestionStore, read: StageRead) {
           {
             projectId: read.projectId(project),
             sessionId,
-            workflow: 'ship-task',
             states: TASK_FLOW_OPEN_STAGE_STATES,
           },
           project,
         )
       )
-        .filter(({ stage }) => stage.arguments.branch === branch)
+        .filter(
+          ({ stage }) =>
+            shipsBranch({ workflow: stage.workflow }) && stage.arguments.branch === branch,
+        )
         .map(({ stage }) => ({
           id: stage.number,
           step_slug: stage.activeSlug,

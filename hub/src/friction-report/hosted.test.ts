@@ -362,20 +362,24 @@ test('hosted friction combines two machines and spaces, deduplicates the bulk pa
 
 async function seedLifecycleFlows(sql: SQL, machine: string) {
   const idle = '2026-12-26T12:00:00Z'
-  await sql`UPDATE workflow SET slug='ship-task' WHERE space_id=${a}::uuid`
   await sql`
     INSERT INTO lifecycle_change
       (id,space_id,project_id,number,attempt,mode,current_stage,owner_machine,workflow_version_id,catalogue_version_id,created_at,updated_at)
     SELECT gen_random_uuid(),${a}::uuid,${projectA}::uuid,series.number,1,'default','explore',${machine},w.id,c.id,
       ${idle}::timestamptz,${idle}::timestamptz
-    FROM workflow_version w CROSS JOIN step_catalogue_version c CROSS JOIN generate_series(1,3) AS series(number)
+    FROM workflow_version w CROSS JOIN step_catalogue_version c CROSS JOIN generate_series(1,4) AS series(number)
     WHERE w.space_id=${a}::uuid AND c.space_id=${a}::uuid`
   await sql`
     INSERT INTO lifecycle_stage_attempt
       (id,space_id,project_id,change_id,stage,step,attempt,status,epoch,created_at,updated_at)
-    SELECT gen_random_uuid(),space_id,project_id,id,'explore','start',1,
+    SELECT gen_random_uuid(),space_id,project_id,id,
+      CASE number WHEN 2 THEN 'land' ELSE 'explore' END,'start',1,
       CASE number WHEN 1 THEN 'running' ELSE 'done' END,1,created_at,updated_at
-    FROM lifecycle_change WHERE space_id=${a}::uuid AND number IN (1,2)`
+    FROM lifecycle_change WHERE space_id=${a}::uuid AND number IN (1,2,4)
+    UNION ALL
+    SELECT gen_random_uuid(),space_id,project_id,id,'land','land-retry',2,'done',1,
+      created_at + interval '1 second',updated_at + interval '1 second'
+    FROM lifecycle_change WHERE space_id=${a}::uuid AND number=2`
 }
 
 test('hosted friction counts a stuck flow and a finished flow once and omits an incomplete pin', async () => {

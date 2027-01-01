@@ -2,6 +2,7 @@ export const landingTreeModules = [
   {
     file: 'orchestrator/src/landing-tree/landing-tree.ts',
     allowed: [
+      '../workflow/work-phase.ts',
       '../../../shared/brand.ts',
       '../../../shared/caller-classification.ts',
       '../lifecycle/run-tree-holder.ts',

@@ -148,7 +148,7 @@ export function cursorFacts(row: ShipTaskFlow | null) {
   if (!row) return null
   return {
     id: row.id,
-    ...(row.listed_flow ? { flow: true as const } : {}),
+    ...(row.listed_flow ? { flow: true as const, listed_flow: row.listed_flow } : {}),
     workflow: row.workflow_slug,
     step: row.step_slug,
     claimed: true,

@@ -32,7 +32,7 @@ export const sessionStartBoundarySpecs = [
   {
     name: 'session-start-decision-boundary',
     file: 'orchestrator/src/session/session-start-decision.ts',
-    allowed: [],
+    allowed: ['../workflow/work-phase.ts'],
     typeOnlyAllowed: [],
     reason: 'Keep the session explore idempotence decision pure over observed cursor facts.',
   },

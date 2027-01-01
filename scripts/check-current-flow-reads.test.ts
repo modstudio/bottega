@@ -51,3 +51,28 @@ test('requires lowering a baseline count when a workflow file drops a read', () 
     `${path}: lower the engine baseline for openStageForTask from 2 to 1`,
   )
 })
+
+test('refuses a workflow name comparison and allows a compose remedy', () => {
+  const path = 'hub/src/example.ts'
+  const comparison = "cursor.workflow === 'ship-task'"
+  const { violations } = scanCurrentFlowReads({
+    [path]: `${comparison}\nconst remedy = "Use workflow === 'ship-task' to explain an old refusal"`,
+  })
+  expect(violations.filter((item) => item.startsWith(path))).toEqual([
+    `${path}: decide through workflow/work-phase.ts (${comparison})`,
+  ])
+})
+
+test.each([
+  "const SHIP = 'ship-task'\nif (cursor.workflow === SHIP) ship()",
+  "const names = { ship: 'ship-task' }\nif (workflow === names.ship) ship()",
+  "const names = ['ship-task', 'fix-defect']\nnames.includes(workflow)",
+  "switch (workflow) { case 'ship-task': ship() }",
+  "const { workflow: slug } = cursor\nif (slug === 'ship-task') ship()",
+  "const names = ['explore']\nnames.includes(workflow)",
+  "switch (workflow) { case 'explore': look() }",
+])('refuses a workflow name kept one step away: %s', (source) => {
+  const path = 'orchestrator/src/workflow/example.ts'
+  const { violations } = scanCurrentFlowReads({ [path]: source })
+  expect(violations.filter((item) => item.startsWith(path))).toHaveLength(1)
+})

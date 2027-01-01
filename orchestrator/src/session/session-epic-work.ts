@@ -7,6 +7,7 @@ import { db } from '../database/db.ts'
 import { openProjectFlows } from '../workflow/current-flow.ts'
 import { readLiveProjectTasks, readProjectTaskList } from '../workflow/project-task-list.ts'
 import { lookupProjectTasks } from '../workflow/project-task-lookup.ts'
+import { epicWaitsForChildren, listedWork } from '../workflow/work-phase.ts'
 import { gatherChildTaskFacts, liveChildClaims } from '../workflow/workflow-child-facts.ts'
 import {
   childQueueState,
@@ -27,8 +28,8 @@ export async function sessionEpicWork(
   const surfaces: Array<{ epic: string; queue: string[]; open: string[]; cursor: number }> = []
   for (const project of projects) {
     const stages = await openProjectFlows(database, project)
-    if (!stages.some((stage) => stage.workflow_slug === 'plan-task' && stage.step_slug === 'start'))
-      continue
+    const epicCursors = stages.filter((stage) => epicWaitsForChildren(listedWork(stage)))
+    if (!epicCursors.length) continue
     const listedTasks = await readLiveProjectTasks(readProjectTaskList, project)
     const listedKeys = [...new Set(listedTasks.map((task) => task.key))]
     const tasks = await lookupProjectTasks(project, listedKeys)
@@ -36,9 +37,6 @@ export async function sessionEpicWork(
       ({ holderSession }) => holderSession === session,
     )
     const facts = await gatherChildTaskFacts(database, project, tasks, claims)
-    const epicCursors = stages.filter(
-      (stage) => stage.workflow_slug === 'plan-task' && stage.step_slug === 'start',
-    )
     const hasChildren = taskKeysWithChildren(facts)
     for (const cursor of epicCursors) {
       if (!hasChildren.has(cursor.workflow_key)) continue

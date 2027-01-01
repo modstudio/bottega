@@ -1,4 +1,5 @@
 // concern: cursor-first reads of pinned lifecycle flows
+
 import type { Database } from 'bun:sqlite'
 import {
   type LifecycleFlowPosition,
@@ -25,6 +26,7 @@ import {
 import { decideStepPlan, storedStepPlan } from './workflow-step-plan.ts'
 import { expandWorkflowModeSteps } from './workflow-step-sequences.ts'
 import { resolveHubTaskReference } from './workflow-task-reference.ts'
+import { lifecycleChangeTreeHandles } from './workflow-tree-handles.ts'
 
 export type FlowReadScope =
   | FlowCursorRow
@@ -283,7 +285,11 @@ export function flowReadStore<T extends CursorReads & Parameters<typeof flowList
       id: string,
     ) => Promise<{ session_id: string | null; project: string } | null>
   }
-  const reads = { ...childrenReads, ...flowListReads(cursor) }
+  const readTree = async (project: string, changeId: string) => {
+    const target = await flowProjectClient(project, database, client, true)
+    return lifecycleChangeTreeHandles(target.client, target.destination, changeId)
+  }
+  const reads = { ...childrenReads, ...flowListReads(cursor, readTree) }
   return new Proxy(cursor as T & typeof reads, {
     get(target, key) {
       if (Object.hasOwn(reads, key)) return Reflect.get(reads, key)

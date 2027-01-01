@@ -1,6 +1,7 @@
 // concern: workflows
 /** Pure class-audit decision over cursor, promotion, and implement-run facts. */
 
+import { fixesDefect, plansTask, type WorkFlow } from './work-phase.ts'
 import {
   CLASS_MEASUREMENT_EVIDENCE,
   CLASS_MEASUREMENT_STEP,
@@ -15,6 +16,7 @@ export type ClassAuditCursor = {
   recordId: string
   project: string
   workflow: string
+  flow?: WorkFlow
   key: string
   taskRecordId: string | null
   createdAt: string
@@ -45,9 +47,9 @@ export function auditUnmeasuredDefectCursors(input: {
     if (cursor.createdAt < input.since) return false
     if (!promoted.has(promotionKey(cursor.project, cursor.key))) return false
     if (cursor.closed.some(carriesClassMeasurement)) return false
-    if (cursor.workflow === 'fix-defect')
-      return cursor.closed.some((step) => step.slug === 'implement-fix')
-    if (cursor.workflow !== 'plan-task') return false
+    if (fixesDefect(cursor) && cursor.closed.some((step) => step.slug === 'implement-fix'))
+      return true
+    if (!plansTask(cursor)) return false
     return input.implementRuns.some(
       (run) =>
         run.cursorRecordId === cursor.recordId ||

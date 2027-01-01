@@ -442,6 +442,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-run-obligation.ts',
   ]),
   module('orchestrator/src/workflow/workflow-epic-floor.ts', [
+    './work-phase.ts',
     './workflow-floor.ts',
     './workflow-task-tree.ts',
   ]),
@@ -483,6 +484,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-review-owed-floor.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-apply.ts', [
+    './work-phase.ts',
     './flow-cursor-row.ts',
     'bun:sqlite',
     '../database/db.ts',
@@ -947,11 +949,8 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     'node:fs',
     'node:path',
     '../database/db.ts',
-    '../lifecycle/lifecycle-service.ts',
     '../project/project-read.ts',
     '../record/record-api-client.ts',
-    '../record/record-api-client-lifecycle.ts',
-    '../record/record-api-client-paths.ts',
     '../record/record-api-client-task-flow.ts',
     '../record/record-task-flow-write-target.ts',
     './task-flow-save.ts',

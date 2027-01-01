@@ -1,10 +1,12 @@
 // concern: session start
 /** Pure idempotence and entry decision for a session's explore workflow. */
 
+import { explores, type WorkFlow } from '../workflow/work-phase.ts'
 export type SessionStartCursor = {
   id: number
   workflow: string
   workflowKey: string
+  flow?: WorkFlow
 }
 
 export type SessionStartDecision =
@@ -33,6 +35,6 @@ export function decideSessionStart(input: {
       workflow: taskBound.workflow,
       key: taskBound.workflowKey,
     }
-  const held = input.openCursors.find((cursor) => cursor.workflow === 'explore')
+  const held = input.openCursors.find(explores)
   return held ? { kind: 'reuse', cursor: held.id, workflow: held.workflow } : { kind: 'compose' }
 }
