@@ -1,4 +1,5 @@
 import {
+  type DeferredTrackerTask,
   dropUnregisteredTrackerCollectorStates,
   recordTrackerCollectorState,
 } from '../collector-leg-state.ts'
@@ -21,6 +22,7 @@ export type TrackerResult = {
   activity?: boolean
   skipped?: string
   error?: string
+  deferred?: DeferredTrackerTask[]
 }
 
 export function trackerLegError(results: TrackerResult[]): string | null {
@@ -43,7 +45,8 @@ export function finishTrackerResults(
   if (filled) out.push({ project: BACKFILL_RESULT, tasks: filled, changed: 0, activity: true })
   for (const result of out) {
     if (result.project === BACKFILL_RESULT) continue
-    recordTrackerCollectorState(result, at)
+    const error = recordTrackerCollectorState(result, at)
+    if (error) result.error = error
   }
   dropUnregisteredTrackerCollectorStates(registeredProjects)
   const successfulProjects = out.filter(successfulTrackerRead)

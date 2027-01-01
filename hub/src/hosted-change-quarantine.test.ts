@@ -331,3 +331,84 @@ test('a constraint-violating send snapshot row is quarantined and the next send 
     expect.objectContaining({ feed: 'send', table: 'hub_send', rowId: sendId }),
   ])
 })
+
+test('an invalid task and its missing-parent child do not stop later changes', async () => {
+  seedFeed()
+  const commentId = Bun.randomUUIDv7()
+  await pullHostedChanges({
+    ...options,
+    fetch: feed([
+      badChange(),
+      {
+        table: 'hub_task_comment',
+        id: commentId,
+        space: 'space-one',
+        op: 'upsert',
+        row: {
+          id: commentId,
+          task_id: taskId,
+          task_key: 'DEV-1270',
+          project_name: 'one',
+          body: 'child',
+          created_at: at,
+          updated_at: at,
+          deleted_at: null,
+        },
+      },
+      { table: 'hub_send', id: sendId, space: 'space-one', op: 'upsert', row: send() },
+    ]),
+  })
+  expect(hostedChangeQuarantineRows(db()).map((row) => row.rowId)).toEqual([taskId, commentId])
+  expect(db().query('SELECT 1 FROM send WHERE record_id=?').get(sendId)).not.toBeNull()
+
+  writeTransaction((conn) =>
+    conn
+      .query(
+        'INSERT INTO task(record_id,key,project,title,source,first_seen,last_seen) VALUES (?,?,?,?,?,?,?)',
+      )
+      .run(taskId, 'DEV-1270', 'one', 'local copy', 'local', at, at),
+  )
+  await pullHostedChanges({ ...options, fetch: feed([], ['final']) })
+  expect(hostedChangeQuarantineRows(db()).map((row) => row.rowId)).toEqual([taskId])
+  expect(
+    db().query('SELECT task_record_id FROM task_comment WHERE record_id=?').get(commentId),
+  ).toEqual({ task_record_id: taskId })
+})
+
+test.each([false, true])(
+  'a pulled id meets a local key with pending creation %s',
+  async (pending) => {
+    seedFeed()
+    const localId = Bun.randomUUIDv7()
+    writeTransaction((conn) => {
+      conn
+        .query(
+          'INSERT INTO task(record_id,key,project,title,source,first_seen,last_seen) VALUES (?,?,?,?,?,?,?)',
+        )
+        .run(localId, 'DEV-1270', 'one', 'local title', 'local', at, at)
+      conn
+        .query(
+          'INSERT INTO task_comment(record_id,task_key,task_record_id,body,created_at) VALUES (?,?,?,?,?)',
+        )
+        .run(Bun.randomUUIDv7(), 'DEV-1270', localId, 'local comment', at)
+      if (pending)
+        conn
+          .query(
+            'INSERT INTO hosted_outbox(id,table_name,row_id,operation,queued_at) VALUES (?,?,?,?,?)',
+          )
+          .run(Bun.randomUUIDv7(), 'hub_task', localId, 'upsert', at)
+    })
+    await pullHostedChanges({ ...options, fetch: feed([{ ...badChange(), row: task('open') }]) })
+    const expectedId = pending ? localId : taskId
+    expect(db().query('SELECT record_id,title FROM task').get()).toEqual({
+      record_id: expectedId,
+      title: pending ? 'local title' : 'quarantine probe',
+    })
+    expect(db().query('SELECT task_record_id FROM task_comment').get()).toEqual({
+      task_record_id: expectedId,
+    })
+    expect(hostedChangeQuarantineRows(db()).map((row) => row.constraintError)).toEqual(
+      pending ? [expect.stringContaining('unsent')] : [],
+    )
+  },
+)

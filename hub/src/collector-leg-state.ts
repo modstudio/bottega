@@ -8,6 +8,10 @@ import { db, writeTransaction } from './db.ts'
 import type { HostedChangeQuarantineSummary } from './hosted-change-quarantine.ts'
 
 const SETTING_PREFIX = 'collect.leg.'
+const TRACKER_CONFLICT_FAILURE_PASSES = 3
+const TRACKER_CONFLICT_STREAK_LIMIT = 256
+
+export type DeferredTrackerTask = { key: string; reason: string }
 
 export type CollectorLegState = {
   source: string
@@ -16,6 +20,7 @@ export type CollectorLegState = {
   lastErrorAt: string | null
   failingSince: string | null
   consecutiveFailures?: number
+  deferredTaskStreaks?: Record<string, number>
 }
 
 type UnreadableCollectorLegState = {
@@ -117,19 +122,50 @@ export function recordTrackerCollectorState(
     project: string
     error?: string
     skipped?: string
+    deferred?: DeferredTrackerTask[]
   },
   at = new Date().toISOString(),
-): void {
+): string | undefined {
   if (result.skipped) return
   const source = trackerLegSource(result.project)
+  let error = result.error
   try {
-    if (result.error) recordCollectorLegFailure(source, result.error, at)
-    else recordCollectorLegSuccess(source, at)
+    const previous = storedState(source)
+    const deferred = [...new Map(result.deferred?.map((task) => [task.key, task])).values()]
+    const streaks = deferred
+      .map(({ key, reason }) => {
+        const count = previous?.deferredTaskStreaks?.[key]
+        return { key, reason, count: Number.isInteger(count) ? count! + 1 : 1 }
+      })
+      .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
+    const recurring = streaks.filter(({ count }) => count >= TRACKER_CONFLICT_FAILURE_PASSES)
+    error =
+      [error, ...recurring.map(({ reason }) => reason)].filter(Boolean).join('; ') || undefined
+    if (streaks.length)
+      console.error(
+        `hub: ${source} deferred ${streaks.length} tasks: ${streaks.map(({ reason }) => reason).join('; ')}`,
+      )
+    storeState({
+      source,
+      lastSuccessAt: error ? (previous?.lastSuccessAt ?? null) : at,
+      lastError: error ?? previous?.lastError ?? null,
+      lastErrorAt: error ? at : (previous?.lastErrorAt ?? null),
+      failingSince: error ? (previous?.failingSince ?? at) : null,
+      consecutiveFailures: error ? (previous?.consecutiveFailures ?? 0) + 1 : 0,
+      ...(streaks.length
+        ? {
+            deferredTaskStreaks: Object.fromEntries(
+              streaks.slice(0, TRACKER_CONFLICT_STREAK_LIMIT).map(({ key, count }) => [key, count]),
+            ),
+          }
+        : {}),
+    })
   } catch (stateError) {
     console.error(
       `hub: ${source} collector state failed: ${stateError instanceof Error ? stateError.message : String(stateError)}`,
     )
   }
+  return error
 }
 
 export function dropUnregisteredTrackerCollectorStates(
@@ -211,8 +247,9 @@ export function collectorLegView(
               : null,
           }
         : {}
+    const { deferredTaskStreaks: _deferredTaskStreaks, ...visible } = state
     return {
-      ...state,
+      ...visible,
       status:
         state.failingSince !== null
           ? 'failing'

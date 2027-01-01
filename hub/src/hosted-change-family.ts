@@ -69,6 +69,8 @@ export type HostedChangeFamily = {
   failureLabel: string
 }
 
+export class HostedRowDataError extends Error {}
+
 export function applyHostedRow<T>(
   failureLabel: string,
   table: string,

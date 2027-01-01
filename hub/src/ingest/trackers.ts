@@ -955,7 +955,10 @@ export async function collectTrackerSource(
     s.project,
     read.mode,
     startedAt,
-    trackerReadPassComplete(fetched.complete, applied?.rejected ?? []),
+    trackerReadPassComplete(fetched.complete, [
+      ...(applied?.rejected ?? []),
+      ...(applied?.deferred ?? []),
+    ]),
   )
   return {
     result: {
@@ -972,6 +975,7 @@ export async function collectTrackerSource(
       retired,
       unreportedParents: unreportedParentCount(unique.values()),
       ...ambiguousParentSummary(observations, backfill.ambiguousParentKeys),
+      ...(applied?.deferred?.length ? { deferred: applied.deferred } : {}),
       ...(applied?.rejected.length
         ? {
             error: `hosted tracker changes were refused: ${applied.rejected.map(({ id, reason }) => `${id}: ${reason}`).join('; ')}`,

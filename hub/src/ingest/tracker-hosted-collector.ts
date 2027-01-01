@@ -27,7 +27,12 @@ import {
 
 type TrackerPlanRejection = { id: string; reason: string }
 type TrackerRejectedOutcome = TrackerPlanRejection & { status: 'rejected' }
-type HostedPlanResult = { accepted: TrackerTaskRowPlan[]; rejected: TrackerPlanRejection[] }
+type DeferredTrackerPlan = TrackerPlanRejection & { key: string }
+type HostedPlanResult = {
+  accepted: TrackerTaskRowPlan[]
+  rejected: TrackerPlanRejection[]
+  deferred?: DeferredTrackerPlan[]
+}
 type TrackerHostedChange = ReturnType<typeof trackerGuardedChange>
 type AdoptionCollision = (
   plan: TrackerTaskRowPlan,
@@ -45,13 +50,12 @@ function trackerRetryTarget(
   changes: TrackerHostedChange[],
   plans: TrackerTaskRowPlan[],
   id: string,
-  retried: Set<TrackerTaskRowPlan>,
 ) {
   const index = changes.findIndex(
     (change) => change.id === id && isGuardedTrackerTaskChange(change),
   )
   const plan = plans.find((candidate) => candidate.row.record_id === id)
-  if (index < 0 || !plan || retried.has(plan)) return null
+  if (index < 0 || !plan) return null
   return { index, change: changes[index] as GuardedTrackerTaskChange, plan }
 }
 
@@ -141,24 +145,22 @@ async function applyTrackerConflictRetry(input: {
   taskChanges: TrackerHostedChange[]
   retried: Set<TrackerTaskRowPlan>
   rejected: TrackerRejectedOutcome[]
+  deferred: DeferredTrackerPlan[]
   sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>
   options?: HostedTaskWriteOptions
   adoptionCollision: AdoptionCollision
 }) {
   const conflict = input.error instanceof HostedChangeStageError ? input.error.cause : input.error
   if (!isHostedRevisionConflictRefusal(conflict)) throw input.error
-  const plan = input.changed.find((candidate) => candidate.row.record_id === conflict.id)
-  const target = trackerRetryTarget(input.taskChanges, input.changed, conflict.id, input.retried)
-  if (!target) {
-    const key = plan?.row.key ?? conflict.id
-    const remedy = hostedTaskChangeSendOptions(
-      key,
-      input.changed[0]!.row.project,
-      input.options,
-    ).conflictRemedy
-    throw new Error(
-      `task ${key} (${conflict.id}) changed on the hosted record while it was being collected; refresh with \`${remedy}\` and retry`,
-    )
+  const target = trackerRetryTarget(input.taskChanges, input.changed, conflict.id)
+  if (!target) throw input.error
+  if (input.retried.has(target.plan)) {
+    const { key, project } = target.plan.row
+    const remedy = hostedTaskChangeSendOptions(key, project, input.options).conflictRemedy
+    const reason = `task ${key} (${conflict.id}) changed on the hosted record while it was being collected; refresh with \`${remedy}\` and retry`
+    input.taskChanges.splice(target.index, 1)
+    input.deferred.push({ key, id: conflict.id, reason })
+    return
   }
   const retry = await retryTrackerTaskChange(
     target.change,
@@ -183,16 +185,17 @@ async function sendTrackerTaskStage(
   const taskChanges: TrackerHostedChange[] = []
   const retried = new Set<TrackerTaskRowPlan>()
   const rejected: TrackerRejectedOutcome[] = []
+  const deferred: DeferredTrackerPlan[] = []
   for (const plan of changed) {
     const prepared = await prepareTrackerTaskChange(plan, sendOptions, adoptionCollision)
     if (prepared.rejection) rejected.push({ ...prepared.rejection, status: 'rejected' })
     else taskChanges.push(prepared.change!)
   }
   while (true) {
-    if (!taskChanges.length) return rejected
+    if (!taskChanges.length) return { outcomes: rejected, deferred }
     try {
       const [outcomes] = await sendHostedChangesWithOutcomes([taskChanges], sendOptions)
-      return [...outcomes!, ...rejected]
+      return { outcomes: [...outcomes!, ...rejected], deferred }
     } catch (error) {
       await applyTrackerConflictRetry({
         error,
@@ -200,6 +203,7 @@ async function sendTrackerTaskStage(
         taskChanges,
         retried,
         rejected,
+        deferred,
         sendOptions,
         options,
         adoptionCollision,
@@ -228,7 +232,7 @@ async function prepareTrackerTaskChange(
 }
 
 function rebindReportedAdoptions(
-  outcomes: Awaited<ReturnType<typeof sendTrackerTaskStage>>,
+  outcomes: Awaited<ReturnType<typeof sendTrackerTaskStage>>['outcomes'],
   changed: TrackerTaskRowPlan[],
   adoptionCollision: AdoptionCollision,
 ) {
@@ -280,8 +284,24 @@ export async function sendTrackerPlans(
     changed[0]!.row.project,
     options,
   )
-  const taskOutcomes = await sendTrackerTaskStage(changed, sendOptions, adoptionCollision, options)
+  const { outcomes: taskOutcomes, deferred } = await sendTrackerTaskStage(
+    changed,
+    sendOptions,
+    adoptionCollision,
+    options,
+  )
   rebindReportedAdoptions(taskOutcomes, changed, adoptionCollision)
+  const adopted = new Map(
+    changed.flatMap((plan) =>
+      plan.stored && plan.stored.record_id !== plan.row.record_id
+        ? [[plan.stored.record_id, plan.row.record_id] as const]
+        : [],
+    ),
+  )
+  for (const plan of plans) {
+    const parent = plan.row.parent_record_id
+    if (parent) plan.row.parent_record_id = adopted.get(parent) ?? parent
+  }
   const acceptedTaskIds = new Set(
     taskOutcomes
       .filter((outcome) => outcome.status !== 'rejected')
@@ -300,7 +320,7 @@ export async function sendTrackerPlans(
       (acceptedTaskIds.has(plan.row.record_id) &&
         (!plan.event || acceptedEventIds.has(plan.event.record_id))),
   )
-  return { accepted, rejected }
+  return { accepted, rejected, ...(deferred.length ? { deferred } : {}) }
 }
 
 type CollectorPorts = {
@@ -430,5 +450,6 @@ export async function applyHostedCollectorPass(input: {
       ambiguousParentKeys: acceptedBackfill.flatMap((plan) => plan.ambiguousParentKeys),
     },
     rejected: sent.rejected,
+    deferred: sent.deferred,
   }
 }

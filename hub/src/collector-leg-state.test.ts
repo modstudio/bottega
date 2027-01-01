@@ -375,3 +375,28 @@ describe('collector leg state', () => {
     }
   })
 })
+
+test('the same deferred task fails its collector on the third consecutive pass', () => {
+  const project = 'example'
+  const source = 'tasks:example'
+  const at = '2026-11-20T11:10:00.000Z'
+  const record = (key: string) =>
+    recordTrackerCollectorState(
+      {
+        project,
+        deferred: [{ key, reason: `${key} changed twice` }],
+      },
+      at,
+    )
+  const failing = () =>
+    collectorLegStates().find((state) => 'source' in state && state.source === source)
+  record('EX-1')
+  record('EX-2')
+  record('EX-2')
+  expect(failing()).toMatchObject({ failingSince: null })
+  record('EX-2')
+  expect(failing()).toMatchObject({ failingSince: at, lastError: 'EX-2 changed twice' })
+  recordTrackerCollectorState({ project, deferred: [] }, at)
+  record('EX-2')
+  expect(failing()).toMatchObject({ failingSince: null })
+})

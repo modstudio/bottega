@@ -385,7 +385,7 @@ test('a conflicting new-task insert missing on re-read gets the deleted-row reje
   expect(record.rows.get(sibling.row.record_id)?.title).toBe('collected two')
 })
 
-test('a second conflict for a new-task insert stops with its identity and remedy', async () => {
+test('a second conflict for a new-task insert is deferred with its identity and remedy', async () => {
   const plan = newTaskPlan()
   const incoming = hostedTaskFromTaskRow(plan.row, plan.row.record_id)
   const record: FakeRecord = {
@@ -399,15 +399,19 @@ test('a second conflict for a new-task insert stops with its identity and remedy
     },
   }
 
-  await expect(
-    sendTrackerPlans([plan], planAdoptionCollision, {
-      baseUrl: 'https://hub.example.test',
-      token: 'test',
-      fetch: fakeRecordFetch(record),
-    }),
-  ).rejects.toThrow(
-    `task FIX-1 (${plan.row.record_id}) changed on the hosted record while it was being collected; refresh with \`${PLATFORM_SLUG} task show FIX-1\` and retry`,
-  )
+  const result = await sendTrackerPlans([plan], planAdoptionCollision, {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+  expect(result.accepted).toEqual([])
+  expect(result.deferred).toEqual([
+    {
+      key: plan.row.key,
+      id: plan.row.record_id,
+      reason: `task FIX-1 (${plan.row.record_id}) changed on the hosted record while it was being collected; refresh with \`${PLATFORM_SLUG} task show FIX-1\` and retry`,
+    },
+  ])
   expect(record.reads).toEqual([plan.row.record_id])
 })
 
@@ -471,8 +475,9 @@ test('a conflicting row missing on re-read falls back to the deleted-row rejecti
   expect(record.rows.get(sibling.row.record_id)?.title).toBe('collected two')
 })
 
-test('a second conflict for one collector row stops with its identity and remedy', async () => {
+test('a second conflict for one collector row is deferred while a sibling lands', async () => {
   const plan = changedTitlePlan('FIX-1', 'local', 'collected')
+  const sibling = newTaskPlan('FIX-2', 'sibling')
   const hosted = hostedTaskFromTaskRow(plan.stored!, plan.row.record_id)
   const record: FakeRecord = {
     rows: new Map([[plan.row.record_id, { ...hosted, title: 'hosted one', revision: 2 }]]),
@@ -484,15 +489,19 @@ test('a second conflict for one collector row stops with its identity and remedy
     },
   }
 
-  await expect(
-    sendTrackerPlans([plan], planAdoptionCollision, {
-      baseUrl: 'https://hub.example.test',
-      token: 'test',
-      fetch: fakeRecordFetch(record),
-    }),
-  ).rejects.toThrow(
-    `task FIX-1 (${plan.row.record_id}) changed on the hosted record while it was being collected; refresh with \`${PLATFORM_SLUG} task show FIX-1\` and retry`,
-  )
+  const result = await sendTrackerPlans([plan, sibling], planAdoptionCollision, {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+  expect(result.accepted).toEqual([sibling])
+  expect(result.deferred).toEqual([
+    {
+      key: plan.row.key,
+      id: plan.row.record_id,
+      reason: `task FIX-1 (${plan.row.record_id}) changed on the hosted record while it was being collected; refresh with \`${PLATFORM_SLUG} task show FIX-1\` and retry`,
+    },
+  ])
   expect(record.reads).toEqual([plan.row.record_id])
 })
 
@@ -1064,4 +1073,13 @@ test('one hosted pass sends and applies deletion, retirement, and backfill rows'
         "out of scope: key prefix OLD is not among fixture's declared key prefixes FIX",
     },
   ])
+})
+
+test('a child plan follows the parent id adopted in the same collection pass', async () => {
+  const sibling = { ...tasks[1]!, title: 'child', parentKey: tasks[0]!.key }
+  const { hostedId } = await collectMismatchedRow({ sibling })
+
+  expect(db().query('SELECT parent_record_id FROM task WHERE key=?').get(sibling.key)).toEqual({
+    parent_record_id: hostedId,
+  })
 })

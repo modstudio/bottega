@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import { type Database, SQLiteError } from 'bun:sqlite'
 import { HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { db, writeTransaction } from './db.ts'
 import {
@@ -9,9 +9,11 @@ import {
   type HostedPreparedChange,
   type HostedPreparedChangePage,
   type HostedPreparedPage,
+  HostedRowDataError,
 } from './hosted-change-family.ts'
 import {
   clearHostedChangeQuarantine,
+  hostedChangeQuarantineRows,
   recordHostedChangeQuarantine,
 } from './hosted-change-quarantine.ts'
 import type { HostedAcknowledgement, HostedNote } from './hosted-notes.ts'
@@ -384,13 +386,14 @@ const pair = (name: FamilyName, space: string) => `${name}:${space}`
 const snapshotCursorKey = (feed: FeedFamily, space: string) =>
   `collect.hosted-record-changes.snapshot.${feed.name}.${space}`
 
-function sqliteConstraintError(cause: unknown): Error | null {
+function rowDataError(cause: unknown): Error | null {
   let current = cause
   const seen = new Set<unknown>()
   while (current instanceof Error && !seen.has(current)) {
     seen.add(current)
-    const code = (current as Error & { code?: unknown }).code
-    if (typeof code === 'string' && code.startsWith('SQLITE_CONSTRAINT')) return current
+    if (current instanceof HostedRowDataError) return current
+    if (current instanceof SQLiteError && current.code?.startsWith('SQLITE_CONSTRAINT'))
+      return current
     current = current.cause
   }
   return null
@@ -421,7 +424,7 @@ function applyQuarantinableRow(
     conn.exec('RELEASE SAVEPOINT hosted_change_row')
     return false
   } catch (cause) {
-    const constraint = sqliteConstraintError(cause)
+    const constraint = rowDataError(cause)
     conn.exec('ROLLBACK TO SAVEPOINT hosted_change_row')
     if (!constraint) {
       conn.exec('RELEASE SAVEPOINT hosted_change_row')
@@ -558,7 +561,8 @@ async function applyFeedPage(
         ) {
           familyCounts.absentParentSkipped += 1
           pending.add(pair(feed.name, change.space))
-        } else applyFeedChange(conn, feed, change, familyCounts)
+        }
+        applyFeedChange(conn, feed, change, familyCounts)
       }
     }
     putSetting(conn, FEED_PENDING, JSON.stringify([...pending].sort()))
@@ -702,8 +706,42 @@ function finishFeed(pass: FeedPass): HostedChangesReport {
   }
 }
 
+const MAX_QUARANTINE_RETRIES_PER_PASS = 256
+
+function retryQuarantinedRows(pass: FeedPass, candidates: Map<string, number>) {
+  if (!candidates.size) return
+  writeTransaction((conn) => {
+    for (const feed of pass.families) {
+      const rows = hostedChangeQuarantineRows(conn)
+        .filter(
+          (row) =>
+            row.feed === feed.name &&
+            feed.spaces.includes(row.spaceId) &&
+            candidates.get(row.id) === row.sightings,
+        )
+        .sort((a, b) => feed.family.tableOrder(a.table) - feed.family.tableOrder(b.table))
+      for (const row of rows) {
+        const change = JSON.parse(row.rawChange) as HostedPreparedChange
+        const counts = countFor(pass.counts, feed.name, row.spaceId)
+        applyQuarantinableRow(conn, feed.name, row.spaceId, change, (rowConn) =>
+          applyOneChange(rowConn, change, row.spaceId, feed.family, counts),
+        )
+      }
+    }
+  })
+}
+
 export async function pullHostedChanges(options: PullOptions = {}): Promise<HostedChangesReport> {
   const pass = await prepareFeedPass(options)
+  const candidates = new Map(
+    hostedChangeQuarantineRows(db())
+      .filter((row) =>
+        pass.families.some((feed) => feed.name === row.feed && feed.spaces.includes(row.spaceId)),
+      )
+      .sort((a, b) => a.lastQuarantinedAt.localeCompare(b.lastQuarantinedAt))
+      .slice(0, MAX_QUARANTINE_RETRIES_PER_PASS)
+      .map((row) => [row.id, row.sightings]),
+  )
   let restarted = false
   for (;;) {
     await establishFeedCursor(pass)
@@ -714,6 +752,7 @@ export async function pullHostedChanges(options: PullOptions = {}): Promise<Host
       restarted = true
       continue
     }
+    retryQuarantinedRows(pass, candidates)
     const result = finishFeed(pass)
     if (failures.length) throw new Error(`hosted full pulls failed: ${failures.join('; ')}`)
     return result

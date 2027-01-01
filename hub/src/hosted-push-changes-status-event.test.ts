@@ -563,3 +563,21 @@ test('a quarantined collision converges after retry', async () => {
   expect(await hostedIds([hostedId, machineId])).toEqual([{ id: hostedId }])
   expect(db().query(`SELECT 1 FROM hosted_outbox`).all()).toHaveLength(0)
 })
+
+test('the same event observed at a different time keeps its first observation', async () => {
+  const id = '01990000-0000-7000-8000-000000001480'
+  const firstAt = '2026-10-13T10:00:00.000Z'
+  const secondAt = '2026-10-13T10:01:00.000Z'
+  const push = (row: PushedStatusEvent) =>
+    apply([{ table: HOSTED_STATUS_EVENT_TABLE, id, op: 'upsert', row }])
+  expect(await push(eventRow(id, firstAt))).toEqual([{ id, status: 'applied' }])
+  expect(await push(eventRow(id, secondAt))).toEqual([{ id, status: 'duplicate' }])
+  expect(await push(eventRow(id, secondAt, { from_status: 'planned' }))).toEqual([
+    { id, status: 'rejected', reason: expect.stringContaining('differs from the pushed row') },
+  ])
+  const stored = await database.query<{ at: Date }>(
+    'SELECT at FROM hub_task_status_event WHERE id=$1',
+    [id],
+  )
+  expect(stored.rows[0]?.at.toISOString()).toBe(firstAt)
+})
