@@ -804,7 +804,7 @@ async function roundResidue(fixture: Fixture, d: Database) {
   const row = await fixture.read()
   const run = recordedRun(fixture, d, row.created_at)
   d.run("UPDATE run SET status='running' WHERE record_id=?", [run])
-  await expect(fixture.back('first')).rejects.toThrow(/live run.*tree ship-cleanup/)
+  await expect(fixture.back('first')).rejects.toThrow(/live run.*run wait.*run stop/)
   d.run("UPDATE run SET status='ok' WHERE record_id=?", [run])
 
   await fixture.record.writeLifecycleResourceIntent(

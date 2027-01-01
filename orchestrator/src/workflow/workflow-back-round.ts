@@ -16,11 +16,9 @@ function repeatsRoundBranch(
   change: LifecycleChangeRecord,
   nextId: string,
   project: ChangeTreeProject,
-  merged?: string,
+  used: readonly string[],
 ) {
-  const previous = treeIdentity(change, project).branch
-  const next = treeIdentity({ ...change, id: nextId }, project).branch
-  return next === previous || next === merged
+  return used.includes(treeIdentity({ ...change, id: nextId }, project).branch)
 }
 
 export async function checkRoundReady(
@@ -40,7 +38,7 @@ export async function checkRoundReady(
   const recordedBranch = tree?.branch ?? args.branch
   const previous = treeIdentity(change, projectTree)
   const branch = recordedBranch ?? previous.branch
-  if (repeatsRoundBranch(change, nextId, projectTree, branch)) {
+  if (repeatsRoundBranch(change, nextId, projectTree, [previous.branch, branch])) {
     const settings = JSON.stringify({ worktree: { branch: '{key}-orch-{id}' } })
     throw new Error(
       `project ${project.name} branch template ${branchTemplate ?? 'orch/{id}'} repeats ${branch}. Run ${PLATFORM_SLUG} project set ${project.name} --settings '${settings}'`,
@@ -52,6 +50,10 @@ export async function checkRoundReady(
       AND (cursor_record_id=? OR launch_key=?) LIMIT 1`,
     )
     .get(project.recordId, change.id, change.taskKey)
+  if (run)
+    throw new Error(
+      `flow ${row.id} still has live run #${run.number}. Wait for it with ${PLATFORM_SLUG} run wait ${run.number}, or end it with ${PLATFORM_SLUG} run stop ${run.number}`,
+    )
   const claims = await Promise.all(
     resources.map(async ({ id }) =>
       liveClaimsForTree({
@@ -67,7 +69,6 @@ export async function checkRoundReady(
   if (existsSync(path)) left.push(`worktree ${path}`)
   if (observeGitRef(project.path, `refs/heads/${branch}`).outcome !== 'absent')
     left.push(`branch ${branch} has no confirmed absence`)
-  if (run) left.push(`live run #${run.number}`)
   for (const { liveClaims } of claims)
     for (const claim of liveClaims) left.push(`live ${claim.holderKind} ${claim.holderId}`)
   if (left.length)
