@@ -9,6 +9,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { embeddedDistributionManifest } from '../../../shared/embedded-assets.ts'
 import { INSTALL_HOME_ENV, isInstallationRoot } from '../../../shared/install-root.ts'
+import { UPDATE_SYNC_EXIT_CODE } from './machine-update-sync.ts'
 
 const MAIN_STORE_OVERRIDE_ENV = `${PLATFORM_SLUG.toUpperCase()}_ORCHESTRATOR_DB`
 const WEB_STORE_OVERRIDE_ENV = `${PLATFORM_SLUG.toUpperCase()}_HUB_DB`
@@ -68,7 +69,7 @@ export function mainCheckoutUpdateInvocation(
 
 /** Throw the one failure presentation shared by machine-update mover consumers. */
 export function throwMainCheckoutUpdateFailure(result: MainCheckoutUpdateResult): void {
-  if (result.exitCode === 0) return
+  if (result.exitCode === 0 || result.exitCode === UPDATE_SYNC_EXIT_CODE) return
   throw new Error(result.output || `${PLATFORM_SLUG} machine update exited ${result.exitCode}`)
 }
 

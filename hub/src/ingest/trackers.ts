@@ -42,7 +42,12 @@ import {
   storedTrackerReadMode,
   trackerReadPassComplete,
 } from './tracker-read-state.ts'
-import { finishTrackerResults, type TrackerResult } from './tracker-result.ts'
+import {
+  ambiguousParentSummary,
+  finishTrackerResults,
+  hostedTrackerIssues,
+  type TrackerResult,
+} from './tracker-result.ts'
 import {
   type TrackerTaskRowPlan,
   trackerTaskRecordId,
@@ -266,18 +271,32 @@ export function planAdoptionCollision(plan: TrackerTaskRowPlan, id: string) {
   return taskAdoptionCollisionOn(db(), { table: 'task', project, key, id })
 }
 
+function adoptTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): boolean {
+  if (plan.stored?.source === 'local') return false
+  if (!plan.stored || plan.stored.record_id === plan.row.record_id) return true
+  return (
+    persistTaskAdoptionsOn(conn, [
+      {
+        table: 'task',
+        project: plan.stored.project,
+        key: plan.stored.key,
+        id: plan.row.record_id,
+      },
+    ]) === 0
+  )
+}
+
 export function applyTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): void {
-  if (plan.stored?.source === 'local') return
+  applyTrackerPlansOn(conn, [plan])
+}
+
+export function applyTrackerPlansOn(conn: Database, plans: TrackerTaskRowPlan[]): void {
+  const adopted = plans.filter((plan) => adoptTrackerPlanOn(conn, plan))
+  for (const plan of adopted) writeTrackerPlanOn(conn, plan)
+}
+
+function writeTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): void {
   const row = plan.row
-  if (plan.stored && plan.stored.record_id !== row.record_id) {
-    const adoption = {
-      table: 'task' as const,
-      project: plan.stored.project,
-      key: plan.stored.key,
-      id: row.record_id,
-    }
-    if (persistTaskAdoptionsOn(conn, [adoption]) > 0) return
-  }
   conn
     .query(
       `INSERT INTO task
@@ -695,16 +714,6 @@ function unreportedParentCount(tasks: Iterable<TrackerTask>): number {
   return [...tasks].filter((task) => task.parentKey === undefined).length
 }
 
-function ambiguousParentSummary(observations: TrackerCacheObservation[], backfillKeys: string[]) {
-  const keys = [
-    ...new Set([
-      ...observations.flatMap(({ observation }) => observation.ambiguousParentKeys),
-      ...backfillKeys,
-    ]),
-  ].sort()
-  return { ambiguousParents: keys.length, ambiguousParentKeys: keys }
-}
-
 /** Retire tracker rows the register no longer assigns to this project. */
 export function retireOutOfScopeTrackerTasks(
   project: Project,
@@ -833,9 +842,7 @@ function hostedCollectorPorts(prefixes: readonly string[], at: string) {
     conn: db(),
     planTask: (task: TrackerTask) => planTrackerTaskOn(db(), task, at),
     applyPlans: (plans: TrackerTaskRowPlan[]) =>
-      writeTransaction((conn) => {
-        for (const plan of plans) applyTrackerPlanOn(conn, plan)
-      }),
+      writeTransaction((conn) => applyTrackerPlansOn(conn, plans)),
     adoptionCollision: planAdoptionCollision,
     inScope: (key: string) => trackerKeyInScope(key, prefixes),
     prefix: trackerKeyPrefix,
@@ -975,12 +982,7 @@ export async function collectTrackerSource(
       retired,
       unreportedParents: unreportedParentCount(unique.values()),
       ...ambiguousParentSummary(observations, backfill.ambiguousParentKeys),
-      ...(applied?.deferred?.length ? { deferred: applied.deferred } : {}),
-      ...(applied?.rejected.length
-        ? {
-            error: `hosted tracker changes were refused: ${applied.rejected.map(({ id, reason }) => `${id}: ${reason}`).join('; ')}`,
-          }
-        : {}),
+      ...hostedTrackerIssues(applied),
     },
     filled: backfill.filled,
   }

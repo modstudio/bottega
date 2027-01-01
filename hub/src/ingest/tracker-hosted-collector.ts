@@ -291,17 +291,6 @@ export async function sendTrackerPlans(
     options,
   )
   rebindReportedAdoptions(taskOutcomes, changed, adoptionCollision)
-  const adopted = new Map(
-    changed.flatMap((plan) =>
-      plan.stored && plan.stored.record_id !== plan.row.record_id
-        ? [[plan.stored.record_id, plan.row.record_id] as const]
-        : [],
-    ),
-  )
-  for (const plan of plans) {
-    const parent = plan.row.parent_record_id
-    if (parent) plan.row.parent_record_id = adopted.get(parent) ?? parent
-  }
   const acceptedTaskIds = new Set(
     taskOutcomes
       .filter((outcome) => outcome.status !== 'rejected')
@@ -320,6 +309,17 @@ export async function sendTrackerPlans(
       (acceptedTaskIds.has(plan.row.record_id) &&
         (!plan.event || acceptedEventIds.has(plan.event.record_id))),
   )
+  const adopted = new Map(
+    accepted.flatMap((plan) =>
+      plan.stored && plan.stored.record_id !== plan.row.record_id
+        ? [[plan.stored.record_id, plan.row.record_id] as const]
+        : [],
+    ),
+  )
+  for (const plan of accepted) {
+    const parent = plan.row.parent_record_id
+    if (parent) plan.row.parent_record_id = adopted.get(parent) ?? parent
+  }
   return { accepted, rejected, ...(deferred.length ? { deferred } : {}) }
 }
 

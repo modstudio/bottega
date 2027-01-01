@@ -144,7 +144,7 @@ function requireChildTaskRecordId(conn: Database, kind: string, row: HostedTaskC
   const taskRecordId = childTaskRecordId(conn, row)
   if (!taskRecordId)
     throw new HostedRowDataError(
-      `live task ${kind} ${row.id} for task ${row.task_id ?? row.task_key} has no parent record id; retry with \`${PLATFORM_SLUG} record pull\``,
+      `live task ${kind} ${row.id} for task ${row.task_id ?? row.task_key} has no parent record id; retry with \`${PLATFORM_SLUG} record pull --only tasks\``,
     )
   return taskRecordId
 }

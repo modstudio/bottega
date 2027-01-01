@@ -65,3 +65,29 @@ export function finishTrackerResults(
     )
   return out
 }
+
+export function ambiguousParentSummary(
+  observations: { observation: { ambiguousParentKeys: string[] } }[],
+  backfillKeys: string[],
+) {
+  const keys = [
+    ...new Set([
+      ...observations.flatMap(({ observation }) => observation.ambiguousParentKeys),
+      ...backfillKeys,
+    ]),
+  ].sort()
+  return { ambiguousParents: keys.length, ambiguousParentKeys: keys }
+}
+
+export function hostedTrackerIssues(
+  applied: { deferred?: DeferredTrackerTask[]; rejected: { id: string; reason: string }[] } | null,
+) {
+  return {
+    ...(applied?.deferred?.length ? { deferred: applied.deferred } : {}),
+    ...(applied?.rejected.length
+      ? {
+          error: `hosted tracker changes were refused: ${applied.rejected.map(({ id, reason }) => `${id}: ${reason}`).join('; ')}`,
+        }
+      : {}),
+  }
+}

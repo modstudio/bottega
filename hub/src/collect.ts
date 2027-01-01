@@ -1078,9 +1078,6 @@ export function watch(
     running = cycle
     if (heartbeat) attemptWatcherStoreAccess(() => writeWatcherAlive(holder), undefined, onError)
     void (async () => {
-      // A failed collect must not stop the loop or take the server down: the
-      // stored data is still the last good reading, which is the point of having
-      // stored it.
       try {
         const result = await holdAndRenewLease(
           holder,
@@ -1124,7 +1121,12 @@ export function watch(
   // `fast` and skip the initial tracker pass. Keep both initial legs under the
   // same guard so scheduling starts with a real observation.
   const initial = dependencies.initial ?? initialWatchWork(deliveryOffReason, outboxSchedule)
+  let initialOwed = !startCycle(initial, 'initial', true)
   dispatch = (tick) => {
+    if (initialOwed) {
+      initialOwed = !startCycle(initial, 'initial', true)
+      return
+    }
     const decision = watchCycleDecision({ running, slowOwed, tick, stopping })
     slowOwed = decision.slowOwed
     if (!decision.run) {
@@ -1139,7 +1141,6 @@ export function watch(
     )
     if (!started && decision.run === 'slow') slowOwed = true
   }
-  if (!startCycle(initial, 'initial', true)) slowOwed = true
   const a = setInterval(() => dispatch('fast'), FAST_MS)
   const b = setInterval(() => dispatch('slow'), SLOW_MS)
 
@@ -1151,6 +1152,10 @@ export function watch(
     attemptWatcherStoreAccess(() => release(holder), undefined, onError)
     attemptWatcherStoreAccess(() => deleteWatcherAlive(holder), undefined, onError)
   }
+  return stopWatcherOnSignal(stop)
+}
+
+function stopWatcherOnSignal(stop: () => Promise<void>): () => Promise<void> {
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     process.on(sig, async () => {
       await stop()

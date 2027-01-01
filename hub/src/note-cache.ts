@@ -3,6 +3,7 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { db } from './db.ts'
+import { HostedRowDataError } from './hosted-change-family.ts'
 import type { HostedAcknowledgement, HostedNote } from './hosted-notes.ts'
 import { noteIdentityByNumber } from './identity/identity.ts'
 import { persistInstallBinding } from './install-binding.ts'
@@ -23,7 +24,7 @@ export function applyHostedNote(conn: Database, row: HostedNote) {
   }
   const holder = noteIdentityByNumber(conn, row.project, row.number)
   if (holder && holder !== row.id)
-    throw new Error(
+    throw new HostedRowDataError(
       `note ${row.project}#${row.number} belongs to UUID ${holder}, not incoming UUID ${row.id}; run \`${PLATFORM_SLUG} note list\``,
     )
   const promotedTaskRecordId = row.promoted_task

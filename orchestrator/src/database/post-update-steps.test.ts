@@ -24,6 +24,7 @@ test('post-update paths have one exact ordered step list', () => {
     'hosted-row-release',
     'default-project-retirement',
     'ssh-host-publish',
+    'verify-sync',
   ])
   expect(postUpdateSteps('distribution')).toEqual([
     'store-maintenance',
@@ -31,6 +32,7 @@ test('post-update paths have one exact ordered step list', () => {
     'hosted-row-release',
     'default-project-retirement',
     'ssh-host-publish',
+    'verify-sync',
   ])
 })
 
@@ -104,6 +106,9 @@ test('checkout post-update adapter runs every step in decision order', async () 
         events.push('retire')
         return false
       },
+      verifySync: async () => {
+        events.push('verify sync')
+      },
       publishSshHost: async () => {
         events.push('publish')
         return { status: 'published', message: 'published' }
@@ -121,6 +126,7 @@ test('checkout post-update adapter runs every step in decision order', async () 
     'retire',
     'publish',
     'log:published',
+    'verify sync',
   ])
 })
 
@@ -135,6 +141,7 @@ test('only distribution post-update requests long-running service restarts', asy
     releaseHostedRows: async () => {},
     recordSessionPresent: () => false,
     storeAttachedToHostedRecord: () => false,
+    verifySync: async () => {},
     publishSshHost: async () => ({ status: 'unchanged' as const, message: 'unchanged' }),
   }
   await runPostUpdateSteps(
@@ -178,6 +185,7 @@ test('post-update store maintenance logs and continues', async () => {
       },
       recordSessionPresent: () => false,
       storeAttachedToHostedRecord: () => false,
+      verifySync: async () => {},
       publishSshHost: async () => ({ status: 'unchanged', message: 'unchanged' }),
     },
   )

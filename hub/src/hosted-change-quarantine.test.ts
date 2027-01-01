@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { beforeEach, expect, test } from 'bun:test'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
@@ -251,7 +252,7 @@ test('a later successful change clears the quarantine for that row', async () =>
   })
 })
 
-test('a pending-edit skip leaves the quarantine row in place', async () => {
+test('a pending-edit skip leaves the newest row available for replay', async () => {
   seedFeed()
   let pass = 0
   const fetch = async (input: string) => {
@@ -281,6 +282,12 @@ test('a pending-edit skip leaves the quarantine row in place', async () => {
   await pullHostedChanges({ ...options, fetch })
 
   expect(hostedChangeQuarantineRows(db())).toEqual([expect.objectContaining({ rowId: taskId })])
+  writeTransaction((conn) => conn.query('DELETE FROM hosted_outbox WHERE row_id=?').run(taskId))
+  await pullHostedChanges({ ...options, fetch: feed([], ['final']) })
+  expect(hostedChangeQuarantineRows(db())).toEqual([])
+  expect(db().query('SELECT status_category FROM task WHERE record_id=?').get(taskId)).toEqual({
+    status_category: 'open',
+  })
 })
 
 test('a constraint-violating task snapshot row is quarantined and later families apply', async () => {
@@ -412,3 +419,257 @@ test.each([false, true])(
     )
   },
 )
+
+test('two rows holding the key and the hosted id remain intact', async () => {
+  seedFeed()
+  const localId = Bun.randomUUIDv7()
+  writeTransaction((conn) => {
+    const insert = conn.query(
+      "INSERT INTO task(record_id,key,project,title,source,first_seen,last_seen) VALUES (?,?,'one',?,'local',?,?)",
+    )
+    insert.run(localId, 'DEV-1270', 'key holder', at, at)
+    insert.run(taskId, 'DEV-1271', 'id holder', at, at)
+  })
+  await pullHostedChanges({ ...options, fetch: feed([{ ...badChange(), row: task('open') }]) })
+  expect(db().query('SELECT record_id,key,title FROM task ORDER BY key').all()).toEqual([
+    { record_id: localId, key: 'DEV-1270', title: 'key holder' },
+    { record_id: taskId, key: 'DEV-1271', title: 'id holder' },
+  ])
+  expect(hostedChangeQuarantineRows(db())[0]?.constraintError).toContain(localId)
+  expect(hostedChangeQuarantineRows(db())[0]?.constraintError).toContain('DEV-1271')
+})
+
+test('an adopted task keeps all local links with foreign-key cascades', async () => {
+  seedFeed()
+  const oldId = Bun.randomUUIDv7()
+  writeTransaction((conn) => {
+    conn
+      .query(
+        "INSERT INTO task(record_id,key,project,title,source,first_seen,last_seen,external_id) VALUES (?,'DEV-1270','one','local','local',?,?,'external')",
+      )
+      .run(oldId, at, at)
+    conn
+      .query(
+        "INSERT INTO task(record_id,key,project,title,source,first_seen,last_seen,parent_key,parent_record_id) VALUES (?,'DEV-1271','one','child','local',?,?,'DEV-1270',?)",
+      )
+      .run(Bun.randomUUIDv7(), at, at, oldId)
+    conn
+      .query(
+        "INSERT INTO task_document(record_id,task_key,task_record_id,number,title,body,version,created_at,updated_at) VALUES ('doc','DEV-1270',?,1,'title','body','v2',?,?)",
+      )
+      .run(oldId, at, at)
+    conn
+      .query(
+        "INSERT INTO task_document_revision(record_id,task_record_id,document_record_id,replaced_version,title,body,replaced_at) VALUES ('revision',?,'doc','v1','title','old',?)",
+      )
+      .run(oldId, at)
+    conn
+      .query(
+        "INSERT INTO task_status_event(record_id,task_key,task_record_id,at,to_status) VALUES ('event','DEV-1270',?,?,'open')",
+      )
+      .run(oldId, at)
+    conn
+      .query(
+        "INSERT INTO interval(record_id,source,start_at,end_at,ref,task_record_id) VALUES ('interval','orch',?,?,'run',?)",
+      )
+      .run(at, at, oldId)
+    conn
+      .query(
+        "INSERT INTO note(record_id,number,project,text,anchors,sightings,created_at,last_seen_at,promoted_task_record_id) VALUES ('note',1,'one','note','[]',1,?,?,?)",
+      )
+      .run(at, at, oldId)
+    conn
+      .query(
+        "INSERT INTO question(record_id,number,run_record_id,root_run_record_id,task_record_id,workflow_task_record_id,asked_at) VALUES ('question',1,?,?,?,?,?)",
+      )
+      .run(Bun.randomUUIDv7(), Bun.randomUUIDv7(), oldId, oldId, at)
+    conn
+      .query(
+        "INSERT INTO commit_key(sha,repo,task_key,at,task_record_id) VALUES ('sha','repo','DEV-1270',?,?)",
+      )
+      .run(at, oldId)
+    conn
+      .query(
+        "INSERT INTO task_identity_claim(project,external_id,key,first_seen,last_seen) VALUES ('one','external','DEV-1270',?,?)",
+      )
+      .run(at, at)
+  })
+  await pullHostedChanges({ ...options, fetch: feed([{ ...badChange(), row: task('open') }]) })
+  const refs = db()
+    .query(`
+    SELECT parent_record_id AS task_id FROM task WHERE key='DEV-1271'
+    UNION ALL SELECT task_record_id FROM task_document
+    UNION ALL SELECT task_record_id FROM task_document_revision
+    UNION ALL SELECT task_record_id FROM task_status_event
+    UNION ALL SELECT task_record_id FROM interval
+    UNION ALL SELECT promoted_task_record_id FROM note
+    UNION ALL SELECT task_record_id FROM question
+    UNION ALL SELECT workflow_task_record_id FROM question
+    UNION ALL SELECT task_record_id FROM commit_key
+  `)
+    .all()
+  expect(refs).toEqual(Array.from({ length: 9 }, () => ({ task_id: taskId })))
+  expect(db().query('SELECT external_id FROM task_identity_claim').get()).toEqual({
+    external_id: 'external',
+  })
+  expect(db().query('SELECT external_id FROM task WHERE record_id=?').get(taskId)).toEqual({
+    external_id: 'external',
+  })
+})
+
+test('a pending task and its children all retry after the pending write is cleared', async () => {
+  seedFeed()
+  const localId = Bun.randomUUIDv7()
+  const eventId = Bun.randomUUIDv7()
+  writeTransaction((conn) => {
+    conn
+      .query(
+        "INSERT INTO task(record_id,key,project,title,source,first_seen,last_seen) VALUES (?,'DEV-1270','one','local','local',?,?)",
+      )
+      .run(localId, at, at)
+    conn
+      .query(
+        "INSERT INTO hosted_outbox(id,table_name,row_id,operation,queued_at) VALUES (?,'hub_task',?,'upsert',?)",
+      )
+      .run(Bun.randomUUIDv7(), localId, at)
+  })
+  const change = {
+    table: 'hub_task_status_event',
+    id: eventId,
+    space: 'space-one',
+    op: 'upsert',
+    row: {
+      id: eventId,
+      task_key: 'DEV-1270',
+      task_id: taskId,
+      project_name: 'one',
+      at,
+      from_status: 'active',
+      to_status: 'open',
+      created_at: at,
+      updated_at: at,
+      deleted_at: null,
+    },
+  }
+  await pullHostedChanges({
+    ...options,
+    fetch: feed([change, { ...badChange(), row: task('open') }]),
+  })
+  expect(hostedChangeQuarantineRows(db()).map((row) => row.rowId)).toEqual([taskId, eventId])
+  writeTransaction((conn) => conn.query('DELETE FROM hosted_outbox WHERE row_id=?').run(localId))
+  await pullHostedChanges({ ...options, fetch: feed([], ['final']) })
+  expect(hostedChangeQuarantineRows(db())).toEqual([])
+  expect(
+    db().query('SELECT task_record_id FROM task_status_event WHERE record_id=?').get(eventId),
+  ).toEqual({ task_record_id: taskId })
+})
+
+test('a locked store stops the pass without quarantining a valid row', async () => {
+  seedFeed()
+  const conn = db()
+  const lock = new Database(conn.filename)
+  const timeout = conn.query<{ timeout: number }, []>('PRAGMA busy_timeout').get()!.timeout
+  conn.exec('PRAGMA busy_timeout=0')
+  lock.exec('BEGIN IMMEDIATE')
+  try {
+    await expect(
+      pullHostedChanges({
+        ...options,
+        fetch: feed([{ ...badChange(), row: task('open') }]),
+      }),
+    ).rejects.toThrow(/database is locked/i)
+    expect(hostedChangeQuarantineRows(conn)).toEqual([])
+    expect(
+      conn
+        .query('SELECT value FROM setting WHERE key=?')
+        .get('collect.hosted-record-changes.cursor'),
+    ).toEqual({ value: 'before' })
+  } finally {
+    lock.exec('ROLLBACK')
+    lock.close()
+    conn.exec(`PRAGMA busy_timeout=${timeout}`)
+  }
+})
+
+test('one bad row of every feed kind leaves each valid change applied', async () => {
+  seedFeed()
+  const goodTask = { ...task('open'), id: Bun.randomUUIDv7(), key: 'DEV-1271' }
+  const goodNote = { ...note(), id: Bun.randomUUIDv7(), number: 2 }
+  const child = {
+    task_key: goodTask.key,
+    task_id: goodTask.id,
+    project_name: 'one',
+    created_at: at,
+    updated_at: at,
+    deleted_at: null,
+  }
+  const comment = { ...child, id: Bun.randomUUIDv7(), body: 'comment' }
+  const document = {
+    ...child,
+    id: Bun.randomUUIDv7(),
+    number: 1,
+    role: null,
+    title: 'doc',
+    body: '',
+    version: 'v1',
+  }
+  const event = { ...child, id: Bun.randomUUIDv7(), at, from_status: 'open', to_status: 'active' }
+  const acknowledgement = {
+    id: Bun.randomUUIDv7(),
+    note_id: goodNote.id,
+    session_id: Bun.randomUUIDv7(),
+    acknowledged_at: at,
+    sightings: 1,
+    created_at: at,
+    updated_at: at,
+    deleted_at: null,
+  }
+  const fixtures = [
+    ['hub_task', 'task', task('invalid'), goodTask],
+    [
+      'hub_task_comment',
+      'task_comment',
+      { ...comment, id: Bun.randomUUIDv7(), task_id: taskId },
+      comment,
+    ],
+    [
+      'hub_task_document',
+      'task_document',
+      { ...document, id: Bun.randomUUIDv7(), number: null },
+      document,
+    ],
+    [
+      'hub_task_status_event',
+      'task_status_event',
+      { ...event, id: Bun.randomUUIDv7(), task_id: taskId },
+      event,
+    ],
+    ['hub_note', 'note', { ...note(), sightings: 0 }, goodNote],
+    [
+      'hub_note_acknowledgement',
+      'note_acknowledgement',
+      { ...acknowledgement, id: Bun.randomUUIDv7(), sightings: 0 },
+      acknowledgement,
+    ],
+    ['hub_send', 'send', { ...send(), status: 'invalid' }, { ...send(), id: goodSendId }],
+  ] as const
+
+  await pullHostedChanges({
+    ...options,
+    fetch: feed(
+      fixtures.flatMap(([table, , bad, good]) =>
+        [bad, good].map((row) => ({ table, row, id: row.id, space: 'space-one', op: 'upsert' })),
+      ),
+    ),
+  })
+
+  expect(
+    hostedChangeQuarantineRows(db())
+      .map(({ rowId }) => rowId)
+      .sort(),
+  ).toEqual(fixtures.map(([, , bad]) => bad.id).sort())
+  for (const [, table, , good] of fixtures)
+    expect(db().query(`SELECT record_id FROM ${table} WHERE record_id=?`).get(good.id)).toEqual({
+      record_id: good.id,
+    })
+})

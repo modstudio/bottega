@@ -535,6 +535,37 @@ describe('collect lease', () => {
     await stop()
   })
 
+  test('a watcher blocked at startup runs its full first cycle when the lease clears', async () => {
+    const callbacks: Array<() => void> = []
+    const interval = spyOn(globalThis, 'setInterval').mockImplementation(((
+      callback: () => void,
+    ) => {
+      callbacks.push(callback)
+      return callbacks.length as unknown as ReturnType<typeof setInterval>
+    }) as unknown as typeof setInterval)
+    const cycles: string[] = []
+    expect(acquireLease('previous')).toBeTrue()
+    const stop = watch('replacement', undefined, {
+      initial: async () => {
+        return void cycles.push('initial') as undefined
+      },
+      fast: async () => {
+        return void cycles.push('fast') as undefined
+      },
+      slow: async () => {
+        return void cycles.push('slow') as undefined
+      },
+    })
+    try {
+      releaseLease('previous')
+      callbacks[0]!()
+      expect(cycles).toEqual(['initial'])
+    } finally {
+      await stop()
+      interval.mockRestore()
+    }
+  })
+
   test('watch writes its heartbeat on the first pass and removes it on clean stop', async () => {
     let cycleFinished!: () => void
     const finished = new Promise<void>((resolve) => {

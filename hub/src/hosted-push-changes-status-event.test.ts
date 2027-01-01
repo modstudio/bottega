@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import type { PGlite } from '@electric-sql/pglite'
-import type { SQL } from 'bun'
+import { SQL } from 'bun'
 import { HOSTED_STATUS_EVENT_TABLE, HOSTED_TASK_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { createHostedRecordFixture, pgliteSql } from '../test/hosted-record-fixture.ts'
 import { HUB_MIGRATION_BACKFILL_VALUES } from '../test/migration-values.ts'
@@ -571,7 +571,19 @@ test('the same event observed at a different time keeps its first observation', 
   const push = (row: PushedStatusEvent) =>
     apply([{ table: HOSTED_STATUS_EVENT_TABLE, id, op: 'upsert', row }])
   expect(await push(eventRow(id, firstAt))).toEqual([{ id, status: 'applied' }])
-  expect(await push(eventRow(id, secondAt))).toEqual([{ id, status: 'duplicate' }])
+  writeTransaction((conn) => {
+    insertTaskAndEvent(conn, id, secondAt)
+    seedCursor(conn)
+  })
+  expect((await drainToHosted()).sent).toBe(1)
+  expect(eventOutbox()).toEqual([])
+  expect(db().query('SELECT at FROM task_status_event WHERE record_id=?').get(id)).toEqual({
+    at: secondAt,
+  })
+  await pullStatusEvent(eventRow(id, firstAt))
+  expect(db().query('SELECT at FROM task_status_event WHERE record_id=?').get(id)).toEqual({
+    at: firstAt,
+  })
   expect(await push(eventRow(id, secondAt, { from_status: 'planned' }))).toEqual([
     { id, status: 'rejected', reason: expect.stringContaining('differs from the pushed row') },
   ])
@@ -581,3 +593,88 @@ test('the same event observed at a different time keeps its first observation', 
   )
   expect(stored.rows[0]?.at.toISOString()).toBe(firstAt)
 })
+
+const postgresUrl = process.env.BOTTEGA_TEST_POSTGRES_URL
+
+test.skipIf(!postgresUrl)(
+  'Postgres keeps the first observation and refuses a different status transition',
+  async () => {
+    const sql = new SQL(postgresUrl!)
+    const ids = {
+      space: Bun.randomUUIDv7(),
+      user: Bun.randomUUIDv7(),
+      project: Bun.randomUUIDv7(),
+      task: Bun.randomUUIDv7(),
+      event: Bun.randomUUIDv7(),
+    }
+    const project = `event-${ids.project}`
+    const rollback = new Error('roll back fixtures')
+    try {
+      await sql.begin(async (tx) => {
+        await tx`INSERT INTO "user" (id,email,name,created_at) VALUES
+        (${ids.user}::uuid,${`${ids.user}@test.invalid`},'Fixture',now())`
+        await tx`INSERT INTO space (id,name,slug,created_at) VALUES
+        (${ids.space}::uuid,'Fixture',${project},now())`
+        await tx`INSERT INTO membership (id,space_id,user_id,role,permission,created_at) VALUES
+        (${Bun.randomUUIDv7()}::uuid,${ids.space}::uuid,${ids.user}::uuid,'owner','write',now())`
+        await tx`INSERT INTO project (id,space_id,name,created_at)
+        VALUES (${ids.project}::uuid,${ids.space}::uuid,${project},now())`
+        await tx`SET LOCAL ROLE record_actor`
+        await tx`SELECT set_config('app.user_id',${ids.user},true),
+        set_config('app.space_id',${ids.space},true),set_config('app.space_ids',${ids.space},true)`
+        const applyOn = (input: HostedPushChange) =>
+          applyHostedPushChangesInTransaction(
+            tx as SQL,
+            { spaceId: ids.space, userId: ids.user },
+            parseInputs([input]),
+          )
+        const task = {
+          ...taskRow(),
+          id: ids.task,
+          project,
+          project_name: project,
+          projectId: ids.project,
+        }
+        expect(
+          await applyOn({
+            table: HOSTED_TASK_TABLE,
+            id: ids.task,
+            op: 'upsert',
+            expected_revision: 0,
+            row: task,
+          }),
+        ).toEqual([{ id: ids.task, status: 'applied' }])
+        const push = (observed: string, from = 'open') =>
+          applyOn({
+            table: HOSTED_STATUS_EVENT_TABLE,
+            id: ids.event,
+            op: 'upsert',
+            row: eventRow(ids.event, observed, {
+              task_id: ids.task,
+              project_name: project,
+              projectId: ids.project,
+              from_status: from,
+            }),
+          })
+        const firstAt = '2026-10-13T10:00:00.000Z'
+        const secondAt = '2026-10-13T10:01:00.000Z'
+        expect(await push(firstAt)).toEqual([{ id: ids.event, status: 'applied' }])
+        expect(await push(secondAt)).toEqual([{ id: ids.event, status: 'duplicate' }])
+        expect(await push(secondAt, 'planned')).toEqual([
+          {
+            id: ids.event,
+            status: 'rejected',
+            reason: expect.stringContaining('differs from the pushed row'),
+          },
+        ])
+        const [stored] = await tx`SELECT at FROM hub_task_status_event WHERE id=${ids.event}::uuid`
+        expect(stored?.at.toISOString()).toBe(firstAt)
+        throw rollback
+      })
+    } catch (error) {
+      if (error !== rollback) throw error
+    } finally {
+      await sql.close()
+    }
+  },
+)

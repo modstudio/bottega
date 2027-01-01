@@ -795,6 +795,7 @@ export const hubModuleSpecs = [
     file: 'hub/src/core-cli.ts',
     allowed: [
       '../../shared/brand.ts',
+      '../../shared/collector-leg-source.ts',
       'commander',
       '../../shared/interval.ts',
       '../../shared/machine-config.ts',
@@ -807,6 +808,7 @@ export const hubModuleSpecs = [
       './doctor.ts',
       './fixture-question-reclaim.ts',
       './hosted-change-quarantine.ts',
+      './ingest/trackers.ts',
       './local-auth.ts',
       './orch.ts',
       './projects.ts',

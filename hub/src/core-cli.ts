@@ -1,5 +1,6 @@
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { trackerLegSource } from '../../shared/collector-leg-source.ts'
 import { human } from '../../shared/interval.ts'
 import { readMachineValue } from '../../shared/machine-config.ts'
 import {
@@ -37,6 +38,7 @@ import {
   hostedChangeQuarantineRows,
   hostedChangeQuarantineSummary,
 } from './hosted-change-quarantine.ts'
+import { trackerProjects } from './ingest/trackers.ts'
 import { LocalHubAuth } from './local-auth.ts'
 import {
   readQuestionIdentityMap,
@@ -61,7 +63,7 @@ import {
   reportServeDown,
   stopRecordedServe,
 } from './serve-lifecycle.ts'
-import { startRevisionMonitor } from './service-revision.ts'
+import { startRevisionMonitor, watcherRevision } from './service-revision.ts'
 import { hoursAgo } from './time.ts'
 
 /** The legs `--only` may name. */
@@ -223,8 +225,22 @@ function printCollectLease(json: boolean): void {
   const payload = lease
     ? { free: false, ...lease }
     : { free: true, holder: null, since: null, age: null, until: null }
-  if (json) console.log(JSON.stringify(payload))
-  else if (!lease) console.log('collect lease is free')
+  if (json) {
+    const watcher = currentLiveWatcher()
+    const hosted = resolveHostedUrl() ? ['hosted outbox', 'hosted changes'] : []
+    console.log(
+      JSON.stringify({
+        ...payload,
+        watcher,
+        revision: watcher ? watcherRevision(watcher.holder) : null,
+        expectedCollectors: [
+          ...COLLECT_LEGS,
+          ...hosted,
+          ...trackerProjects().map(trackerLegSource),
+        ],
+      }),
+    )
+  } else if (!lease) console.log('collect lease is free')
   else
     console.log(
       `collect lease held by ${lease.holder}; since ${lease.since ?? 'unknown'}; age ${lease.age ?? 'unknown'}ms; until ${lease.until}`,

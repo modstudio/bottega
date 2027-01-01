@@ -267,7 +267,8 @@ async function statusEventEquals(tx: SQL, identity: TaskIdentity, row: PushedSta
   const matches = (await tx`SELECT 1 FROM hub_task_status_event
     WHERE id=${row.id}::uuid AND space_id=${identity.spaceId}::uuid
       AND project_name=${row.project_name} AND task_key=${row.task_key}
-      AND task_id=${row.task_id}::uuid
+      AND task_id IS NOT DISTINCT FROM ${row.task_id}::uuid
+      AND project_id IS NOT DISTINCT FROM COALESCE(${row.projectId}::uuid,project_id)
       AND (
         (at=${row.at}::timestamptz AND created_at=${row.created_at}::timestamptz
           AND updated_at=${row.updated_at}::timestamptz)
