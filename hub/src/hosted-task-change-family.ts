@@ -10,6 +10,7 @@ import type {
   HostedPreparedChange,
   HostedPreparedChangePage,
 } from './hosted-change-family.ts'
+import { clearUnsightedSetAsideTasks } from './hosted-change-quarantine.ts'
 import { hostedTaskReference } from './hosted-task-reference.ts'
 import {
   applyHostedChangeUpsert,
@@ -189,6 +190,7 @@ export function createHostedTaskChangeFamily(
       applyHostedChangeUpsert(conn, table as HostedTaskChangeTable, row as never),
     delete: (conn, table, id) => deleteHostedChangeRow(conn, table as HostedTaskChangeTable, id),
     finish: reconcileParentRecordIds,
+    fullPullCompleted: clearUnsightedSetAsideTasks,
     reportAbsentParentSkips: true,
     failureLabel: TASK_CHANGE_FAILURE_LABEL,
   }

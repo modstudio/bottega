@@ -65,6 +65,7 @@ export type HostedChangeFamily = {
   apply: (conn: Database, table: string, row: HostedChangeRow) => void
   delete: (conn: Database, table: string, id: string) => void
   finish?: (conn: Database) => void
+  fullPullCompleted?: (conn: Database, space: string, began: string) => void
   reportAbsentParentSkips?: true
   failureLabel: string
 }

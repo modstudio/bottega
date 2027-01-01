@@ -460,7 +460,10 @@ function feedFamilies(
 
 async function runFullPull(feed: FeedFamily, space: string, shared: PullOptions) {
   const key = snapshotCursorKey(feed, space)
+  const beganKey = `${key}.began`
   let cursor = setting(key) ?? null
+  // Unknown for a pull resumed from a cursor stored without it; that pull drops nothing.
+  const began = cursor === null ? new Date().toISOString() : setting(beganKey)
   for (;;) {
     const page = await feed.family.fullPull(cursor, {
       ...shared,
@@ -472,8 +475,13 @@ async function runFullPull(feed: FeedFamily, space: string, shared: PullOptions)
     writeTransaction((conn) => {
       for (const action of page.apply)
         applyQuarantinableRow(conn, feed.name, space, action.change, action.apply)
-      if (page.more) putSetting(conn, key, page.cursor)
-      else conn.query('DELETE FROM setting WHERE key=?').run(key)
+      if (page.more) {
+        putSetting(conn, key, page.cursor)
+        if (began) putSetting(conn, beganKey, began)
+        return
+      }
+      conn.query('DELETE FROM setting WHERE key IN (?,?)').run(key, beganKey)
+      if (began) feed.family.fullPullCompleted?.(conn, space, began)
     })
     cursor = page.cursor
     if (!page.more) return
@@ -589,6 +597,20 @@ type FeedPass = {
   preparationFailures: string[]
 }
 
+/** Pairs owed a full pull: still pending, or new to the pull set. */
+function pendingPulls(families: FeedFamily[], previous: Record<string, string[]>): Set<string> {
+  const validPairs = new Set(
+    families.flatMap((feed) => feed.spaces.map((space) => pair(feed.name, space))),
+  )
+  const pending = new Set(
+    jsonSetting<string[]>(FEED_PENDING, []).filter((value) => validPairs.has(value)),
+  )
+  for (const feed of families)
+    for (const space of feed.spaces)
+      if (!(previous[feed.name] ?? []).includes(space)) pending.add(pair(feed.name, space))
+  return pending
+}
+
 async function prepareFeedPass(options: PullOptions): Promise<FeedPass> {
   const shared = { baseUrl: options.baseUrl, token: options.token, fetch: options.fetch }
   const identity = await hostedTaskIdentity(shared)
@@ -609,15 +631,7 @@ async function prepareFeedPass(options: PullOptions): Promise<FeedPass> {
   const families = feedFamilies(registered, identity, personalSpaceId)
   const previous = jsonSetting<Record<string, string[]>>(FEED_SPACES, {})
   const remembered = Object.fromEntries(families.map((feed) => [feed.name, feed.spaces]))
-  const validPairs = new Set(
-    families.flatMap((feed) => feed.spaces.map((space) => pair(feed.name, space))),
-  )
-  const pending = new Set(
-    jsonSetting<string[]>(FEED_PENDING, []).filter((value) => validPairs.has(value)),
-  )
-  for (const feed of families)
-    for (const space of feed.spaces)
-      if (!(previous[feed.name] ?? []).includes(space)) pending.add(pair(feed.name, space))
+  const pending = pendingPulls(families, previous)
   return {
     shared,
     families,
