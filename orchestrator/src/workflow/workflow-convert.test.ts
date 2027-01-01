@@ -52,7 +52,7 @@ test.each([
      FROM project WHERE name=?`,
       [
         id,
-        key,
+        key.toLowerCase(),
         taskRecordId,
         session,
         shape.workflow.record_id,
@@ -101,7 +101,7 @@ test.each([
           status_category: parentState,
           has_children: true,
         },
-        { ...task, key: task.key.toLowerCase() },
+        task,
       ],
       show: async () => ({ task: { ...task, source: 'fixture', body: null } }),
     })
@@ -112,9 +112,10 @@ test.each([
       taskRecordId,
     })
     try {
+      if (kind === 'epic') await expectFailedPreviewContinues(database, id, project, log)
       await convertWorkflowPlans({ project, json: true }, database)
       expect(JSON.parse(log.mock.calls.at(-1)![0]).plans).toMatchObject([
-        { number: 17, taskKey: key.toLowerCase(), title: 'Waiting plan', action: 'convert', kind },
+        { number: 17, taskKey: key, title: 'Waiting plan', action: 'convert', kind },
       ])
       expect(await reader.stageByHandle(project, 17)).toMatchObject({ record_id: id })
       await convertWorkflowPlans({ project, json: true, apply: true }, database)
@@ -129,8 +130,8 @@ test.each([
       })
       await convertWorkflowPlans({ project, json: true, apply: true }, database)
       expect(JSON.parse(log.mock.calls.at(-1)![0]).plans).toEqual([])
-      expect(row?.workflow_key).toBe(key.toLowerCase())
-      const context = { session, taskKey: key.toLowerCase(), taskRecordId }
+      expect(row?.workflow_key).toBe(key)
+      const context = { session, taskKey: key, taskRecordId }
       const served = await getWorkflowStepWithCursor(
         'work',
         project,
@@ -190,3 +191,68 @@ test.each([
     }
   },
 )
+
+async function expectFailedPreviewContinues(
+  database: ReturnType<typeof db>,
+  id: string,
+  project: string,
+  log: { mock: { calls: unknown[][] } },
+) {
+  const brokenId = newRecordId()
+  const missingId = newRecordId()
+  const reader = taskReader()
+  const failedKey = 'DEV-90227'
+  const missingKey = 'DEV-90228'
+  for (const [recordId, number, key] of [
+    [brokenId, 15, failedKey],
+    [missingId, 16, missingKey],
+  ] as const) {
+    database.run(
+      `INSERT INTO workflow_cursor
+       (record_id,number,project,project_record_id,workflow_slug,mode_slug,workflow_key,
+        instance_id,session_id,workflow_version_record_id,catalogue_version_record_id,args,ordinal,
+        step_slug,state,closed,total_steps,created_at,updated_at,revision)
+       SELECT ?,?,project,project_record_id,workflow_slug,mode_slug,?,instance_id,session_id,
+        workflow_version_record_id,catalogue_version_record_id,args,ordinal,
+        step_slug,state,closed,total_steps,created_at,updated_at,revision
+       FROM workflow_cursor WHERE record_id=?`,
+      [recordId, number, key, id],
+    )
+  }
+  installTaskReader({
+    ...reader,
+    lookup: async (name, keys) => {
+      if (keys.includes(failedKey)) throw new Error('tracker read failed')
+      const rows = await reader.lookup(name, keys)
+      return keys.includes(missingKey) ? rows.slice(0, 1) : rows
+    },
+  })
+  const exitCode = process.exitCode
+  try {
+    await convertWorkflowPlans({ project, json: true }, database)
+    const { plans } = JSON.parse(String(log.mock.calls.at(-1)![0]))
+    expect(plans).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          number: 15,
+          action: 'failed',
+          reason: expect.stringContaining('tracker read failed'),
+        }),
+        expect.objectContaining({
+          number: 16,
+          action: 'failed',
+          reason: expect.stringContaining('task state unavailable'),
+        }),
+        expect.objectContaining({ number: 17, action: 'convert', kind: 'epic' }),
+      ]),
+    )
+    expect(process.exitCode).toBe(1)
+    expect(database.query('SELECT state FROM workflow_cursor WHERE record_id=?').get(id)).toEqual({
+      state: 'running',
+    })
+  } finally {
+    process.exitCode = exitCode ?? 0
+    installTaskReader(reader)
+    database.run('DELETE FROM workflow_cursor WHERE record_id IN (?,?)', [brokenId, missingId])
+  }
+}

@@ -30,6 +30,7 @@ export const workflowTreeModules: WorkflowTreeModule[] = [
     './workflow-stage-exit-ports.ts',
   ]),
   module('orchestrator/src/workflow/flow-task-contract.fixture.ts', [
+    '../session/session-prompt-marker.ts',
     './flow-work-contract.fixture.ts',
     './flow-cursor-row.ts',
     './flow-cursor-store.ts',

@@ -15,7 +15,7 @@ const closedStep = z.object({
   satisfied: z.string().optional(),
   outcome: z.string().optional(),
   skipped: z
-    .union([stepCondition, z.array(stepCondition), z.object({ because: z.string() })])
+    .union([stepCondition, z.array(stepCondition).readonly(), z.object({ because: z.string() })])
     .optional(),
   reentered: z.object({ to: z.string(), pass: z.number().int() }).optional(),
 })

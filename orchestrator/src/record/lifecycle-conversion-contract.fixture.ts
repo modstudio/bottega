@@ -96,6 +96,15 @@ export function lifecycleConversionContract(
     },
   )
 
+  planStateCases(plan)
+  pinValidationCases(plan)
+  numberedFlowCase(plan)
+  existingChangeCases(plan, fault)
+}
+
+function planStateCases(
+  plan: (kind?: LifecycleConversion['kind'], withQuestion?: boolean) => ConversionFixture,
+) {
   test.each(['done', 'dropped'])('conversion abandons a plan whose task is %s', async (state) => {
     const fixture = plan()
     expect(await fixture.convert({ state })).toEqual({
@@ -125,7 +134,9 @@ export function lifecycleConversionContract(
     })
     expect(await fixture.convert()).toMatchObject({ action: 'convert' })
   })
+}
 
+function pinValidationCases(plan: () => ConversionFixture) {
   test.each(['workflowVersionId', 'catalogueVersionId'] as const)(
     'conversion refuses an unavailable %s without closing the plan',
     async (field) => {
@@ -147,9 +158,6 @@ export function lifecycleConversionContract(
     expect((await fixture.changes()).items).toEqual([])
     expect(await fixture.convert()).toMatchObject({ action: 'convert' })
   })
-
-  numberedFlowCase(plan)
-  existingChangeCases(plan, fault)
 }
 
 function numberedFlowCase(

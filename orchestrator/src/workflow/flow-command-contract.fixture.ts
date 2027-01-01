@@ -794,6 +794,17 @@ function assignmentContract(
 
 const finishedCommandOutcome = (verb: string) => (verb === 'advance' ? 'done' : null)
 
+const verbs = [
+  'advance',
+  'abandon',
+  'refuse',
+  'save',
+  'take attach',
+  'take next',
+  'take abandon',
+  'take released',
+] as const
+
 export function flowCommandContract(
   client: () => RecordLifecycleClient,
   projectId: () => string,
@@ -805,16 +816,6 @@ export function flowCommandContract(
   if (localDatabase) cursorRequestContract(client, localDatabase, seed)
   assignmentContract(client, projectId, seed, expire, store, localDatabase)
   namedShippingFlowContract(client, projectId, seed, store, localDatabase)
-  const verbs = [
-    'advance',
-    'abandon',
-    'refuse',
-    'save',
-    'take attach',
-    'take next',
-    'take abandon',
-    'take released',
-  ] as const
   test.each(localDatabase ? [...verbs, 'race' as const] : verbs)(
     'workflow services %s a lifecycle flow',
     async (verb) => {
@@ -836,8 +837,8 @@ export function flowCommandContract(
         const change = await open(record, projectId(), pin)
         const context = { session, taskFlowClient }
         markSessionPrompt(session)
-        const marker = Bun.file(sessionPromptMarkerPath(session))
-        expect(await marker.exists()).toBeTrue()
+        const marker = sessionPromptMarkerPath(session)
+        expect(await Bun.file(marker).exists()).toBeTrue()
         if (verb === 'advance') {
           const children = await addFlowChildren(record, change)
           const row = await taskFlowReadStore(d, taskFlowClient, { project }).stageByRecordId(
@@ -847,7 +848,6 @@ export function flowCommandContract(
           const reads = taskFlowReadStore(d, taskFlowClient, row)
           await expectFlowChildren(reads, change.id, children)
           await advanceFlow(d, change.number!, context, children)
-          expect(await marker.exists()).toBeFalse()
         } else if (verb === 'refuse') {
           await refuseFlowOperations(d, change, context, writes)
           await refuseUnreadableFlows(d, record, change, pin, taskFlowClient)
@@ -863,7 +863,6 @@ export function flowCommandContract(
             )
           else expire(change.id)
           await takeoverCommand({ d, record, change, context, verb })
-          if (verb !== 'take released') expect(await marker.exists()).toBeFalse()
         } else {
           const result = await closeCursorResult(
             {
@@ -880,7 +879,6 @@ export function flowCommandContract(
             d,
           )
           expect(result.text).toContain('abandoned at step 1 first')
-          expect(await marker.exists()).toBeFalse()
           expect(
             (
               await taskFlowReadStore(d, taskFlowClient, { project }).stageByHandle(
@@ -890,6 +888,7 @@ export function flowCommandContract(
             )?.state,
           ).toBe('abandoned')
         }
+        await expectMarkerAfterCommand(verb, marker)
         expect(
           (await record.getLifecycleChange(change.id, { destinationSpaceId: '' })).outcome,
         ).toBe(finishedCommandOutcome(verb))
@@ -900,6 +899,11 @@ export function flowCommandContract(
       }
     },
   )
+}
+
+async function expectMarkerAfterCommand(verb: string, marker: string) {
+  if (['advance', 'abandon', 'take attach', 'take next', 'take abandon'].includes(verb))
+    expect(await Bun.file(marker).exists()).toBeFalse()
 }
 
 async function takeoverCommand({

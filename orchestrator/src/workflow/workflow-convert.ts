@@ -118,7 +118,7 @@ async function listPlan(
   try {
     const task = await lookupPlanTask(cursor)
     if (!task?.status_category) throw new Error('task state unavailable')
-    title = task.title
+    title = task.title ?? ''
     request.taskKey = task.key
     request.state = task.status_category
     request.kind = task.has_children ? 'epic' : 'feature'

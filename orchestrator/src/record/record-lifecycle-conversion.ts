@@ -5,6 +5,7 @@ import {
   type LifecycleStage,
 } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { recordDate, recordIso } from '../../../shared/record-timestamp.ts'
 import { LIVE_RUN_STATUS_SQL } from '../run/run-status.ts'
 import type {
   LifecycleConversion,
@@ -51,10 +52,7 @@ function* skipBusyPlan(input: LifecycleConversion, { sqlite, spaceId }: Store) {
 }
 
 function liveLease(existing: MoveRow | undefined, at: string) {
-  const until = existing?.lease_until
-  return existing?.owner_session &&
-    until != null &&
-    (until instanceof Date ? until.getTime() : Date.parse(String(until))) > Date.parse(at)
+  return existing?.owner_session && recordDate(existing.lease_until).getTime() > Date.parse(at)
     ? existing
     : undefined
 }
@@ -67,6 +65,15 @@ function* versionInDestination(
   return store.sqlite
     ? yield* one(`SELECT 1 FROM ${table} WHERE record_id=? AND space_id IS NULL`, id)
     : yield* one(`SELECT 1 FROM ${table} WHERE id=? AND space_id=?`, id, store.spaceId)
+}
+
+function* pinError(pin: LifecycleConversion['pin'], store: Store) {
+  if (!pin) return 'work definition unavailable; rerun workflow convert'
+  if (!(yield* versionInDestination('workflow_version', pin.workflowVersionId, store)))
+    return 'workflow version is unavailable in the destination space; run workflow import'
+  if (!(yield* versionInDestination('step_catalogue_version', pin.catalogueVersionId, store)))
+    return 'catalogue version is unavailable in the destination space; run workflow import'
+  return null
 }
 
 function* pinPlan(
@@ -94,12 +101,7 @@ function* pinPlan(
     JSON.stringify(pin.stepPlan ?? null),
     (lease ? lease.owner_session : cursor.session_id) as string | null,
     (lease ? lease.owner_machine : cursor.machine) as string | null,
-    lease
-      ? (lease.lease_until instanceof Date
-          ? lease.lease_until
-          : new Date(String(lease.lease_until))
-        ).toISOString()
-      : epoch,
+    lease ? recordIso(lease.lease_until) : epoch,
     at,
     at,
   ] as const
@@ -182,20 +184,8 @@ export function* convertPlanStatements(
   if (stage && LIFECYCLE_STAGES.indexOf(stage) > LIFECYCLE_STAGES.indexOf('implement'))
     return { action: 'skip', reason: `change is at ${stage}` }
   if (input.apply) {
-    if (!input.pin)
-      return { action: 'failed', reason: 'work definition unavailable; rerun workflow convert' }
-    if (!(yield* versionInDestination('workflow_version', input.pin.workflowVersionId, store)))
-      return {
-        action: 'failed',
-        reason: 'workflow version is unavailable in the destination space; run workflow import',
-      }
-    if (
-      !(yield* versionInDestination('step_catalogue_version', input.pin.catalogueVersionId, store))
-    )
-      return {
-        action: 'failed',
-        reason: 'catalogue version is unavailable in the destination space; run workflow import',
-      }
+    const error = yield* pinError(input.pin, store)
+    if (error) return { action: 'failed', reason: error }
     yield* pinPlan(input, store, cursor, existing, at)
     yield* closeConvertedPlan(input, store.sqlite, at, Number(cursor.ordinal))
   }

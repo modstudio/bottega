@@ -104,7 +104,7 @@ export function workComposeCommand(
 }
 
 // Remove these compose remedies with the legacy workflows.
-export function legacyComposeRemedy(workflow: string, project: string, hasChildren = false) {
+function legacyComposeRemedy(workflow: string, project: string, hasChildren = false) {
   switch (workflow) {
     case 'explore':
       return workComposeCommand(project, 'explore')

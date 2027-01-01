@@ -336,6 +336,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle-conversion.ts',
     allowed: [
+      'shared/record-timestamp.ts',
       'shared/lifecycle-stages.ts',
       'shared/record-id.ts',
       'orchestrator/src/run/run-status.ts',
