@@ -13,6 +13,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/project/project-read.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/record/machine-identity.ts',
+      'orchestrator/src/resources/resource-step-recorder.ts',
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/worktree/worktree-inventory.ts',
@@ -31,10 +32,8 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/recipe/recipe-schema.ts',
       'orchestrator/src/record/machine-identity.ts',
       'shared/brand.ts',
-      'orchestrator/src/workflow/current-flow.ts',
       'orchestrator/src/workflow/flow-cursor-store.ts',
       'orchestrator/src/workflow/flow-task.ts',
-      'orchestrator/src/workflow/workflow-lease-renewal.ts',
       'orchestrator/src/worktree/worktree-inventory.ts',
     ],
   },
@@ -643,9 +642,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/tree-service-adapter.ts',
     allowed: [
-      'orchestrator/src/workflow/current-flow.ts',
       'orchestrator/src/workflow/flow-task.ts',
-      'orchestrator/src/workflow/workflow-lease-renewal.ts',
       'orchestrator/src/lifecycle/flow-tree-rename.ts',
       'orchestrator/src/lifecycle/change-label.ts',
       'node:fs',

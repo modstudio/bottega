@@ -10,22 +10,23 @@ import type { Project, ResolvedWorktreeTool } from '../project/projects.ts'
 import { loadRecipeAtBase } from '../recipe/recipe-loader.ts'
 import { phasedRecipeSteps, stepPlaceholders } from '../recipe/recipe-schema.ts'
 import { machineId } from '../record/machine-identity.ts'
-import { openProjectFlowRows } from '../workflow/current-flow.ts'
 import { flowProjectClient } from '../workflow/flow-cursor-store.ts'
-import { flowAtNumber } from '../workflow/flow-task.ts'
-import { renewOwnedFlow } from '../workflow/workflow-lease-renewal.ts'
+import { renewFlowAtNumber } from '../workflow/flow-task.ts'
 import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
 
 export async function selectHookFlow(project: Project, cursor: number, session: string) {
-  const row = flowAtNumber(await openProjectFlowRows(db(), project.name), {
+  const held = await renewFlowAtNumber({
     project: project.name,
     cursor,
+    session,
+    database: db(),
+    check(row) {
+      if (row.workflow_key)
+        throw new Error(
+          `cursor ${cursor} cannot take a taskless worktree; use ${PLATFORM_SLUG} tree create --name <text> --key ${row.workflow_key}`,
+        )
+    },
   })
-  if (row.workflow_key)
-    throw new Error(
-      `cursor ${cursor} cannot take a taskless worktree; use ${PLATFORM_SLUG} tree create --name <text> --key ${row.workflow_key}`,
-    )
-  const held = await renewOwnedFlow({ ...row, project: project.name }, session, db())
   const { client, destination } = await flowProjectClient(project.name, db())
   return { change: held.listed_flow.change, service: lifecycleService(client), destination }
 }

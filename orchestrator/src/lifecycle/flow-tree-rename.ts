@@ -13,6 +13,7 @@ import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lo
 import type { Project } from '../project/project-read.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
+import { renameBranchClaims } from '../resources/resource-step-recorder.ts'
 import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import { ownsChangeTreeLock, treeIdentity } from './tree-identity.ts'
@@ -73,11 +74,7 @@ function renameRunRecords(database: Database, project: Project, from: string, to
     database
       .query('UPDATE run SET branch_kept=? WHERE project_record_id=? AND branch_kept=?')
       .run(to, project.recordId, from)
-    database
-      .query(
-        "UPDATE resource_claim SET allocation_key=? WHERE project_record_id=? AND kind='branch' AND allocation_key=?",
-      )
-      .run(`refs/heads/${to}`, project.recordId, `refs/heads/${from}`)
+    renameBranchClaims(database, project.recordId, from, to)
   }, database)
 }
 

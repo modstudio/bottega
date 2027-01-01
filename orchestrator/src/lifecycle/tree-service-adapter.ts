@@ -13,9 +13,7 @@ import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
 import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
-import { openProjectFlowRows } from '../workflow/current-flow.ts'
-import { flowAtNumber } from '../workflow/flow-task.ts'
-import { renewOwnedFlow } from '../workflow/workflow-lease-renewal.ts'
+import { renewFlowAtNumber } from '../workflow/flow-task.ts'
 import { changeLabel } from './change-label.ts'
 import { finishFlowTreeRename } from './flow-tree-rename.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
@@ -140,7 +138,7 @@ export function treeServiceUnregisteredProjectError(projectName: string): Error 
   )
 }
 
-function serviceSnapshot(row: RunTreeRow): ReadyServiceSnapshot {
+function serviceSnapshot(row: RunTreeRow, allowNoServices: boolean): ReadyServiceSnapshot | null {
   if (!row.worktree || !row.project_name || !row.recipe_snapshot)
     throw new Error(
       renderRefusalLine(
@@ -151,7 +149,8 @@ function serviceSnapshot(row: RunTreeRow): ReadyServiceSnapshot {
       ),
     )
   const snapshot = JSON.parse(row.recipe_snapshot) as RecipeSnapshot
-  if (!snapshot.recipe.services?.length)
+  if (!snapshot.recipe.services?.length) {
+    if (allowNoServices) return null
     throw new Error(
       renderRefusalLine(
         refusal('tree.service-none-declared', 'tree declares no start-phase services', {
@@ -160,6 +159,7 @@ function serviceSnapshot(row: RunTreeRow): ReadyServiceSnapshot {
         }),
       ),
     )
+  }
   if (!snapshot.allocations)
     throw new Error(
       renderRefusalLine(
@@ -229,16 +229,13 @@ async function renewFlowTreeLease(
   changeId: string,
   ownerSession: string,
 ) {
-  const database = db()
-  const rows = await openProjectFlowRows(database, project)
-  const row = flowAtNumber(
-    rows.filter(({ record_id }) => record_id === changeId),
-    {
-      project,
-      cursor: flowNumber,
-    },
-  )
-  const held = await renewOwnedFlow({ ...row, project }, ownerSession, database)
+  const held = await renewFlowAtNumber({
+    project,
+    cursor: flowNumber,
+    changeId,
+    session: ownerSession,
+    database: db(),
+  })
   return held.listed_flow.change
 }
 
@@ -248,8 +245,10 @@ async function startResolvedRunTree(
   row: RunTreeRow,
   selected: readonly string[] | undefined,
   ownerSession: string,
+  allowNoServices = false,
 ): Promise<LabeledTreeServiceResult[]> {
-  const snapshot = serviceSnapshot(row)
+  const snapshot = serviceSnapshot(row, allowNoServices)
+  if (!snapshot) return []
   const worktree = row.worktree!
   const projectName = row.project_name!
   const project = projectByName(projectName)
@@ -372,6 +371,7 @@ export function requireTreeServiceCliOwner(
 export async function startTreeServicesAtPath(
   path: string,
   selected?: readonly string[],
+  options?: { session: string; allowNoServices: boolean },
 ): Promise<LabeledTreeServiceResult[]> {
   const row = runForTree(path)
   if (!row)
@@ -383,7 +383,7 @@ export async function startTreeServicesAtPath(
         }),
       ),
     )
-  const owner = sessionId()
+  const owner = options?.session ?? sessionId()
   if (!owner)
     throw new Error(
       renderRefusalLine(
@@ -394,16 +394,5 @@ export async function startTreeServicesAtPath(
         ),
       ),
     )
-  return startResolvedRunTree(row, selected, owner)
-}
-
-/** Start-phase services are optional for a review tree. */
-export async function startHookFlowServices(
-  path: string,
-  session: string,
-): Promise<StartTreeServiceResult[]> {
-  const row = runForTree(path)
-  if (!row?.recipe_snapshot) return []
-  const snapshot = JSON.parse(row.recipe_snapshot) as RecipeSnapshot
-  return snapshot.recipe.services?.length ? startResolvedRunTree(row, undefined, session) : []
+  return startResolvedRunTree(row, selected, owner, options?.allowNoServices)
 }

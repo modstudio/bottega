@@ -250,3 +250,20 @@ export async function recordResourceStepAsync<T>(
   completeResourceStep(database, step, completion?.(result))
   return result
 }
+
+export function branchClaimKey(branch: string | null): string {
+  return `refs/heads/${branch}`
+}
+
+export function renameBranchClaims(
+  database: Database,
+  projectId: string,
+  from: string,
+  to: string,
+): void {
+  database
+    .query(
+      "UPDATE resource_claim SET allocation_key=? WHERE project_record_id=? AND kind='branch' AND allocation_key=?",
+    )
+    .run(branchClaimKey(to), projectId, branchClaimKey(from))
+}

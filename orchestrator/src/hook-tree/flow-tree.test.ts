@@ -245,6 +245,13 @@ describe('flow review worktree', () => {
     })
   })
 
+  test('tree create refuses when the existing flow tree has no recipe snapshot', async () => {
+    const { flow, create } = await open()
+    const tree = await create()
+    db().run('UPDATE run SET recipe_snapshot=NULL WHERE worktree=?', [tree.path])
+    await expect(createFromCommand(flow.number!)).rejects.toThrow('tree.service-recipe-missing')
+  })
+
   test('tree start renews the owner, refuses a live foreign lease, and takes an expired lease', async () => {
     addReviewService()
     const { store, flow, create, close, resources } = await open()

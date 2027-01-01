@@ -237,8 +237,11 @@ export async function createHookTree(input: HookTreeRequest) {
   const flow = await selectHookFlow(project, input.cursor, session)
   const ready = await readyHookFlowTree(flow, project)
   const tree = ready ?? (await provisionNewHookFlow(input, prepared, flow))
-  const { startHookFlowServices } = await import('../lifecycle/tree-service-adapter.ts')
-  const services = await startHookFlowServices(tree.path, session)
+  const { startTreeServicesAtPath } = await import('../lifecycle/tree-service-adapter.ts')
+  const services = await startTreeServicesAtPath(tree.path, undefined, {
+    session,
+    allowNoServices: true,
+  })
   input.reportServices?.(
     services.length
       ? `flow ${input.cursor} services: ${services.map(({ name, status }) => `${name} (${status})`).join(', ')}`

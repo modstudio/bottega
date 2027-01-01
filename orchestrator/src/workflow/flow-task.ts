@@ -32,7 +32,7 @@ function isFlow(row: TaskFlowListedStageRow): row is Flow {
   return row.listed_flow !== undefined
 }
 
-export function flowAtNumber(
+function flowAtNumber(
   rows: readonly TaskFlowListedStageRow[],
   { project, key, cursor }: Pick<Selection, 'project' | 'cursor'> & { key?: string },
 ): Flow {
@@ -56,6 +56,24 @@ export function flowAtNumber(
     )
   }
   return row
+}
+
+export async function renewFlowAtNumber(input: {
+  project: string
+  cursor: number
+  session: string
+  database: Database
+  changeId?: string
+  check?: (row: Flow) => void
+}): Promise<Flow> {
+  const { project, cursor, session, database, changeId, check } = input
+  const rows = await openProjectFlowRows(database, project)
+  const row = flowAtNumber(
+    changeId === undefined ? rows : rows.filter(({ record_id }) => record_id === changeId),
+    { project, cursor },
+  )
+  check?.(row)
+  return renewOwnedFlow({ ...row, project }, session, database)
 }
 
 function onlyTasklessFlow(rows: readonly TaskFlowListedStageRow[], input: Selection): Flow {
