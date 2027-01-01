@@ -331,6 +331,16 @@ async function enabledCommand(argv: string[], presentation: Presentation): Promi
   if (failures.length) presentation.setExitCode(1)
 }
 
+async function shapeCommand(argv: string[], presentation: Presentation): Promise<void> {
+  const { checkShape } = await import('./check-shape.ts')
+  const target = {
+    message: flagValue(argv, 'message'),
+    range: flagValue(argv, 'range'),
+    pr: flagValue(argv, 'pr'),
+  }
+  presentation.setExitCode(await checkShape(target, presentation.cwd()))
+}
+
 export async function checkCommand(argv: string[], presentation: Presentation): Promise<void> {
   const kind = argv[1]
   if (argv.includes('--enabled')) {
@@ -342,8 +352,9 @@ export async function checkCommand(argv: string[], presentation: Presentation): 
     const { checkCommitMessageProse } = await import('./check-prose.ts')
     presentation.setExitCode(await checkCommitMessageProse(flagValue(argv, 'message')))
   } else if (kind === 'comments') await commentsCommand(argv, presentation)
+  else if (kind === 'shape') await shapeCommand(argv, presentation)
   else
     throw new Error(
-      `unknown: ${PLATFORM_SLUG} gate check. Try --enabled | spelling | attribution | prose | comments`,
+      `unknown: ${PLATFORM_SLUG} gate check. Try --enabled | spelling | attribution | prose | comments | shape`,
     )
 }

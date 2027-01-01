@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { requestedSpace } from '../../../shared/command-space.ts'
+import { commitWritingGuide } from '../../../shared/commit-shape.ts'
 import { githubRepository } from '../../../shared/github-repository.ts'
 import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
@@ -152,6 +153,7 @@ export async function createPullRequestCommand(
   const result = await create(
     forwardedArgs,
     {
+      title: title ?? '',
       body: body ?? '',
     },
     cwd,
@@ -282,6 +284,7 @@ export function register(program: Command): void {
     pr
       .command('create [githubArgs...]')
       .description('create a pull request after review-triage admission')
+      .addHelpText('after', `\n${commitWritingGuide()}`)
       .allowUnknownOption(true),
   ).action(createPullRequestCommand)
 

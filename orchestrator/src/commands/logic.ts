@@ -806,7 +806,11 @@ export function register(program: Command, dependencies: LogicDependencies = {})
     )
   program
     .command('check [kind]')
-    .description('run a project spelling, attribution, or comment check')
+    .description('run a spelling, attribution, comment, or commit and pull request shape check')
+    .addHelpText(
+      'after',
+      `\nshape checks one of --message, --range or --pr and exits 3 on refusal; each refusal names its fix and its override. Example: ${PLATFORM_SLUG} gate check shape --range origin/main..HEAD`,
+    )
     .option('--enabled', 'run every check enabled for the project')
     .option('--project <value>', 'registered project to check')
     .option('--fix', 'write spelling corrections')

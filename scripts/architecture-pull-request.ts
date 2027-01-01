@@ -413,6 +413,7 @@ export const pullRequestModuleSpecs = [
       '../../../shared/brand.ts',
       '../../../shared/bounded-process.ts',
       '../../../shared/call-budgets.ts',
+      '../check/check-shape.ts',
       'bun:sqlite',
       '../../../shared/record/schema.ts',
       '../../../shared/refusal.ts',

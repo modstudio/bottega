@@ -10,6 +10,10 @@ import type { OverrideType } from './refusal-override-vocabulary.ts'
 
 /** Every refusal an override can pass. A site adopts the pass by adding its code here. */
 const NON_HOOK_PASSABLE_CODES = [
+  'commit.subject-shape',
+  'commit.body-shape',
+  'pull-request.title-shape',
+  'pull-request.body-shape',
   'pull-request.triage-incomplete',
   'pull-request.class-guard-line-missing',
   'pull-request.class-guard-line-malformed',

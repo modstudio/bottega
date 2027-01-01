@@ -553,7 +553,7 @@ def _autonomy_slice(completed):
 
 
 def _writing_guide_slice(completed):
-    """The task writing guide of a registered project; empty when none was reported."""
+    """The task, commit and pull request writing guides of a registered project; empty when none was reported."""
     if completed.returncode != 0:
         return ""
     try:

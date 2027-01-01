@@ -3,6 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { commitWritingGuide } from '../../../shared/commit-shape.ts'
 import type { ConfigClient } from '../../../shared/config-client.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import type { StateEnvironment } from '../../../shared/state-directory.ts'
@@ -251,7 +252,7 @@ export async function architectSessionContext(
     ...(warnings.length ? { warnings } : {}),
     ...(resolution.note ? { note: resolution.note } : {}),
     text: renderSlice(project.name, rulings, stages, shipTo, warnings, resolution.note),
-    writingGuide: taskWritingGuide(),
+    writingGuide: `${taskWritingGuide()}\n\n${commitWritingGuide()}`,
   } satisfies ArchitectSessionContext
   if (resolution.hosted?.status === 'unavailable' && cached)
     return staleSessionContext(

@@ -292,6 +292,8 @@ const canonMirrorBoundarySpecs: ImportBoundary[] = [
     allowed: [
       'shared/brand.ts',
       'shared/git-path-list.ts',
+      'shared/clip-text.ts',
+      'shared/commit-shape.ts',
       'node:crypto',
       'node:fs',
       'node:os',

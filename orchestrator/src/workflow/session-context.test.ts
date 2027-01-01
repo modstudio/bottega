@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { commitWritingGuide } from '../../../shared/commit-shape.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { taskWritingGuide } from '../../../shared/task-writing-guide.ts'
@@ -180,7 +181,7 @@ test('a registered project reports rulings and one value when a stage agrees', a
     slice.stages as { stage: string; agreed: boolean; value?: string; scope?: string }[]
   ).find((row) => row.stage === 'plan')
   expect(plan).toMatchObject({ agreed: true, value: 'review', scope: 'project' })
-  expect(slice.writingGuide).toBe(taskWritingGuide())
+  expect(slice.writingGuide).toBe(`${taskWritingGuide()}\n\n${commitWritingGuide()}`)
   const text = slice.text as string
   expect(text.split('\n').slice(0, 2)).toEqual([
     `Autonomy for session-context-agree, resolved now from ${PLATFORM_NAME}; change it with ${PLATFORM_SLUG} config set`,

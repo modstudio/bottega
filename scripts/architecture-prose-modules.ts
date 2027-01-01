@@ -20,9 +20,24 @@ const module = (file: string, allowed: string[]): ProseModule => ({
 export const proseModules: ProseModule[] = [
   module('orchestrator/src/check/check-prose.ts', [
     'node:fs',
+    '../../../shared/commit-shape.ts',
     '../../../shared/prose/prose-gate.ts',
     '../prose-service.ts',
   ]),
+  module('orchestrator/src/check/check-shape.ts', [
+    'node:fs',
+    'node:path',
+    '../../../shared/bounded-process.ts',
+    '../../../shared/brand.ts',
+    '../../../shared/commit-shape.ts',
+    '../../../shared/git.ts',
+    '../../../shared/override-vocabulary.ts',
+    '../../../shared/refusal.ts',
+    '../config/github-token.ts',
+    '../project/projects.ts',
+    '../refusal-override/refusal-override-pass.ts',
+  ]),
+  module('shared/commit-shape.ts', ['./refusal.ts']),
   module('orchestrator/src/doc/doc-prose.ts', [
     '../prose-service.ts',
     './doc-article-fields.ts',
