@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { RECORD_ACTIVE_SPACE_REMEDY } from '../../../shared/record-remedies.ts'
 import { closeDatabaseForFixture, db, withSynchronousReadOnlyDatabase } from '../database/db.ts'
+import { rememberProjectSpace } from '../project-space-cache.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../record/active-space-invariant.ts'
 import {
   loadWorkflowHistoryParity,
@@ -237,11 +238,13 @@ test.each([
   ['empty', ['space alpha not checked'], false],
   ['no source catalogue', [`space ${PLATFORM_SLUG} not checked`], false],
   ['catalogue changed', ['space alpha catalogue differs'], true],
-  ['personal space', [], false],
+  ['no project', ['space alpha not compared'], false],
+  ['personal space with a project', ['space alpha work is missing'], true],
   ['no membership', ['not checked because membership'], false],
 ] as const)('production definition parity handles %s', async (scenario, expected, failed) => {
   using database = new Database(':memory:')
   database.exec(`
+    CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT);
     CREATE TABLE workflow (record_id TEXT, space_id TEXT, slug TEXT);
     CREATE TABLE workflow_version (workflow_record_id TEXT, definition TEXT, status TEXT, superseded_at TEXT);
     CREATE TABLE step_catalogue (record_id TEXT, space_id TEXT, slug TEXT);
@@ -251,6 +254,7 @@ test.each([
     INSERT INTO workflow VALUES ('source-work','source','work');
     INSERT INTO workflow_version VALUES ('source-work','{"steps":["frame"]}','production',NULL);
   `)
+  if (scenario !== 'no project') rememberProjectSpace(database, 'example', 'space-a')
   if (scenario !== 'empty')
     database.exec(`
     INSERT INTO step_catalogue VALUES ('alpha-cat','space-a','shared');
@@ -262,7 +266,7 @@ test.each([
     database.run(
       `UPDATE step_catalogue_version SET definition='{"steps":[],"sequences":[]}' WHERE catalogue_record_id='alpha-cat'`,
     )
-  if (scenario !== 'empty' && scenario !== 'missing' && scenario !== 'personal space') {
+  if (!['empty', 'missing', 'no project', 'personal space with a project'].includes(scenario)) {
     database.run("INSERT INTO workflow VALUES ('alpha-work','space-a','work')")
     database.run("INSERT INTO workflow_version VALUES ('alpha-work',?,'production',NULL)", [
       JSON.stringify({ steps: [scenario === 'changed' ? 'close' : 'frame'] }),
@@ -287,7 +291,7 @@ test.each([
     async () => ({
       ...activeIdentity,
       memberships,
-      personalSpaceId: scenario === 'personal space' ? 'space-a' : null,
+      personalSpaceId: scenario === 'personal space with a project' ? 'space-a' : null,
     }),
     async () => ({ lines: [], failed: false }),
     () => true,

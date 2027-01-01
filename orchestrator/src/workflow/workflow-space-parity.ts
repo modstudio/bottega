@@ -2,6 +2,7 @@
 /** Compares the production definitions the machine serves in each member space. */
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { cachedProjectSpaces } from '../project-space-cache.ts'
 import { selectedStepCatalogue } from './step-catalogue.ts'
 import { sameWorkflowTreeValue } from './workflow-tree.ts'
 import { productionWorkflows } from './workflows.ts'
@@ -49,10 +50,15 @@ export function workflowSpaceParity(database: Database, spaces: readonly Space[]
     `workflow parity: space ${slug} not checked because ${reason}; run ${refresh}`
   const expected = servedDefinitions(database, source.spaceId)
   if (!expected.definitions) return finished([notChecked(source.slug, expected.reason)])
+  const projectSpaces = new Set(Object.values(cachedProjectSpaces(database)))
   let failed = false
   const lines = spaces
     .filter(({ spaceId }) => spaceId !== source.spaceId)
     .flatMap((space) => {
+      if (!projectSpaces.has(space.spaceId))
+        return [
+          `workflow parity: space ${space.slug} not compared because no registered project uses it`,
+        ]
       const actual = servedDefinitions(database, space.spaceId)
       if (!actual.definitions) return [notChecked(space.slug, actual.reason)]
       return [...expected.definitions].flatMap(([name, definition]) => {

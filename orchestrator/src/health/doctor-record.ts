@@ -171,10 +171,7 @@ export async function reportRecordDoctor(
     return
   }
   const { memberships } = recordMembershipsFromIdentity(identity)
-  // A personal space holds no project, so no work there reads the shared workflows.
-  const { personalSpaceId } = identity
-  const projectSpaces = memberships.filter(({ spaceId }) => spaceId !== personalSpaceId)
-  const workflowParity = withDatabase((database) => workflowSpaceParity(database, projectSpaces))
+  const workflowParity = withDatabase((database) => workflowSpaceParity(database, memberships))
   presentation.log(`workflow parity checked in ${workflowParity.elapsedMs.toFixed(2)} ms`)
   for (const line of workflowParity.lines) presentation.log(line)
   const parity = await historyParity()
