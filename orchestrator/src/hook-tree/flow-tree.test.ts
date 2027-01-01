@@ -1,6 +1,15 @@
 import { Database } from 'bun:sqlite'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setDefaultTimeout,
+  spyOn,
+  test,
+} from 'bun:test'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
@@ -20,6 +29,7 @@ import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
 import { db } from '../database/db.ts'
 import { reconcileMachineChangeTrees } from '../lifecycle/reconciler-adapter.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
+import * as confinement from '../lifecycle/tree-service-confinement.ts'
 import { stopRecordedTreeService } from '../lifecycle/tree-services.ts'
 import { projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -87,6 +97,7 @@ describe('flow review worktree', () => {
   })
 
   afterEach(() => {
+    mock.restore()
     removeGitRepository(repo)
   })
 
@@ -154,6 +165,11 @@ describe('flow review worktree', () => {
   }
 
   function addReviewService() {
+    // These cases prove ownership and release; CI hosts have no sandbox packages.
+    spyOn(confinement, 'createTreeServiceConfinement').mockImplementation(({ logDirectory }) => {
+      mkdirSync(logDirectory, { recursive: true })
+      return { launch: async (argv) => argv }
+    })
     const recipePath = `${PLATFORM_SLUG}.jsonc`
     const document = JSON.parse(readFileSync(join(repo, recipePath), 'utf8'))
     delete document.worktree.create
