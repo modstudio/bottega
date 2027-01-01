@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -30,6 +30,9 @@ import { seedDefinitions } from '../workflow/flow-command-contract.fixture.ts'
 import { assignFlowTask } from '../workflow/flow-task.ts'
 import { createHookTree } from './tree.ts'
 import { treeCreateCommand, treeStartCommand } from './tree-commands.ts'
+
+// Every case here creates real Git worktrees.
+setDefaultTimeout(20_000)
 
 const session = 'flow-review-test'
 const destination = { destinationSpaceId: '' }
@@ -298,7 +301,7 @@ describe('flow review worktree', () => {
       await close({ session: owner, epoch: lease.epoch })
       await sweep(flow.id, owner)
     }
-  }, 20_000)
+  })
 
   test('flow services start once and stay up through assignment until release', async () => {
     addReviewService()
@@ -346,7 +349,7 @@ describe('flow review worktree', () => {
       await sweep(flow.flow.id)
     }
     expect((await flow.resources()).find(({ kind }) => kind === 'service')?.observed).toBe('absent')
-  }, 20_000)
+  })
 
   test('a repeat finishes provisioning a flow tree left by an interrupted setup', async () => {
     const { store, flow, fence, create, resources } = await open()
