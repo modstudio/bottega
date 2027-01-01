@@ -336,6 +336,8 @@ report subagent spawn-gate decisions
 
 dispatch a job to a routed agent; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason <why> [--ruling <question id>] run start ...
 
+A writing run for a task with an open flow works in the flow's worktree.
+
 With --change, reads the task key from that hosted lifecycle change before reserving a run. An unknown change is cleared by bottega change show <task-key>; an unreachable record names its own remedy. When --key is also given, it must name the same task.
 
 ### Options

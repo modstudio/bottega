@@ -185,6 +185,10 @@ function acceptsTreeRemove(path: string): boolean {
 
 const releaseFacts = { releaseHolders, acceptsTreeRemove, terminalOwner: terminalRunAt }
 
+export function setupRecoveryRemedy(path: string) {
+  return ambiguousSetupRemedy(releaseFacts, path)
+}
+
 function setupUndoPort(
   input: CreatePortsInput,
   service: LifecycleService,

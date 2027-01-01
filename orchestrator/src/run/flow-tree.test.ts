@@ -26,7 +26,9 @@ import {
 } from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
+import { closeOutRun } from '../close/close-out.ts'
 import { db } from '../database/db.ts'
+import { treeCreateCommand, treeStartCommand } from '../hook-tree/tree-commands.ts'
 import { reconcileMachineChangeTrees } from '../lifecycle/reconciler-adapter.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import * as confinement from '../lifecycle/tree-service-confinement.ts'
@@ -34,12 +36,17 @@ import { stopRecordedTreeService } from '../lifecycle/tree-services.ts'
 import { projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
-import { claimRunChangeTree } from '../run/run-change-tree-claim.ts'
+import * as dockerResources from '../resources/docker-resources.ts'
+import * as resourceOwnership from '../resources/resource-ownership.ts'
 import { closeOutSessionChangeTree } from '../session/session-change-tree-release.ts'
 import { seedDefinitions } from '../workflow/flow-command-contract.fixture.ts'
 import { assignFlowTask } from '../workflow/flow-task.ts'
-import { createHookTree } from './tree.ts'
-import { treeCreateCommand, treeStartCommand } from './tree-commands.ts'
+import { changesIn } from '../worktree/worktree-remove.ts'
+import { claimRunChangeTree } from './run-change-tree-claim.ts'
+import { claimRunFlowWorkspace, selectRunFlowWorkspace } from './run-flow-workspace.ts'
+import { createHookTree } from './run-hook-tree-provision.ts'
+import { abandonRun, stopRun } from './run-stop.ts'
+import { attachTaskWorktree } from './run-task-worktree-attachment.ts'
 
 // Every case here creates real Git worktrees.
 setDefaultTimeout(20_000)
@@ -141,6 +148,219 @@ describe('flow review worktree', () => {
       )
     return { store, flow, fence, create, resources, close }
   }
+
+  async function runWorkspace(key: string) {
+    const { store, flow } = await open()
+    await assign(key)
+    const workspace = await asSession(() => claimRunFlowWorkspace({ cwd: repo, key, base: 'HEAD' }))
+    if (workspace.kind !== 'attach' || !workspace.candidate.worktree)
+      throw new Error('expected the writing run to attach to the flow')
+    return { ...workspace.candidate.worktree, store, flow }
+  }
+
+  function recordBorrower(tree: { path: string; base: string; branch: string }, status: string) {
+    const id = addRun({ agent: 'codex', job: 'implement', status, projectRecordId: projectId })
+    db().run('UPDATE run SET cwd=?, worktree=?, base_commit=?, branch=? WHERE record_id=?', [
+      tree.path,
+      tree.path,
+      tree.base,
+      tree.branch,
+      id,
+    ])
+    return id
+  }
+
+  test('a second writing run takes the same flow tree and its new Git tip', async () => {
+    const key = 'DEV-3154'
+    const tree = await runWorkspace(key)
+    writeFileSync(join(tree.path, 'first.txt'), 'first run')
+    git(tree.path, 'add', 'first.txt')
+    git(tree.path, 'commit', '-m', 'first run')
+    const tip = git(tree.path, 'rev-parse', 'HEAD')
+    const second = await asSession(() => claimRunFlowWorkspace({ cwd: repo, key }))
+    expect(second).toMatchObject({
+      kind: 'attach',
+      candidate: { branch: tree.branch, tip, worktree: { path: tree.path, base: tip } },
+    })
+    expect(tip).not.toBe(tree.base)
+    if (second.kind !== 'attach' || !second.candidate.worktree)
+      throw new Error('expected the second run to attach')
+    writeFileSync(join(tree.path, 'second.txt'), 'second run')
+    git(tree.path, 'add', 'second.txt')
+    git(tree.path, 'commit', '-m', 'second run')
+    expect(changesIn(second.candidate.worktree).files).toEqual(['second.txt'])
+
+    const changes = await tree.store.listLifecycleChanges({ projectId, taskKey: key }, destination)
+    expect(changes.items.map(({ id }) => id)).toEqual([tree.flow.id])
+    expect(git(repo, 'branch', '--format=%(refname:short)', '--list', `${key}-*`)).toBe(tree.branch)
+  })
+
+  test('a dirty flow worktree refuses before touching flow resources', async () => {
+    const key = 'DEV-3155'
+    const tree = await runWorkspace(key)
+    const resources = () =>
+      tree.store.listLifecycleResources({ changeId: tree.flow.id }, destination)
+    const before = await resources()
+    writeFileSync(join(tree.path, 'dirty'), 'keep')
+    await expect(asSession(() => selectRunFlowWorkspace({ cwd: repo, key }))).rejects.toThrow(
+      'commit them or move them away',
+    )
+    expect(await resources()).toEqual(before)
+    expect(readFileSync(join(tree.path, 'dirty'), 'utf8')).toBe('keep')
+  })
+
+  test('a live writing run in the tree refuses a second writer', async () => {
+    const key = 'DEV-3158'
+    const tree = await runWorkspace(key)
+    const id = recordBorrower(tree, 'running')
+    const row = db().query('SELECT number FROM run WHERE record_id=?').get(id) as { number: number }
+    await expect(asSession(() => selectRunFlowWorkspace({ cwd: repo, key }))).rejects.toThrow(
+      `run wait ${row.number}`,
+    )
+  })
+
+  test('declines an explicit base, foreign lease and mismatched lock without replacing the tree', async () => {
+    const key = 'DEV-3159'
+    const tree = await runWorkspace(key)
+    const claim = (base?: string, owner = session) =>
+      asSession(() => claimRunFlowWorkspace({ cwd: repo, key, base }), owner)
+    const before = await tree.store.listLifecycleResources({ changeId: tree.flow.id }, destination)
+    await expect(claim('HEAD')).rejects.toThrow('leave out --base')
+    await expect(claim(undefined, 'flow-other-session')).rejects.toThrow(
+      `held by session ${session}`,
+    )
+    git(repo, 'worktree', 'unlock', tree.path)
+    git(repo, 'worktree', 'lock', '--reason', 'other owner', tree.path)
+    const registered = git(repo, 'worktree', 'list', '--porcelain')
+    await expect(claim()).rejects.toThrow('other owner')
+    expect(
+      await tree.store.listLifecycleResources({ changeId: tree.flow.id }, destination),
+    ).toEqual(before)
+    expect(git(repo, 'worktree', 'list', '--porcelain')).toBe(registered)
+    expect(git(tree.path, 'rev-parse', 'HEAD')).toBe(tree.base)
+  })
+
+  test('a landed round refuses without changing the flow or worktree', async () => {
+    const key = 'DEV-3160'
+    const tree = await runWorkspace(key)
+    const change = () => tree.store.getLifecycleChange(tree.flow.id, destination)
+    const { epoch } = await change()
+    await tree.store.writeLifecycleAttempt(
+      tree.flow.id,
+      {
+        session,
+        epoch,
+        stage: 'land',
+        attempt: 1,
+        status: 'done',
+      },
+      destination,
+    )
+    const before = await change()
+    const registered = git(repo, 'worktree', 'list', '--porcelain')
+    await expect(asSession(() => claimRunFlowWorkspace({ cwd: repo, key }))).rejects.toThrow(
+      'workflow back <step> --reason',
+    )
+    expect(await change()).toEqual(before)
+    expect(git(repo, 'worktree', 'list', '--porcelain')).toBe(registered)
+    expect(git(tree.path, 'rev-parse', 'HEAD')).toBe(tree.base)
+  })
+
+  test.each(['terminal', 'operator-removal'] as const)(
+    'a borrowed tree and its commits survive %s',
+    async (intent) => {
+      const tree = await runWorkspace(intent === 'terminal' ? 'DEV-3156' : 'DEV-3157')
+      git(tree.path, 'commit', '--allow-empty', '-m', 'borrower commit')
+      const tip = git(tree.path, 'rev-parse', 'HEAD')
+      const id = recordBorrower(tree, 'ok')
+      const result = await closeOutRun(id, {
+        intent,
+        discardRun: intent === 'operator-removal',
+        releaseChangeTree: async () => {
+          throw new Error('close-out must not release the flow tree')
+        },
+      })
+      expect(result).toMatchObject({ outcome: 'forgotten' })
+      expect(result.detail).toContain(`flow ${tree.flow.number} keeps its worktree`)
+      if (intent === 'operator-removal') expect(result.detail).toContain('1 commits')
+      expect(db().query('SELECT worktree FROM run WHERE record_id=?').get(id)).toEqual({
+        worktree: null,
+      })
+      expect(git(tree.path, 'rev-parse', 'HEAD')).toBe(tip)
+      expect(git(repo, 'rev-parse', tree.branch)).toBe(tip)
+    },
+  )
+
+  test('a resumed turn counts only the work since its run took the flow tree', async () => {
+    const tree = await runWorkspace('DEV-3161')
+    git(tree.path, 'commit', '--allow-empty', '-m', 'flow work before the run')
+    writeFileSync(join(tree.path, 'before.txt'), 'flow')
+    git(tree.path, 'add', 'before.txt')
+    git(tree.path, 'commit', '-m', 'flow file before the run')
+    const base = git(tree.path, 'rev-parse', 'HEAD')
+    const { path, branch } = tree
+    writeFileSync(join(path, 'run.txt'), 'run')
+    expect(changesIn({ path, branch, base, repoRoot: repo }).files).toEqual(['run.txt'])
+  })
+
+  test('the locked attach refuses files and writers that arrived after selection', async () => {
+    const key = 'DEV-3162'
+    await runWorkspace(key)
+    const selected = await asSession(() => selectRunFlowWorkspace({ cwd: repo, key }))
+    if (selected.kind !== 'attach' || !selected.candidate.worktree) throw new Error('not ready')
+    const { candidate } = selected
+    const tree = selected.candidate.worktree
+    const id = addRun({ agent: 'codex', job: 'implement', projectRecordId: projectId })
+    const record = mock(() => {})
+    const attach = () =>
+      attachTaskWorktree(id, tree, { ...candidate, worktree: tree }, true, record)
+    const file = join(tree.path, 'arrived.txt')
+    writeFileSync(file, 'session work')
+    expect(attach).toThrow('arrived.txt')
+    git(tree.path, 'clean', '-f', 'arrived.txt')
+    recordBorrower(tree, 'running')
+    expect(attach).toThrow('run wait')
+    expect(record).not.toHaveBeenCalled()
+  })
+
+  test.each(['stop', 'abandon'] as const)(
+    'a forced %s leaves the flow its worktree and says so',
+    async (action) => {
+      spyOn(resourceOwnership, 'teardownTerminalRunResources').mockReturnValue({
+        complete: true,
+        errors: [],
+        removed: 0,
+        skipped: false,
+        outcome: 'nothing',
+        reason: null,
+      })
+      spyOn(dockerResources, 'resourcesForRuns').mockReturnValue({
+        ascertainable: true,
+        resources: [],
+      })
+      const tree = await runWorkspace(action === 'stop' ? 'DEV-3163' : 'DEV-3164')
+      const id = recordBorrower(tree, action === 'stop' ? 'running' : 'asking')
+      db().run('UPDATE run SET session_id=? WHERE record_id=?', [session, id])
+      const lines: string[] = []
+      const log = (...values: unknown[]) => lines.push(values.join(' '))
+      const presentation = { log, error: log, setExitCode() {}, keptBranchLine: String }
+      const options = { force: true, auditReason: null, presentation }
+      const helpers = {
+        lifecycleCheckpoint() {},
+        planRunProcessTermination: () => ({ outcome: 'no-pid' as const }),
+        terminateRunProcesses: () => ({ outcome: 'no-pid' as const }),
+        checkSharedGitConfig: () => null,
+      }
+      await asSession(() =>
+        action === 'stop' ? stopRun(id, options, helpers) : abandonRun(id, options, helpers),
+      )
+      expect(lines.join('\n')).toContain(`flow ${tree.flow.number} keeps its worktree`)
+      expect(existsSync(tree.path)).toBe(true)
+      expect(db().query('SELECT worktree FROM run WHERE record_id=?').get(id)).toEqual({
+        worktree: null,
+      })
+    },
+  )
 
   const sweep = (id: string, owner = session) =>
     asSession(

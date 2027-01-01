@@ -731,6 +731,8 @@ function registerDoCommand(program: Command): void {
     'do <job> [prompt...]',
     `dispatch a job to a routed agent${unboundEntryHelp('start')}
 
+A writing run for a task with an open flow works in the flow's worktree.
+
 With --change, reads the task key from that hosted lifecycle change before reserving a run. An unknown change is cleared by ${PLATFORM_SLUG} change show <task-key>; an unreachable record names its own remedy. When --key is also given, it must name the same task.`,
   )
   for (const option of ORCH_DO_OPTIONS) {

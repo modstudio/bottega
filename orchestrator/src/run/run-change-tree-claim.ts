@@ -22,6 +22,7 @@ import { ProvisionClaimTaken } from '../lifecycle/change-tree-write-fence.ts'
 import { finishFlowTreeRename } from '../lifecycle/flow-tree-rename.ts'
 import { latestAttemptByStage } from '../lifecycle/lifecycle-next.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
+import type { admitTreeCreation } from '../lifecycle/tree-creation-admission.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -44,9 +45,8 @@ import { removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { ClaimedTreeCleanup, restoreResumeIfNeeded } from './run-resume-claim.ts'
 import type { RunResumeOptions } from './run-resume-options.ts'
-import type { admitRunTree } from './run-tree-admission.ts'
 
-type RunTreeAdmission = Awaited<ReturnType<typeof admitRunTree>>
+type RunTreeAdmission = Awaited<ReturnType<typeof admitTreeCreation>>
 
 export async function chooseRunTree<T>(
   admission: RunTreeAdmission,

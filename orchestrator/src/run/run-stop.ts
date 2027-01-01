@@ -15,6 +15,7 @@ import {
 import {
   keptStoppedReaderClone,
   releaseStoppedReaderClone,
+  stoppedConversationFlow,
   stoppedConversationIsReaderClone,
 } from '../close/close-out-stop-release.ts'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
@@ -165,7 +166,8 @@ async function stoppedReaderCloneRelease(
   row: StopRow,
   cleanupRow: ReturnType<typeof stopCleanupRow>,
 ): ReturnType<typeof releaseStoppedReaderClone> {
-  if (!stoppedConversationIsReaderClone(cleanupRow.record_id)) {
+  const flow = await stoppedConversationFlow(cleanupRow.record_id)
+  if (!flow && !stoppedConversationIsReaderClone(cleanupRow.record_id)) {
     return { outcome: 'not-applicable', detail: null }
   }
   const lease = waitForStopCloseOutLease(row.record_id, STOP_CLOSE_OUT_LEASE_WAIT_MS, {
@@ -180,7 +182,7 @@ async function stoppedReaderCloneRelease(
   if (decision.action === 'leave-for-sweep') {
     return keptStoppedReaderClone(decision.coordinatorPid)
   }
-  return await releaseStoppedReaderClone(cleanupRow.record_id, decision.extraPids)
+  return await releaseStoppedReaderClone(cleanupRow.record_id, decision.extraPids, flow)
 }
 
 function logStoppedRun(
@@ -193,6 +195,10 @@ function logStoppedRun(
 ): void {
   options.presentation.log(stoppedRunLine(row.record_id))
   if (sharedGitConfigHeader) options.presentation.log(sharedGitConfigHeader)
+  if (readerCloneRelease.outcome === 'flow-retained') {
+    if (readerCloneRelease.detail) options.presentation.log(readerCloneRelease.detail)
+    return
+  }
   if (cleanupRow.worktree) {
     const releaseOutcome =
       readerCloneRelease.outcome === 'tree-released-with-unrecorded-row'
@@ -405,6 +411,21 @@ export async function stopRun(
   logStoppedRun(options, row, cleanupRow, dockerTeardown, readerCloneRelease, sharedGitConfigHeader)
 }
 
+/** A borrowed flow worktree is never removed with the run, forced or not. */
+async function leftToItsFlow(rootId: string, options: RunStopOptions): Promise<boolean> {
+  const flow = await stoppedConversationFlow(rootId)
+  if (!flow) return false
+  const retained = await releaseStoppedReaderClone(rootId, [], flow)
+  options.presentation.log(retained.detail ?? flow.detail)
+  return true
+}
+
+const describeTurns = (chain: { record_id: string; turn: number; status: string }[]) =>
+  [...chain]
+    .reverse()
+    .map((turn) => `${turn.record_id} turn ${turn.turn} ${turn.status}`)
+    .join('; ')
+
 export async function abandonRun(
   id: string,
   options: RunStopOptions,
@@ -437,11 +458,6 @@ export async function abandonRun(
          FROM run WHERE record_id = ? OR parent_run_record_id = ? ORDER BY turn DESC, number DESC`,
       )
       .all(authority.rootId, authority.rootId) as AbandonRow[]
-  const describe = (chain: AbandonRow[]) =>
-    [...chain]
-      .reverse()
-      .map((turn) => `${turn.record_id} turn ${turn.turn} ${turn.status}`)
-      .join('; ')
 
   const openQuestions = await openChainQuestions<Record<string, unknown>>(db(), authority.rootId)
 
@@ -456,7 +472,7 @@ export async function abandonRun(
             ? `; the latest turn is already terminal (${row.status}), so no lifecycle verb applies`
             : '; no lifecycle verb applies to an empty chain'
       throw new Error(
-        `run ${id}'s chain has no asking turn — nothing to abandon${remedy}: ${describe(chain)}`,
+        `run ${id}'s chain has no asking turn — nothing to abandon${remedy}: ${describeTurns(chain)}`,
       )
     }
     const root = chain.find((turn) => turn.record_id === authority.rootId)!
@@ -474,7 +490,7 @@ export async function abandonRun(
     if (!writeAskingRunAbandoned(db(), row.record_id, error)) {
       const current = readChain()
       throw new Error(
-        `run ${id}'s chain changed before it could be abandoned: ${describe(current)}`,
+        `run ${id}'s chain changed before it could be abandoned: ${describeTurns(current)}`,
       )
     }
     enqueueRunRecord(db(), row.record_id, machineId(), at)
@@ -487,6 +503,7 @@ export async function abandonRun(
   const { cleanupRow } = abandoned
   finishAbandonedRun(abandoned, helpers, options)
 
+  if (await leftToItsFlow(authority.rootId, options)) return
   if (cleanupRow.worktree) {
     await discardWorktree(cleanupRow as CleanupRow, 'abandoned', options.force, undefined, options)
     return

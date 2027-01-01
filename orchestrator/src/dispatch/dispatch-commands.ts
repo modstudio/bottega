@@ -162,6 +162,7 @@ type DispatchPresentation = {
     key: string,
     branch: string | undefined,
     report: boolean,
+    base?: string,
   ): Promise<NonNullable<DetachSpec['resolvedTaskBranch']> | null>
   checkoutHasUncommittedWork(cwd: string): boolean
   resolveBase(cwd: string, base: string): string
@@ -188,6 +189,8 @@ type DispatchPresentation = {
     attaches: boolean
     project: Project | null
     key: string | null
+    base?: string
+    continueBranch?: string
   }): Promise<DetachSpec['verifiedTreeDestination']>
   resolveDispatchOptions(jobName: string): Promise<DispatchOptions>
   harnessCursorAdapter(): {
@@ -549,10 +552,12 @@ async function resolveTaskBranchReuse(
     key: string,
     branch: string | undefined,
     report: boolean,
+    base?: string,
   ) => Promise<NonNullable<DetachSpec['resolvedTaskBranch']> | null>,
 ): Promise<DetachSpec['resolvedTaskBranch'] | undefined> {
-  if (!input.writesRepo || input.base || !input.key) return undefined
-  return resolve(input.key, input.continueBranch, !input.porcelain)
+  if (!input.writesRepo || !input.key) return undefined
+  const candidate = await resolve(input.key, input.continueBranch, !input.porcelain, input.base)
+  return input.base ? undefined : candidate
 }
 
 const projectNames = () =>
@@ -761,8 +766,8 @@ async function prepareDispatchAdmission(
       writesRepo: Boolean(requested.needs.writesRepo && context.project),
       key: flag('key'),
     },
-    (key, branch, report) =>
-      presentation.resolveTaskBranchForDispatch(context.callerCwd, key, branch, report),
+    (key, branch, report, base) =>
+      presentation.resolveTaskBranchForDispatch(context.callerCwd, key, branch, report, base),
   )
   const admitCursor = () =>
     cursorForJob(context.resolvedFlags, presentation, binding, context.projectName, requested)
@@ -773,6 +778,8 @@ async function prepareDispatchAdmission(
     attaches: attachesExistingTree(undefined, resolvedTaskBranch?.worktree),
     project: context.project,
     key: flag('key') ?? null,
+    base: flag('base'),
+    continueBranch: flag('continue'),
   })
   const cursor = earlyCursor ?? (await admitCursor())
   return { context, resolvedTaskBranch, verifiedTreeDestination, cursor }
@@ -785,7 +792,6 @@ export async function dispatchCommand(
   binding?: { cursorRecordId: string; stepSlug: string },
 ): Promise<void> {
   const { has, values } = flags
-  let { flag } = flags
   const {
     usage,
     doUsage,
@@ -810,7 +816,7 @@ export async function dispatchCommand(
   const probeOverrides = probeLaunchOverrides(flags, resolved, Boolean(requested.findings))
   const { context, resolvedTaskBranch, verifiedTreeDestination, cursor } =
     await prepareDispatchAdmission(flags, presentation, requested, porcelain, binding)
-  flag = context.resolvedFlags.flag
+  const flag = context.resolvedFlags.flag
   const taskKeyWarning = await taskWarningFor(context.resolvedFlags, presentation, context.project)
   const lens = flag('lens')
   reportLensDispatchNotices({
@@ -926,6 +932,7 @@ export async function dispatchCommand(
     deliverables,
     timeoutMinutes,
     resolvedTaskBranch,
+    continueBranch: flag('continue'),
     ...(verifiedTreeDestination ? { verifiedTreeDestination } : {}),
     lensInputs,
   })

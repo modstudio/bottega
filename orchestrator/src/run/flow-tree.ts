@@ -1,11 +1,18 @@
 // concern: selecting and checking the flow that owns a hook worktree
 
+import { existsSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type {
+  LifecycleAttemptRecord,
+  LifecycleChangeRecord,
+} from '../../../shared/lifecycle-contract.ts'
 import { db } from '../database/db.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
+import { setupRecoveryRemedy } from '../lifecycle/change-tree-ports.ts'
 import { latestAttemptByStage } from '../lifecycle/lifecycle-next.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { adoptDecision, treeIdentity } from '../lifecycle/tree-identity.ts'
+import { provisionAttemptAlive } from '../lifecycle/tree-liveness.ts'
 import {
   type Project,
   type ResolvedWorktreeTool,
@@ -58,26 +65,53 @@ export function refuseFlowRecipeUsingKey(
     )
 }
 
-export async function readyHookFlowTree(
-  flow: Awaited<ReturnType<typeof selectHookFlow>>,
+type FlowTreeTarget = {
+  change: LifecycleChangeRecord
+  service: ReturnType<typeof lifecycleService>
+  destination: { destinationSpaceId: string }
+}
+
+export async function inspectFlowTree(
+  flow: FlowTreeTarget,
   project: Project,
+  attempts?: readonly LifecycleAttemptRecord[],
 ) {
   const identity = treeIdentity(flow.change, {
     path: project.path,
     branchTemplate: resolvedWorktreeTool(project)?.branch,
   })
+  const { path } = identity
   const resources = await flow.service.resources({ changeId: flow.change.id }, flow.destination)
   const tree = resources.find(({ kind }) => kind === 'tree')
-  if (tree?.desired !== 'present') return null
-  if (tree.machine !== machineId())
+  if (tree?.desired === 'present' && tree.machine !== machineId())
     throw new Error(
       `flow ${flow.change.number} has its worktree on ${tree.machine}; run ${PLATFORM_SLUG} tree start there`,
     )
-  if (tree.observed !== 'present') return null
-  const observed = observedChangeWorktree(worktreeListPorcelainZ(project.path), identity.path)
-  if (adoptDecision(identity, observed).kind !== 'adopt') return null
-  const attempts = await flow.service.attempts({ changeId: flow.change.id }, flow.destination)
-  const provision = latestAttemptByStage(attempts).get('provision')
-  if (provision?.status !== 'done') return null
-  return { path: identity.path, branch: identity.branch, changeId: flow.change.id }
+  const history =
+    attempts ?? (await flow.service.attempts({ changeId: flow.change.id }, flow.destination))
+  const provision = latestAttemptByStage(history).get('provision')
+  const adoption = adoptDecision(
+    identity,
+    observedChangeWorktree(worktreeListPorcelainZ(project.path), path),
+  )
+  if (
+    existsSync(path) &&
+    tree?.desired === 'present' &&
+    tree.observed === 'present' &&
+    adoption.kind === 'adopt' &&
+    provision?.status === 'done'
+  )
+    return { path, ready: identity, recovery: null }
+  const liveSetup =
+    provision?.status === 'running' &&
+    (!provision.idempotencyKey || provisionAttemptAlive(provision.idempotencyKey))
+  const reason = adoption.kind === 'unknown' ? adoption.reason : 'worktree setup is unfinished'
+  return {
+    path,
+    ready: null,
+    recovery:
+      existsSync(path) || liveSetup
+        ? async () => `${reason}; ${await setupRecoveryRemedy(path)}`
+        : null,
+  }
 }

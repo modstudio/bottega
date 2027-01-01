@@ -3,6 +3,7 @@ export const closeOutBoundarySpecs = [
     name: 'close-out-boundary',
     file: 'orchestrator/src/close/close-out.ts',
     allowed: [
+      './borrowed-flow-tree.ts',
       '../../../shared/brand.ts',
       'node:fs',
       'node:path',
