@@ -170,6 +170,8 @@ export class LifecycleMoveRefusal extends Error {
 }
 
 export const lifecycleMoveRefusal = {
+  round: (error: string, remedy: string) =>
+    reply(409, { code: 'lifecycle_round_refused', error, remedy }),
   stale: (id: string) =>
     reply(409, {
       code: 'lifecycle_step_stale',

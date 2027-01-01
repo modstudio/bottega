@@ -9,7 +9,7 @@ import type { RecordQuestionClient } from '../record/record-api-client-question.
 import { seedDefinitions, setupHosted } from './flow-command-contract.fixture.ts'
 import type { PinnedFlowDefinition } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
-import { returnWorkflowFlow } from './workflow-back.ts'
+import { returnAndServeWorkflowFlow, returnWorkflowFlow } from './workflow-back.ts'
 import { awaitWorkflowRuling } from './workflow-cursor.ts'
 import { closeCursorResult } from './workflow-cursor-close.ts'
 import { ruleWorkflow } from './workflow-cursor-ruling.ts'
@@ -40,7 +40,7 @@ const catalogue = steps.map((step) => ({
   jobs: [],
   actions: [],
   autonomy: 'auto',
-  needs: [],
+  needs: step.slug === 'optional' ? ['workflow-text'] : [],
   ...(step.slug === 'first' ? { outcomes: ['continue', 'skip'] } : {}),
 }))
 const modeSteps = [
@@ -127,7 +127,7 @@ function backActions(
     taskFlowClient?: ReturnType<typeof setupHosted>
   },
 ) {
-  const read = async () => (await store.read(change.id))!
+  const read = async (id = change.id) => (await store.read(id))!
   const move = (input: Omit<LifecycleFlowMove, 'session' | 'epoch'>) =>
     record.moveLifecycleFlow(change.id, { ...input, session, epoch: change.epoch }, destination)
   return {
@@ -176,7 +176,7 @@ function backActions(
     record,
     change,
     back: async (step: string, reason = 'The plan changed') =>
-      returnWorkflowFlow(await read(), step, reason, context, d),
+      (await returnWorkflowFlow(await read(), step, reason, context, d)).event,
     next: (outcome?: string, artifact?: string) =>
       closeCursorResult(
         {
@@ -619,6 +619,7 @@ function remainingBackCases(env: Environment) {
 
 export function flowBackContract(env: Environment) {
   remainingBackCases(env)
+  backCase(env, 'DEV-315301', 'a flow lands twice on one number', landsTwice)
   backCase(
     env,
     'DEV-314403',
@@ -707,13 +708,83 @@ async function refusedReturns(fixture: Fixture, d: Database) {
   await fixture.next()
   await fixture.next()
   const landed = await fixture.snapshot()
-  await expect(fixture.back('first')).rejects.toThrow('more work is a new round')
-  await expect(fixture.back('merge')).rejects.toThrow('more work is a new round')
-  await expect(fixture.back('optional')).rejects.toThrow('more work is a new round')
+  await expect(fixture.back('optional')).rejects.toThrow('was skipped')
   await expect(fixture.back('missing')).rejects.toThrow('outside the pinned plan')
   expect(await fixture.snapshot()).toEqual(landed)
   await fixture.next()
   const finished = await fixture.snapshot()
   await expect(fixture.back('first')).rejects.toThrow('workflow compose')
   expect(await fixture.snapshot()).toEqual(finished)
+}
+
+async function landsTwice(fixture: Fixture, d: Database) {
+  const planned = await fixture.attach((await fixture.read()).created_at)
+  await fixture.next('continue', `attached-text:${planned}`)
+  await fixture.next()
+  await fixture.next()
+  await fixture.next()
+  const prior = await fixture.read()
+  const review = timedTriage(d, recordedRun(fixture, d, prior.created_at), prior.created_at)
+  const setTemplate = (branch?: string) =>
+    d.run('UPDATE project SET settings=? WHERE name=?', [
+      JSON.stringify({
+        docs: { protocol: 'orch-docs' },
+        ...(branch ? { worktree: { branch } } : {}),
+      }),
+      project,
+    ])
+  setTemplate('{key}')
+  await expect(fixture.back('optional')).rejects.toThrow('project set fixture --settings')
+  setTemplate()
+  const returned = await returnAndServeWorkflowFlow(
+    prior,
+    'optional',
+    'Finish a second acceptance criterion',
+    fixture.context,
+    d,
+  )
+  expect(returned.value.to.slug).toBe('optional')
+  expect(returned.value.step.facts.workflowText).toEqual([{ stepSlug: 'first', body: 'A plan.' }])
+  expect(returned.text).toContain(`tree create --name <text> --cursor ${prior.id}`)
+  const first = await fixture.record.getLifecycleChange(fixture.change.id, destination)
+  expect(first.outcome).toBe('done')
+
+  const { items } = await fixture.record.listLifecycleFlows({ session }, destination)
+  const rounds = items.filter(({ change }) => change.number === first.number)
+  expect(rounds).toHaveLength(1)
+  const second = rounds[0]!.change
+  expect(second.id).not.toBe(first.id)
+  expect(second.attempt).toBeGreaterThan(first.attempt)
+  expect(
+    (await fixture.record.listLifecycleStepTexts({ changeId: second.id }, destination)).items,
+  ).toContainEqual(expect.objectContaining({ id: planned, body: 'A plan.' }))
+  const attempts = await fixture.record.listLifecycleAttempts({ changeId: second.id }, destination)
+  expect(attempts.items.map(({ stage }) => stage)).toEqual(['implement'])
+  await expect(
+    gatherReturnedProof({ ...fixture, read: () => fixture.read(second.id) }, d, { review }),
+  ).rejects.toThrow('before the return')
+
+  const active = attempts.items[0]!
+  await expect(
+    fixture.record.moveLifecycleFlow(
+      second.id,
+      {
+        session,
+        epoch: second.epoch,
+        expect: { attemptId: active.id, updatedAt: active.updatedAt },
+        close: { attemptId: active.id, status: 'failed', outputs: [], endedAt: active.updatedAt },
+        open: { step: 'optional', stage: 'implement', idempotencyKey: 'round-with-old-landing' },
+        round: { id: newRecordId() },
+      },
+      destination,
+    ),
+  ).rejects.toThrow('no completed landing')
+
+  expect(await fixture.next()).toMatchObject({ stepSlug: 'last' })
+  expect(await fixture.next()).toMatchObject({ stepSlug: 'merge' })
+  expect(await fixture.next()).toMatchObject({ stepSlug: 'update' })
+  expect(await fixture.next()).toMatchObject({ finished: true, cursorNumber: first.number! })
+  expect(await fixture.record.getLifecycleChange(second.id, destination)).toMatchObject({
+    outcome: 'done',
+  })
 }

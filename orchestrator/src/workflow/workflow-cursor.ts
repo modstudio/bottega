@@ -589,7 +589,7 @@ async function advanceClaimWarning(
       database,
       warning,
     )
-  const closedChange = flow ? null : await closeFinishedCursorChange(row, context, database)
+  const closedChange = await closeFinishedCursorChange(flow ?? row, context, database)
   return [warning, closedChange].filter(Boolean).join('\n')
 }
 

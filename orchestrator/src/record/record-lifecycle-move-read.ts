@@ -1,6 +1,7 @@
 // concern: pages of lifecycle workflow children
 import type { LifecycleStepText } from '../../../shared/lifecycle-contract.ts'
 import { nullableRecordIso, recordIso } from '../../../shared/record-timestamp.ts'
+import { roundTextIdentitySql } from '../identity/lifecycle-flow-identity.ts'
 import { type MoveRow, rows } from './record-lifecycle-move-sql.ts'
 import { lifecycleObligationRow } from './record-lifecycle-rows.ts'
 
@@ -49,8 +50,9 @@ export function* textStatements(page: LifecycleMovePage, sqlite: boolean, spaceI
     `WITH steps AS (
        SELECT a.id${spaceId ? ',c.space_id' : ''} FROM lifecycle_stage_attempt a
        JOIN lifecycle_change c ON c.id=a.change_id
-       WHERE a.change_id=? AND a.step IS NOT NULL AND c.workflow_version_id IS NOT NULL
-       ${spaceId ? 'AND c.space_id=?' : ''}
+       ${roundTextIdentitySql}
+       WHERE a.step IS NOT NULL AND c.workflow_version_id IS NOT NULL
+       ${spaceId ? 'AND c.space_id=? AND selected.space_id=c.space_id' : ''}
      ), texts AS (
        SELECT t.${id} AS id,t.stage_attempt_id,t.step_ordinal,t.step_slug,t.body,t.created_at
        FROM workflow_step_text t JOIN steps s ON s.id=t.stage_attempt_id

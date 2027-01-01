@@ -265,8 +265,9 @@ async function provisionNewHookFlow(
     }),
     resolve: (ref) => resolveBase(project.path, ref),
   })
-  refuseFlowRecipeUsingKey(project, tool, base)
-  return provisionHookTree({ ...input, base }, prepared, undefined, flow)
+  const key = flow.change.taskKey ?? undefined
+  if (!key) refuseFlowRecipeUsingKey(project, tool, base)
+  return provisionHookTree({ ...input, base }, prepared, key, flow)
 }
 
 async function provisionHookTree(

@@ -346,7 +346,14 @@ export type LifecycleFlowMove = Pick<LifecycleFlowFence, 'session' | 'epoch'> & 
   expect?: { attemptId: string; updatedAt: string }
   record?: { attemptId: string; outputs: unknown }
   pin?: LifecycleFlowPin
-  open?: { stage: LifecycleStage; step: string; idempotencyKey: string; resetStage?: true }
+  round?: { id: string }
+  open?: {
+    stage: LifecycleStage
+    step: string
+    idempotencyKey: string
+    resetStage?: true
+    outputs?: unknown
+  }
   close?: { attemptId: string; status: 'done' | 'failed'; outputs: unknown; endedAt: string }
   wait?: { attemptId: string; name: string; payload: unknown }
   resume?: { attemptId: string; outputs: unknown }
@@ -395,4 +402,22 @@ export type LifecycleFlowPosition = {
     stepPlan: unknown
   }
   attempt: LifecycleAttemptRecord | null
+}
+
+/** A number identifies its current round, or its last round after it finishes. */
+export function selectLifecycleRound<T extends Pick<LifecycleChangeRecord, 'outcome' | 'attempt'>>(
+  changes: readonly T[],
+): T | undefined {
+  return changes.reduce<T | undefined>((best, change) => {
+    if (!best) return change
+    if ((best.outcome === null) !== (change.outcome === null))
+      return change.outcome === null ? change : best
+    return change.attempt > best.attempt ? change : best
+  }, undefined)
+}
+
+/** The named branch and worktree belong to a change, not to its successor. */
+export function clearLifecycleTreeArguments<T extends Record<string, unknown>>(stored: T) {
+  const { branch: _branch, worktree: _worktree, ...rest } = stored
+  return rest
 }

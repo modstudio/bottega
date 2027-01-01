@@ -309,6 +309,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle-move-read.ts',
     allowed: [
+      'orchestrator/src/identity/lifecycle-flow-identity.ts',
       'shared/lifecycle-contract.ts',
       'shared/record-timestamp.ts',
       'orchestrator/src/record/record-lifecycle-move-sql.ts',
@@ -322,6 +323,8 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle-move-write.ts',
     allowed: [
+      'orchestrator/src/identity/lifecycle-flow-identity.ts',
+      'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
       'shared/record-id.ts',

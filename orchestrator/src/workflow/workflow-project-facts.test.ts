@@ -175,35 +175,6 @@ Synthetic body.
     })
   })
 
-  test('a tracker that completes on merge closes as done while rungs remain', () => {
-    const { facts } = resolveWorkflowProjectFacts(
-      {
-        name: 'fixture',
-        stack: 'bun',
-        settings: {
-          tracker: { protocol: 'hub', completesOnMerge: true },
-          release: {
-            rungs: [{ name: 'production', branch: 'production' }],
-            mergeMethod: 'squash',
-            requiredChecks: [],
-          },
-        },
-      },
-      ['tracker', 'release', 'ship-to'],
-      true,
-      {},
-      autonomy,
-      [],
-      unusedMergedChangeSources,
-    )
-
-    expect(facts.shipTo).toMatchObject({
-      closeAction: 'done',
-      closeFloor: 'tracker-transition',
-      closeState: 'done',
-    })
-  })
-
   test('ship-to exposes an always-present validated depth flag', () => {
     const registered = {
       name: 'fixture',

@@ -66,6 +66,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-binding.ts', [
+    './workflow-tree-handles.ts',
     './current-flow.ts',
     './flow-cursor-row.ts',
     '../../../shared/brand.ts',
@@ -938,7 +939,9 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-task-claim.ts',
     './workflow-lease-renewal.ts',
   ]),
-  module('orchestrator/src/workflow/workflow-tree-handles.ts', []),
+  module('orchestrator/src/workflow/workflow-tree-handles.ts', [
+    '../../../shared/lifecycle-contract.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-cursor-worktrees.ts', [
     './flow-cursor-row.ts',
     './workflow-tree-handles.ts',

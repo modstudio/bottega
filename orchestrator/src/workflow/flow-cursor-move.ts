@@ -179,6 +179,7 @@ function backObligations(
   at: string,
   reason: string,
   ordinal: number,
+  round: boolean,
 ): LifecycleFlowMove['obligations'] {
   const add: NonNullable<NonNullable<LifecycleFlowMove['obligations']>['add']> = []
   const abandon: NonNullable<NonNullable<LifecycleFlowMove['obligations']>['abandon']> = []
@@ -197,7 +198,7 @@ function backObligations(
         abandonedReason: _reason,
         ...content
       } = obligation
-      add.push({ ...content, id: reopenId, target, createdAt: at })
+      add.push({ ...content, id: reopenId, target: round ? 'open' : target, createdAt: at })
     }
   }
   return { add, abandon }
@@ -208,6 +209,7 @@ export function flowCursorReturnMove(
   event: CursorReturnedEvent,
   ordinal: number,
   obligations: readonly ReturnObligation[],
+  roundId?: string,
 ): LifecycleFlowMove {
   const fence = flowAttemptFence(row)
   const { attemptId } = fence.expect
@@ -222,6 +224,7 @@ export function flowCursorReturnMove(
     row.definition.steps.slice(0, ordinal).findLast((entry) => entry.lifecycle)?.lifecycle ?? 'open'
   return {
     ...fence,
+    ...(roundId ? { round: { id: roundId } } : {}),
     close: {
       attemptId,
       status: 'failed',
@@ -231,8 +234,16 @@ export function flowCursorReturnMove(
     open: {
       ...workflowStepOpen(attemptId, step, stage, row.workflow_key || null),
       resetStage: true,
+      ...(roundId ? { outputs: [...trail, event] } : {}),
     },
-    obligations: backObligations(obligations, newlyDropped, event.at, event.reason, event.to.n),
+    obligations: backObligations(
+      obligations,
+      newlyDropped,
+      event.at,
+      event.reason,
+      event.to.n,
+      roundId !== undefined,
+    ),
   }
 }
 

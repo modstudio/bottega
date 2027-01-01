@@ -556,6 +556,18 @@ describe('flow review worktree', () => {
     expect(git(repo, 'branch', '--list')).toBe(refs)
   })
 
+  test('tree create --cursor provisions and reuses the tree of a flow with a task', async () => {
+    const flow = await open()
+    const assigned = await assign('DEV-315302')
+    expect(assigned.cursor).toBe(flow.flow.number!)
+    const tree = await flow.create()
+    expect(tree).toMatchObject({
+      changeId: flow.flow.id,
+      branch: `DEV-315302-orch-${flow.flow.id}`,
+    })
+    expect(await flow.create()).toEqual(tree)
+  })
+
   test('a mismatched session and invalid selectors create no run or tree', async () => {
     const flow = await open('another-holder')
     const before = runCount()
@@ -572,7 +584,7 @@ describe('flow review worktree', () => {
       { ...flow.fence, id: flow.flow.id, taskKey: 'DEV-314708', kind: 'fix' },
       destination,
     )
-    await expect(flow.create()).rejects.toThrow('--key DEV-314708')
+    await expect(flow.create()).rejects.toThrow('another-holder')
     const oldCursor = addOpenCursorWorktree(db(), { project, worktree: repo })
     const legacyNumber = 3147
     db().run(

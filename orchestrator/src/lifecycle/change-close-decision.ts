@@ -44,6 +44,12 @@ const close = (outcome: LifecycleCloseOutcome, reason: string): ChangeCloseDecis
 function finishedEvidence(facts: ChangeCloseFacts): ChangeCloseDecision {
   if (facts.attempts.get('close')?.status === 'done') return close('done', 'close stage is done')
   if (facts.attempts.get('land')?.status === 'done') {
+    if (isPinnedFlow(facts.change)) {
+      const open = facts.flowAttempts.find(
+        ({ step, status }) => step != null && (status === 'running' || status === 'waiting'),
+      )
+      if (open) return keep(`a step is ${open.status}`)
+    }
     for (const stage of ['release', 'update', 'close'] as const) {
       const attempt = facts.attempts.get(stage)
       if (attempt && attempt.status !== 'done') return keep(`${stage} stage is ${attempt.status}`)

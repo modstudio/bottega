@@ -82,7 +82,6 @@ function referenceFact(project: WorkflowFactProject, needs: readonly WorkflowFac
 type CloseTrackerFact = {
   states: Partial<Record<'review' | 'done', string>>
   inReview: ResolvedReviewStage
-  completesOnMerge: boolean
 }
 
 function closeShipToAction(
@@ -91,7 +90,7 @@ function closeShipToAction(
   tracker: CloseTrackerFact,
 ): 'ask' | 'done' | 'review' {
   if (!mayMerge) return 'ask'
-  if (!remaining || tracker.completesOnMerge) return 'done'
+  if (!remaining) return 'done'
   return tracker.inReview.state !== 'none' ? 'review' : 'ask'
 }
 

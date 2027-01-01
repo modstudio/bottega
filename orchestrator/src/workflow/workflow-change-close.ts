@@ -32,7 +32,7 @@ import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow
 import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
 import { readLocalProjectTasks, readProjectTaskList } from './project-task-list.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
-import { rowChange, workflowCursorBoundChange } from './workflow-cursor-worktrees.ts'
+import { rowChange } from './workflow-cursor-worktrees.ts'
 import { taskKeyMap, taskReferenceForProjectKey } from './workflow-task-reference.ts'
 
 type CloseSelection = { taskKey?: string; project?: string; changeId?: string; branch?: string }
@@ -356,7 +356,7 @@ export async function closeFinishedCursorChange(
   },
   database: Database,
 ): Promise<string | null> {
-  const changeId = workflowCursorBoundChange(row.args)
+  const changeId = rowChange(row)
   if (!changeId) return null
   const lines: string[] = []
   try {

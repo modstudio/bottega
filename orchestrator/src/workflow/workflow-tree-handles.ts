@@ -1,4 +1,6 @@
 // concern: comparison of workflow tree handles
+import { clearLifecycleTreeArguments } from '../../../shared/lifecycle-contract.ts'
+
 export type ChangeTreeHandles = { branch: string | null; worktree: string | null }
 
 export const TREE_ARGUMENT_NAMES = ['branch', 'worktree'] as const
@@ -13,4 +15,15 @@ export function differingTreeHandles(
     branch: named.branch === recorded.branch ? null : named.branch,
     worktree: named.worktree === recorded.worktree ? null : named.worktree,
   }
+}
+
+/** Replace old path handles when lifecycle has just made a tree. */
+export function changeBoundCursorArguments(
+  stored: Readonly<Record<string, string>>,
+  change: string | null,
+): Record<string, string> {
+  const rebound = clearLifecycleTreeArguments(stored)
+  if (change === null) delete rebound.change
+  else rebound.change = change
+  return rebound
 }
