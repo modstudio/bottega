@@ -388,7 +388,7 @@ describe('flow review worktree', () => {
     // These cases prove ownership and release; CI hosts have no sandbox packages.
     spyOn(confinement, 'createTreeServiceConfinement').mockImplementation(({ logDirectory }) => {
       mkdirSync(logDirectory, { recursive: true })
-      return { launch: async (argv) => argv }
+      return { closedNetwork: false, launch: async (argv) => argv }
     })
     const recipePath = `${PLATFORM_SLUG}.jsonc`
     const document = JSON.parse(readFileSync(join(repo, recipePath), 'utf8'))

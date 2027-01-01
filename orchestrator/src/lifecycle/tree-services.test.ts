@@ -19,7 +19,7 @@ import {
   treeServiceLogPath,
 } from './tree-services.ts'
 
-const confinement = { launch: async (argv: string[]) => argv }
+const confinement = { closedNetwork: false, launch: async (argv: string[]) => argv }
 
 test.skipIf(!ipv6LoopbackAvailable())(
   'tcp readiness accepts an IPv6 loopback listener (skipped when ::1 is unavailable)',
@@ -240,7 +240,7 @@ test('start failure is cleared by retrying the service after compensation', asyn
       lifecycle,
     },
     {
-      platform: 'darwin',
+      closedNetwork: false,
       now: () => now,
       sleep: async () => {
         now = 1_000
@@ -308,7 +308,7 @@ test('restart replaces stale undo and readiness failure stops the new process', 
         lifecycle,
       },
       {
-        platform: 'darwin',
+        closedNetwork: false,
         now: () => now,
         sleep: async () => {
           now = 1_000
@@ -436,7 +436,7 @@ test('a throwing readiness probe stops and observes the new service', async () =
         lifecycle,
       },
       {
-        platform: 'darwin',
+        closedNetwork: false,
         alive: () => true,
         startTime: () => 'new birth',
         confine: async (argv, env) => {
@@ -524,7 +524,7 @@ test('Linux removes stale readiness and waits for a new marker before reporting 
   try {
     await expect(
       startTreeServices(linuxStartInput(), {
-        platform: 'linux',
+        closedNetwork: true,
         logPath: () => log,
         listen: (port) => ({ fd: port + 10, stop: () => closed.push(port) }),
         confine: async (argv) => {
@@ -564,7 +564,7 @@ test('Linux assigns each launch its own marker and cleans it up even on readines
       let marker = ''
       await expect(
         startTreeServices(linuxStartInput(), {
-          platform: 'linux',
+          closedNetwork: true,
           logPath: () => join(directory, 'web.log'),
           listen: (port) => ({ fd: port, stop() {} }),
           confine: async (argv) => {
@@ -597,7 +597,7 @@ test.each(['busy port', 'spawn error'] as const)(
     try {
       await expect(
         startTreeServices(linuxStartInput(), {
-          platform: 'linux',
+          closedNetwork: true,
           logPath: () => join(directory, 'web.log'),
           listen: (port) => {
             if (failure === 'busy port' && port === 3001)

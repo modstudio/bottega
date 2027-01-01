@@ -206,7 +206,7 @@ export function treeServiceLeaseHeldError(taskKey: string): Error {
 type ServiceListener = { readonly fd: number; stop(closeActiveConnections: boolean): void }
 
 type StartTreeServicesDeps = {
-  platform: NodeJS.Platform
+  closedNetwork: boolean
   listen(port: number): ServiceListener
   now(): number
   sleep(ms: number): Promise<void>
@@ -268,7 +268,7 @@ export async function tcpReady(port: number): Promise<boolean> {
 }
 
 const defaultDeps: StartTreeServicesDeps = {
-  platform: process.platform,
+  closedNetwork: false,
   // Bun exposes the listening fd at runtime. The bundled Bun types omit it.
   listen: (port) =>
     Bun.listen({
@@ -487,7 +487,7 @@ async function launchService(
 ) {
   const plans = commandPlans(input, declared)
   const env = serviceEnvironment(input.environment ?? {})
-  if (deps.platform === 'linux') return launchLinuxService(input, declared, plans, env, deps)
+  if (deps.closedNetwork) return launchLinuxService(input, declared, plans, env, deps)
   const launchArgv = await deps.confine(plans.launch.argv, env)
   const readinessPlan = plans.readiness
     ? { ...plans.readiness, argv: await deps.confine(plans.readiness.argv, env) }
@@ -593,6 +593,7 @@ export async function startTreeServices(
 ): Promise<StartTreeServiceResult[]> {
   const deps = {
     ...defaultDeps,
+    closedNetwork: input.confinement.closedNetwork,
     confine: input.confinement.launch,
     ...overrides,
   }
