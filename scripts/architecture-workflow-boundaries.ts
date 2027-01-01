@@ -68,6 +68,7 @@ const taskReadPortImporters = [
   'orchestrator/src/workflow/workflow-task-reference.ts',
   'orchestrator/src/doc/context-write-adapter.ts',
   'orchestrator/src/doc/context-write-adapter.test.ts',
+  'orchestrator/src/workflow/flow-work-contract.fixture.ts',
 ] as const
 
 const taskReadPortImportRule = {

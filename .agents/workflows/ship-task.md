@@ -20,24 +20,18 @@ modes:
     title: Land and promote
     entry: "Does the branch go on past the merge through the project's release rungs?"
     steps:
-      - rebase-trunk
-      - scope
-      - flag-check
+      - sequence: prepare-shipping
       - sequence: review
       - sequence: sync
         omit:
           - docs-gather
-      - run-gate
-      - acceptance
-      - open-pr
-      - waiting-for-review
+      - sequence: accept-change
       - step: judge-after-ci
         when:
           step: acceptance
           outcome:
             - owed
-      - merge-pr
-      - finish-ship-cleanup
+      - sequence: land-and-clean
       - step: judge-after-landing
         when:
           step: acceptance
@@ -54,24 +48,18 @@ modes:
     title: Land through merge
     entry: Does the branch stop at the merge into the landing branch?
     steps:
-      - rebase-trunk
-      - scope
-      - flag-check
+      - sequence: prepare-shipping
       - sequence: review
       - sequence: sync
         omit:
           - docs-gather
-      - run-gate
-      - acceptance
-      - open-pr
-      - waiting-for-review
+      - sequence: accept-change
       - step: judge-after-ci
         when:
           step: acceptance
           outcome:
             - owed
-      - merge-pr
-      - finish-ship-cleanup
+      - sequence: land-and-clean
       - step: judge-after-landing
         when:
           step: acceptance

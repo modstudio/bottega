@@ -4,7 +4,8 @@
 import type { ClosedStep } from './workflow-cursor-trail.ts'
 
 export const CLASS_MEASUREMENT_STEP = 'measure-class'
-const IMPLEMENT_FIX_STEP = 'implement-fix'
+const buildSteps = new Set(['build', 'implement-fix'])
+export const isBuildStep = (slug: string): boolean => buildSteps.has(slug)
 export const CLASS_MEASUREMENT_EVIDENCE = {
   className: '--class',
   command: '--command',
@@ -36,7 +37,9 @@ export function classMeasurementFromClosedSteps(
   if (!Number.isSafeInteger(count)) return null
   const execIdValue = values[CLASS_MEASUREMENT_EVIDENCE.execId]
   const execId = execIdValue && /^\d+$/.test(execIdValue) ? Number(execIdValue) : undefined
-  const implementClosedAt = closed.findLast((step) => step.slug === IMPLEMENT_FIX_STEP)?.at
+  const implementClosedAt = closed.findLast(
+    ({ slug, skipped }) => !skipped && buildSteps.has(slug),
+  )?.at
   return {
     className,
     command,

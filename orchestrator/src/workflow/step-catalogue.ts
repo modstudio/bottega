@@ -107,11 +107,14 @@ function validateStep(
 ): void {
   validateIdentity(item, seen, errors, tolerate)
   errors.push(...lifecycleBindingErrors(item))
+  if (Object.hasOwn(item, 'endsAt'))
+    errors.push(
+      `step "${String(item.slug)}" endsAt belongs on a workflow mode entry; move it there`,
+    )
   validateOutcomes(item, errors)
   validateRulingOutcomes(item, errors)
   errors.push(...outcomeFloorErrors(item, tolerate))
   validateReenter(item, errors)
-  validateEndsAt(item, errors)
   validateFloor(item, errors, tolerate)
   validateNeeds(item, errors, tolerate)
   validateRepositoryFileCitations(item, errors)
@@ -152,24 +155,6 @@ function validateRulingOutcomes(item: Record<string, unknown>, errors: string[])
     item.rulingOutcomes.some((outcome) => typeof outcome !== 'string' || !outcomes.has(outcome))
   )
     errors.push(`step "${slug}" rulingOutcomes must be a non-empty unique subset of outcomes`)
-}
-
-function validateEndsAt(item: Record<string, unknown>, errors: string[]): void {
-  if (item.endsAt === undefined) return
-  const slug = String(item.slug ?? '')
-  if (!object(item.endsAt)) {
-    errors.push(`step "${slug}" endsAt must map outcomes to step slugs`)
-    return
-  }
-  const outcomes = Array.isArray(item.outcomes) ? item.outcomes : []
-  for (const [outcome, target] of Object.entries(item.endsAt)) {
-    if (!outcomes.includes(outcome))
-      errors.push(`step "${slug}" endsAt outcome "${outcome}" must be one of the step's outcomes`)
-    if (typeof target !== 'string' || !SLUG.test(target))
-      errors.push(`step "${slug}" endsAt target for "${outcome}" must be a well-formed step slug`)
-    if (object(item.reenter) && item.reenter.outcome === outcome)
-      errors.push(`step "${slug}" outcome "${outcome}" cannot use both endsAt and reenter`)
-  }
 }
 
 function validateReenter(item: Record<string, unknown>, errors: string[]): void {

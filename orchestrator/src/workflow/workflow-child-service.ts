@@ -2,9 +2,12 @@
 /** Owns lazy epic-child queuing and inherited cursor composition. */
 
 import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BOARD_CLAIM_DEFAULT_MS } from '../board/board-claim-policy.ts'
 import { boardClaimTake, boardQueuedClaimClose } from '../board/board-operations.ts'
 import { db } from '../database/db.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
+import { refuseLegacyFlowDefinition } from './flow-kind-steps.ts'
 import { readProjectTaskList } from './project-task-list.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import { epicWaitsForChildren, listedWork } from './work-phase.ts'
@@ -20,6 +23,7 @@ import {
   selectChildToStart,
   sessionWorksUnderEpic,
 } from './workflow-child-queue.ts'
+import { composeNumberedFlow, projectTrialsFlows } from './workflow-compose-flow.ts'
 import { insertWorkflowCursor, type ListWorkflowNotesPort } from './workflow-cursor-compose.ts'
 import {
   workflowCursorComposeCommand,
@@ -30,6 +34,7 @@ import { abandonCursorAfterClaimFailure } from './workflow-cursor-mutation.ts'
 import {
   cliWorkflowCursorContext,
   resolveWorkflowCursorContext,
+  type SelectableCursorRow,
   selectWorkflowCommandCursor,
 } from './workflow-cursor-selection.ts'
 import { type ClosedStep, closedStepsFromTrail } from './workflow-cursor-trail.ts'
@@ -160,7 +165,7 @@ export async function queueWorkflowChild(
     return { action: closed.reason ?? 'none', child: input.child, released: closed.closed }
   }
   const facts = await gatherChildTaskFacts(database, input.project, tasks, claims)
-  const state = childQueueState(root, input.session, facts)
+  const state = childQueueState(root, input.session, facts, isFlowCursor(epicCursor))
   const eligibility = childEligibility(state, facts, input.child)
   if (eligibility.action === 'refuse') throw new Error(eligibility.message)
   const claim = await boardClaimTake(
@@ -184,14 +189,14 @@ export async function startWorkflowChild(
   ports: WorkflowChildServicePorts = {},
 ) {
   const epic = (await selectWorkflowCommandCursor(
-    { project: input.project, workflow: 'plan-task' },
+    { project: input.project },
     input.cursor,
     { session: input.callerSession },
     database,
     checkOwner,
   ))!
   if (!epicWaitsForChildren(listedWork(epic)))
-    throw new Error(`cursor ${input.cursor} is not an epic plan-task cursor at start`)
+    throw new Error(`cursor ${input.cursor} is not an epic cursor at start`)
   const tasks = await readProjectTaskList(input.project)
   const claims = await liveChildClaims(database, input.project)
   const facts = await gatherChildTaskFacts(database, input.project, tasks, claims)
@@ -209,47 +214,17 @@ export async function startWorkflowChild(
     throw new Error(
       `calling session ${input.callerSession} does not hold epic ${epic.workflow_key} or a queued child under it; cursor ${epic.id} is owned by session ${epic.session_id}; compose the epic cursor with ${workflowCursorComposeCommand(epic)}`,
     )
-  const state = childQueueState(epic.workflow_key, input.callerSession, facts)
+  const state = childQueueState(epic.workflow_key, input.callerSession, facts, isFlowCursor(epic))
   const selected = selectChildToStart(state, facts, input.task)
   if (selected.action === 'refuse') throw new Error(selected.message)
   const child = tasks.find(({ key }) => key === selected.task.key)!
-  const composition = composeWorkflow(
-    'plan-task',
-    input.project,
-    epic.mode_slug,
-    { key: child.key },
+  const { row, context, lineage } = await composeChild(
+    child,
+    epic,
+    tasks,
+    input.callerSession,
     database,
-  )
-  const inheritance = await inheritedStart(child.key, tasks, database, composition.steps)
-  const context = await resolveWorkflowCursorContext(
-    input.project,
-    { key: child.key },
-    { ...cliWorkflowCursorContext(), session: input.callerSession },
-  )
-  const live = await resolveCompositionLiveAutonomy(
-    {
-      slug: 'plan-task',
-      project: input.project,
-      mode: epic.mode_slug,
-      args: { key: child.key },
-      context,
-    },
-    database,
-  )
-  const row = await insertWorkflowCursor(
-    composition,
-    context,
-    database,
-    live.resolution,
-    undefined,
-    false,
-    {
-      parentFlowRecordId: inheritance.parentFlowRecordId,
-      activeOrdinal: inheritance.startOrdinal,
-      activeSlug: 'start',
-      closedStepNotes: inheritance.closed,
-    },
-    ports.listNotes,
+    ports,
   )
   try {
     await (ports.takeTaskClaim ?? boardClaimTake)(
@@ -275,6 +250,82 @@ export async function startWorkflowChild(
   return {
     child: child.key,
     cursor: { id: row.id, n: row.ordinal + 1, slug: row.step_slug },
-    parentFlowRecordId: inheritance.parentFlowRecordId,
+    ...lineage,
   }
+}
+
+async function composeChild(
+  child: HubTaskReference,
+  epic: SelectableCursorRow,
+  tasks: readonly HubTaskReference[],
+  session: string,
+  database: Database,
+  ports: WorkflowChildServicePorts,
+) {
+  const project = epic.project
+  const args = { key: child.key }
+  const context = await resolveWorkflowCursorContext(project, args, {
+    ...cliWorkflowCursorContext(),
+    session,
+  })
+  if (isFlowCursor(epic)) {
+    const parent = await nearestOpenEpicCursor(
+      database,
+      project,
+      childAncestorKeys(child.key, tasks),
+      session,
+    )
+    if (!parent) throw new Error(`${child.key} has no open ancestor epic cursor`)
+    const kind = tasks.some(({ parent_key }) => parent_key === child.key) ? 'epic' : 'feature'
+    const slug = epic.workflow_slug
+    const live = await resolveCompositionLiveAutonomy(
+      { slug, project, mode: kind, args, context },
+      database,
+    )
+    const composition = composeWorkflow(slug, project, kind, args, database, {}, live.resolution)
+    if (!projectTrialsFlows(project, database)) refuseLegacyFlowDefinition(composition, false)
+    const { row } = await composeNumberedFlow(
+      composition,
+      args,
+      context,
+      database,
+      async () => {},
+      { number: parent.id, closed: closedStepsFromTrail(parent.closed) },
+    )
+    return {
+      row,
+      context,
+      lineage: {
+        kind,
+        parentFlowRecordId: null,
+        parentEpic: { key: parent.workflow_key, number: parent.id },
+        note: `Epic ${parent.workflow_key}, flow ${parent.id}. Open a defect with ${PLATFORM_SLUG} workflow compose ${slug} --mode fix --arg key=${child.key}.`,
+      },
+    }
+  }
+
+  const slug = 'plan-task'
+  const mode = epic.mode_slug
+  const composition = composeWorkflow(slug, project, mode, args, database)
+  const inheritance = await inheritedStart(child.key, tasks, database, composition.steps)
+  const live = await resolveCompositionLiveAutonomy(
+    { slug, project, mode, args, context },
+    database,
+  )
+  const row = await insertWorkflowCursor(
+    composition,
+    context,
+    database,
+    live.resolution,
+    undefined,
+    false,
+    {
+      parentFlowRecordId: inheritance.parentFlowRecordId,
+      activeOrdinal: inheritance.startOrdinal,
+      activeSlug: 'start',
+      closedStepNotes: inheritance.closed,
+    },
+    ports.listNotes,
+  )
+  return { row, context, lineage: { parentFlowRecordId: inheritance.parentFlowRecordId } }
 }

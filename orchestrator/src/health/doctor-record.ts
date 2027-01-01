@@ -23,6 +23,7 @@ import {
   readHostedRowPresence,
 } from '../record/record-hosted-row-presence.ts'
 import { recordMembershipsFromIdentity } from '../record/record-space.ts'
+import { workflowSpaceParity } from '../workflow/workflow-space-parity.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
 
 type Clock = () => number
@@ -140,6 +141,7 @@ export async function reportRecordDoctor(
   whoami: IdentityLoader = () => recordApiClient().whoami(),
   historyParity: () => Promise<WorkflowHistoryParityDiagnosis> = workflowHistoryParityDoctorDiagnosis,
   hasAttachedToHostedRecord: () => boolean = () => storeHasAttachedToHostedRecord(db()),
+  withDatabase: SynchronousDatabaseProvider = withSynchronousReadOnlyDatabase,
 ): Promise<void> {
   let identity: Awaited<ReturnType<IdentityLoader>> | undefined
   let identityFailure: unknown
@@ -168,7 +170,11 @@ export async function reportRecordDoctor(
     presentation.exitCode(1)
     return
   }
+  const { memberships } = recordMembershipsFromIdentity(identity)
+  const workflowParity = withDatabase((database) => workflowSpaceParity(database, memberships))
+  presentation.log(`workflow parity checked in ${workflowParity.elapsedMs.toFixed(2)} ms`)
+  for (const line of workflowParity.lines) presentation.log(line)
   const parity = await historyParity()
   for (const line of parity.lines) presentation.log(line)
-  if (parity.failed) presentation.exitCode(1)
+  if (workflowParity.failed || parity.failed) presentation.exitCode(1)
 }

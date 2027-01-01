@@ -17,7 +17,12 @@ export const workflowStepConditionText = (when: WorkflowStepWhen): string =>
 export type WorkflowModeStep =
   | string
   | { sequence: string; omit?: string[] }
-  | { step: string; when: WorkflowStepWhen }
+  | WorkflowModeStepEntry
+
+export type WorkflowModeStepEntry = { step: string } & (
+  | { when: WorkflowStepWhen; endsAt?: Record<string, string> }
+  | { when?: never; endsAt: Record<string, string> }
+)
 
 type WorkflowArgument = {
   name: string

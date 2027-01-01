@@ -9,6 +9,11 @@ modes:
       - frame
       - investigate
       - confirm-write
+      - step: confirm-production-write
+        when:
+          step: confirm-write
+          outcome:
+            - production
       - act
       - close
   - slug: production

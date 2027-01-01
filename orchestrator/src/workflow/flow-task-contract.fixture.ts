@@ -12,6 +12,7 @@ import { isFlowCursor } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
 import { listedPinnedDefinition } from './flow-read-store.ts'
 import { assignFlowTask } from './flow-task.ts'
+import { flowWorkContract } from './flow-work-contract.fixture.ts'
 import { hostedStage } from './task-flow-store-record.fixture.ts'
 import { returnWorkflowFlow } from './workflow-back.ts'
 import { composeNumberedFlow } from './workflow-compose-flow.ts'
@@ -386,6 +387,7 @@ export function flowTaskContract(project: string, withFixture: WithFixture) {
   kindComposeCases(project, withFixture)
   conditionalEntryCases(project, withFixture)
   earlyEndingCase(project, withFixture)
+  flowWorkContract(project, withFixture)
   keyCases(project, withFixture)
   assignmentCases(project, withFixture)
   leaseCase(project, withFixture)
@@ -908,7 +910,7 @@ function seedEarlyEnding(fixture: Fixture) {
       {
         slug: 'default',
         steps: [
-          'choose',
+          { step: 'choose', endsAt: { close: 'closing' } },
           'regular',
           { step: 'conditional', when: { step: 'choose', outcome: ['close'] } },
           'closing',
@@ -925,9 +927,7 @@ function seedEarlyEnding(fixture: Fixture) {
       actions: [],
       autonomy: 'auto',
       needs: [],
-      ...(slug === 'choose'
-        ? { outcomes: ['close', 'continue'], endsAt: { close: 'closing' } }
-        : {}),
+      ...(slug === 'choose' ? { outcomes: ['close', 'continue'] } : {}),
     })),
   )
 }

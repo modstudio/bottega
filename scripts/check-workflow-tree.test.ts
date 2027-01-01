@@ -53,3 +53,16 @@ test('every dispatch-required step and its waivers are recorded exactly', () => 
     'start',
   ])
 })
+
+test.each([
+  ['<!-- flow -->\nText.', 'unclosed cursor marker flow'],
+  [
+    '<!-- flow -->\n<!-- legacy -->\nText.\n<!-- end -->\n<!-- end -->',
+    'nested cursor marker legacy',
+  ],
+  ['<!-- other -->\nText.\n<!-- end -->', 'unknown cursor marker other'],
+])('refuses an invalid cursor block (%s)', (body, error) => {
+  const tree = parseWorkflowTree(collectWorkflowTree(repositoryRoot))
+  tree.steps[0]!.body = body
+  expect(workflowTreeValidationErrors(tree)).toContain(`step "${tree.steps[0]!.slug}": ${error}`)
+})

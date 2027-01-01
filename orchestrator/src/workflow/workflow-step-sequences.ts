@@ -5,6 +5,7 @@ import type { CatalogueSequence, CatalogueStep } from './step-catalogue-definiti
 import type {
   WorkflowMode,
   WorkflowModeStep,
+  WorkflowModeStepEntry,
   WorkflowStepCondition,
   WorkflowStepWhen,
 } from './workflow-definition.ts'
@@ -13,6 +14,7 @@ import { workflowStepConditions } from './workflow-definition.ts'
 export type ExpandedWorkflowStep = {
   slug: string
   when?: WorkflowStepWhen
+  endsAt?: Record<string, string>
 }
 export type WorkflowStepInspection = {
   expanded: string[]
@@ -27,25 +29,18 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-export function isSequenceReference(
-  value: unknown,
-): value is { sequence: string; omit?: string[] } {
+function isSequenceReference(value: unknown): value is { sequence: string; omit?: string[] } {
   if (!object(value) || typeof value.sequence !== 'string') return false
   const keys = Object.keys(value)
   return keys.every((key) => key === 'sequence' || key === 'omit') && keys.includes('sequence')
 }
 
-export function isConditionalStep(
-  value: unknown,
-): value is { step: string; when: WorkflowStepWhen } {
+function isModeStepEntry(value: unknown): value is WorkflowModeStepEntry {
   return (
     object(value) &&
-    Object.keys(value).length === 2 &&
     typeof value.step === 'string' &&
-    (isWorkflowStepCondition(value.when) ||
-      (Array.isArray(value.when) &&
-        value.when.length > 0 &&
-        value.when.every(isWorkflowStepCondition)))
+    ('when' in value || 'endsAt' in value) &&
+    Object.keys(value).every((key) => key === 'step' || key === 'when' || key === 'endsAt')
   )
 }
 
@@ -87,7 +82,12 @@ function expandEntries(
   const invalidOmissions: { sequence: string; step: string }[] = []
   for (const entry of entries) {
     if (typeof entry === 'string') detailed.push({ slug: entry })
-    else if (isConditionalStep(entry)) detailed.push({ slug: entry.step, when: entry.when })
+    else if (isModeStepEntry(entry))
+      detailed.push({
+        slug: entry.step,
+        ...(entry.when ? { when: entry.when } : {}),
+        ...(entry.endsAt ? { endsAt: entry.endsAt } : {}),
+      })
     else {
       const expansion = expandSequenceReference(entry, bySlug)
       detailed.push(...expansion.steps)
@@ -174,13 +174,29 @@ export function inspectWorkflowSteps(
   }
 }
 
-function conditionalStepError(value: unknown): string | null | undefined {
-  if (!isConditionalStep(value)) return undefined
-  for (const condition of workflowStepConditions(value.when)) {
-    if (condition.outcome.length === 0)
-      return `step entry ${JSON.stringify(value)} when.outcome must be non-empty`
+const conditionForm = '{"step":"<slug>","outcome":[...]}'
+const conditionListEntryForm = `{"step":"<slug>","when":[${conditionForm}]}`
+
+function conditionalStepError(when: unknown, label: string): string | null {
+  if (when === undefined) return null
+  const conditions = Array.isArray(when) ? when : [when]
+  if (!conditions.length) return `${label} when must be a non-empty condition list`
+  for (const condition of conditions) {
+    if (!isWorkflowStepCondition(condition))
+      return `${label} when must name a step and outcomes; use ${conditionForm} or ${conditionListEntryForm}`
+    if (!condition.outcome.length) return `${label} when.outcome must be non-empty`
     if (condition.outcome.some((outcome) => typeof outcome !== 'string' || !SLUG.test(outcome)))
-      return `step entry ${JSON.stringify(value)} when.outcome must contain only outcome slugs`
+      return `${label} when.outcome must contain only outcome slugs`
+  }
+  return null
+}
+
+function endsAtEntryError(endsAt: unknown, label: string): string | null {
+  if (endsAt === undefined) return null
+  if (!object(endsAt)) return `${label} endsAt must map outcomes to step slugs`
+  for (const [outcome, target] of Object.entries(endsAt)) {
+    if (typeof target !== 'string' || !SLUG.test(target))
+      return `${label} endsAt target for "${outcome}" must be a well-formed step slug`
   }
   return null
 }
@@ -195,17 +211,10 @@ export function workflowModeStepError(value: unknown): string | null {
       return `step entry ${JSON.stringify(value)} omit must contain only step slugs`
     return null
   }
-  const conditionError = conditionalStepError(value)
-  if (conditionError !== undefined) return conditionError
-  if (
-    object(value) &&
-    Object.keys(value).length === 2 &&
-    typeof value.step === 'string' &&
-    Array.isArray(value.when) &&
-    value.when.length === 0
-  )
-    return `step entry ${JSON.stringify(value)} when must be a non-empty condition list`
-  return `step entry ${JSON.stringify(value)} must be a step slug or exactly {"sequence":"<slug>","omit"?:[...]}, exactly {"step":"<slug>","when":{"step":"<slug>","outcome":[...]}}, or exactly {"step":"<slug>","when":[{"step":"<slug>","outcome":[...]}]}; edit the workflow mode to use one of those forms`
+  const label = `step entry ${JSON.stringify(value)}`
+  if (isModeStepEntry(value))
+    return conditionalStepError(value.when, label) ?? endsAtEntryError(value.endsAt, label)
+  return `${label} must be a step slug or exactly {"sequence":"<slug>","omit"?:[...]}, {"step":"<slug>","when":${conditionForm}}, ${conditionListEntryForm}, { step, endsAt }, or { step, when, endsAt }; edit the workflow mode to use one of those forms`
 }
 
 function workflowReentryErrors(
@@ -233,8 +242,12 @@ function workflowEndsAtErrors(
 ): string[] {
   const bySlug = new Map(steps.map((step) => [step.slug, step]))
   return detailed.flatMap((entry, index) =>
-    Object.entries(bySlug.get(entry.slug)?.endsAt ?? {}).flatMap(([outcome, target]) => {
+    Object.entries(object(entry.endsAt) ? entry.endsAt : {}).flatMap(([outcome, target]) => {
       const source = `mode "${mode}" step "${entry.slug}" endsAt outcome "${outcome}"`
+      const step = bySlug.get(entry.slug)
+      if (!step?.outcomes?.includes(outcome))
+        return [`${source} must be one of the step's outcomes`]
+      if (step.reenter?.outcome === outcome) return [`${source} cannot use both endsAt and reenter`]
       const targetIndex = detailed.findIndex(({ slug }) => slug === target)
       if (targetIndex <= index)
         return [`${source} target "${target}" must be a later step in the expanded mode`]

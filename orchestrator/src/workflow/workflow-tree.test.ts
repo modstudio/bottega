@@ -30,7 +30,6 @@ const store: WorkflowTreeStore = {
       rulingOutcomes: ['failed'],
       outcomeFloors: { passed: ['recorded-artifact'] },
       reenter: { to: 'prepare', outcome: 'failed' },
-      endsAt: { passed: 'closing' },
       jobs: [],
       actions: [],
       autonomy: 'auto',
@@ -57,7 +56,11 @@ const store: WorkflowTreeStore = {
             requires: ['branch'],
             steps: [
               { sequence: 'quality', omit: ['verify'] },
-              { step: 'verify', when: { step: 'prepare', outcome: ['ready'] } },
+              {
+                step: 'verify',
+                when: { step: 'prepare', outcome: ['ready'] },
+                endsAt: { passed: 'closing' },
+              },
             ],
           },
         ],

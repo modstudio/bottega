@@ -4,6 +4,9 @@
 import type { Project } from '../project/project-read.ts'
 import type { AutonomyResolution, WorkflowAutonomyResolution } from './autonomy.ts'
 import { compatibleCatalogueStep, type StepCatalogueDefinition } from './step-catalogue.ts'
+import type { CatalogueStep } from './step-catalogue-definition.ts'
+import type { WorkflowDefinition } from './workflow-definition.ts'
+import { cursorClosingStep, cursorStepBody, servedOutcomeFields } from './workflow-flow-close.ts'
 import { decideStepPlan, offStepRefusal } from './workflow-step-plan.ts'
 import {
   type ExpandedMode,
@@ -12,8 +15,11 @@ import {
   workflowStepSuccessor,
 } from './workflow-step-sequences.ts'
 import {
+  keylessTrackerActionMetadata,
   resolveWorkflowStepExpectedStatus,
   resolveWorkflowStepFloors,
+  resolveWorkflowStepTemplates,
+  resolveWorkflowTemplate,
 } from './workflow-template.ts'
 import type { WorkflowSelection } from './workflow-version-selection.ts'
 
@@ -63,6 +69,7 @@ export function composedSteps(
     resolvedAutonomy: autonomy.steps[step.slug]!,
     floor: resolveWorkflowStepFloors(step, resolve),
     when: entries[index]?.when,
+    endsAt: entries[index]?.endsAt,
     deferrable: step.deferrable ?? [],
     expectedStatus: resolveWorkflowStepExpectedStatus(step, resolve),
     requirePullRequest: Boolean(step.requirePullRequest),
@@ -125,4 +132,41 @@ export function enabledSuccessor(input: Parameters<typeof enabledModes>[0]) {
     modes.selectedMode,
     modes.containingModes,
   )
+}
+
+export function renderedStepDetails(input: {
+  step: CatalogueStep
+  definition: WorkflowDefinition
+  project: string
+  args: Record<string, string>
+  facts: ReturnType<
+    typeof import('./workflow-project-facts.ts').resolveWorkflowProjectFacts
+  >['facts']
+  flow: WorkflowSelection['flowClosed']
+  entry?: ExpandedWorkflowStep
+}) {
+  const { step, definition, project, args, facts, flow, entry } = input
+  const keylessTrackerActionPaths = new Set<string>()
+  const resolved = cursorClosingStep(step, !!flow, flow ?? [], undefined, facts)
+  const templates = resolveWorkflowStepTemplates(resolved, (template) =>
+    resolveWorkflowTemplate(
+      template,
+      { project, ...args, ...facts },
+      {
+        argumentNames: new Set(definition.arguments.map(({ name }) => name)),
+        project,
+        key: args.key,
+        onKeylessTrackerAction: (path) => keylessTrackerActionPaths.add(path),
+      },
+    ),
+  )
+  return {
+    ...resolved,
+    ...servedOutcomeFields(step, flow, entry?.endsAt),
+    floor: templates.floor,
+    expectedStatus: templates.expectedStatus,
+    commandEvidence: step.commandEvidence,
+    body: cursorStepBody(templates.body, flow),
+    ...keylessTrackerActionMetadata(keylessTrackerActionPaths),
+  }
 }

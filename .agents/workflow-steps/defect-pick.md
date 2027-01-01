@@ -17,6 +17,10 @@ A run fixes exactly one item. Work through the sources in order, moving to the n
 3. Recent failed runs from `bottega run list` whose failure is attributed to the orchestrator or the harness rather than to the agent.
 4. Actionable notes from `bottega note list --project <project> --actionable`; when it ends with a "showing N of M notes" line, rerun it with `--limit <M>` to see them all. Promotion is a person's act: record the chosen note, ask the user to run `bottega note promote <id> --title "<the point>"`, and stop until they have.
 
-An item from source 2 or 3 is filed first with `{{tracker.actions.create}}`. Move the chosen task to the active state named by `facts.tracker.states.active` with the status action named by `facts.tracker.actions.status`, substituting the chosen key. Do this before recording the chosen item, its task key and one line on why each earlier source yielded nothing, on the chosen task with the comment action named by `facts.tracker.actions.comment`, substituting the chosen key. Then close this step with `bottega workflow next`, which finishes the auto run, and only then compose `fix-defect` in mode `single` with that key and continue there. When every source is empty, report that nothing needs fixing and finish.
+<!-- legacy -->
+An item from source 2 or 3 is filed first with `{{tracker.actions.create}}`. Move the chosen task to the active state named by `facts.tracker.states.active` with the status action named by `facts.tracker.actions.status`, substituting the chosen key. Do this before recording the chosen item, its task key and one line on why each earlier source yielded nothing, on the chosen task with the comment action named by `facts.tracker.actions.comment`, substituting the chosen key. Then close this step with `bottega workflow next`, which finishes the auto run, and only then compose `fix-defect` in mode `single` with that key and continue there.
+<!-- end -->
+
+When every source is empty, report that nothing needs fixing and finish.
 
 This step is done when the chosen key and the per-source record exist, or when an empty result across all four sources has been reported.

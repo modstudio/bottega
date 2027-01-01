@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { validateStepCatalogue } from '../orchestrator/src/workflow/step-catalogue.ts'
+import { CURSOR_BODY_CONDITIONS } from '../orchestrator/src/workflow/workflow-flow-close.ts'
 import type { WorkflowTreeStore } from '../orchestrator/src/workflow/workflow-tree.ts'
 import { parseWorkflowTree } from '../orchestrator/src/workflow/workflow-tree.ts'
 import { collectWorkflowTree } from '../orchestrator/src/workflow/workflow-tree-files.ts'
@@ -14,6 +15,7 @@ import { namingFindings } from '../shared/prose/naming-rule.ts'
  */
 const DISPATCH_PROOFS: ReadonlyMap<string, readonly string[]> = new Map([
   ['apply-findings', ['no-accepted-findings']],
+  ['build', ['change-built']],
   ['fix-defect-fix', ['change-built']],
   ['implement-fix', ['change-built']],
   ['review-lenses', ['no-lens-owed']],
@@ -39,10 +41,48 @@ function dispatchProofErrors(steps: WorkflowTreeStore['steps']): string[] {
   })
 }
 
+const openingMarkers = new Set<string>(CURSOR_BODY_CONDITIONS)
+
+function cursorMarkerIsOnOwnLine(body: string, offset: number, end: number) {
+  return (offset === 0 || body[offset - 1] === '\n') && (end === body.length || body[end] === '\n')
+}
+
+type OpenMarker = { marker: string; end: number }
+
+function closingMarkerError(open: OpenMarker | undefined, offset: number) {
+  if (!open) return 'unexpected cursor end marker'
+  if (offset === open.end + 1) return `empty cursor marker ${open.marker}`
+}
+
+function stepMarkerError(body: string): string | undefined {
+  let open: OpenMarker | undefined
+  for (const match of body.matchAll(/<!--([\s\S]*?)(?:-->|$)/g)) {
+    const marker = match[1]!.trim()
+    const offset = match.index
+    const end = offset + match[0].length
+    if (!cursorMarkerIsOnOwnLine(body, offset, end) || match[0] !== `<!-- ${marker} -->`)
+      return 'malformed cursor marker'
+    if (marker === 'end') {
+      const error = closingMarkerError(open, offset)
+      if (error) return error
+      open = undefined
+      continue
+    }
+    if (!openingMarkers.has(marker)) return `unknown cursor marker ${marker}`
+    if (open) return `nested cursor marker ${marker}`
+    open = { marker, end }
+  }
+  if (open) return `unclosed cursor marker ${open.marker}`
+}
+
 export function workflowTreeValidationErrors(tree: WorkflowTreeStore): string[] {
   const catalogue = { steps: tree.steps, sequences: tree.sequences }
   return [
     ...dispatchProofErrors(tree.steps),
+    ...tree.steps.flatMap(({ slug, body }) => {
+      const error = stepMarkerError(body)
+      return error ? [`step "${slug}": ${error}`] : []
+    }),
     ...validateStepCatalogue(catalogue).map((error) => `catalogue: ${error}`),
     ...tree.workflows.flatMap(({ slug, definition }) =>
       validateWorkflowDefinition(definition, undefined, catalogue).map(

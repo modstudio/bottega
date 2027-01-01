@@ -76,6 +76,8 @@ test('counts a fix flow by its closed fix step or by a linked implement run', ()
         : [],
     }).count
   expect(count([{ slug: 'implement-fix' }], false)).toBe(1)
+  expect(count([{ slug: 'build' }], false)).toBe(1)
+  expect(count([{ slug: 'build', skipped: true }], false)).toBe(0)
   expect(count([], true)).toBe(1)
   expect(count([], false)).toBe(0)
 })

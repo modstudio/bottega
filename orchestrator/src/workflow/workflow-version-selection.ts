@@ -7,6 +7,7 @@ import {
   selectedStepCatalogue,
   showPinnedStepCatalogue,
 } from './step-catalogue.ts'
+import type { ClosedStep } from './workflow-cursor-trail.ts'
 import { showPinnedWorkflow } from './workflow-pinned-versions.ts'
 import type { StepPlan } from './workflow-step-plan.ts'
 
@@ -16,6 +17,7 @@ export type WorkflowSelection = {
   catalogueVersion?: number
   catalogueVersionRecordId?: string
   mode?: string
+  flowClosed?: readonly ClosedStep[]
   /** A cursor's recorded step choices; null is a cursor from before they were recorded. */
   stepPlan?: StepPlan | null
   /** A composition read only for its shape before the cursor is known; never refuses a step list. */

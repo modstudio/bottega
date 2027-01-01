@@ -5,9 +5,11 @@ import { fixesDefect, plansTask, type WorkFlow } from './work-phase.ts'
 import {
   CLASS_MEASUREMENT_EVIDENCE,
   CLASS_MEASUREMENT_STEP,
+  isBuildStep,
 } from './workflow-class-measurement-trail.ts'
 
 type ClassAuditClosedStep = {
+  skipped?: unknown
   slug: string
   evidence?: Array<{ flag: string; value: string }>
 }
@@ -47,7 +49,10 @@ export function auditUnmeasuredDefectCursors(input: {
     if (cursor.createdAt < input.since) return false
     if (!promoted.has(promotionKey(cursor.project, cursor.key))) return false
     if (cursor.closed.some(carriesClassMeasurement)) return false
-    if (fixesDefect(cursor) && cursor.closed.some((step) => step.slug === 'implement-fix'))
+    if (
+      fixesDefect(cursor) &&
+      cursor.closed.some(({ slug, skipped }) => !skipped && isBuildStep(slug))
+    )
       return true
     if (!plansTask(cursor)) return false
     return input.implementRuns.some(
