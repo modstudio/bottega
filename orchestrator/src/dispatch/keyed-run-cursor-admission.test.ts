@@ -673,3 +673,23 @@ describe('keyed run cursor admission', () => {
     expect(answered.kind === 'refuse' && answered.message).not.toContain('--override')
   })
 })
+
+test('a caller without an established session keeps the legacy refusal in a flow project', () => {
+  const input = {
+    turn: 'start' as const,
+    key: undefined,
+    project: 'fixture',
+    bindingPresent: false,
+    harnessSession: null,
+    heldCursors: [],
+    carriedPass: false,
+  }
+  for (const writesRepo of [false, true]) {
+    const baseline = decideKeyedRunCursorAdmission({ ...input, writesRepo })
+    expect(baseline).toMatchObject({
+      kind: 'refuse',
+      message: expect.stringContaining('without a harness session'),
+    })
+    expect(decideKeyedRunCursorAdmission({ ...input, writesRepo, flowsOn: true })).toEqual(baseline)
+  }
+})

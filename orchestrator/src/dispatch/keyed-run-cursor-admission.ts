@@ -264,7 +264,8 @@ function withCarriedPass(
 export function decideKeyedRunCursorAdmission(
   input: KeyedRunCursorAdmissionInput,
 ): KeyedRunCursorAdmission {
-  return withCarriedPass(decideCursorOwnership(input), input)
+  const scoped = input.harnessSession ? input : { ...input, flowsOn: false }
+  return withCarriedPass(decideCursorOwnership(scoped), scoped)
 }
 
 function decideCursorOwnership(input: KeyedRunCursorAdmissionInput): KeyedRunCursorAdmission {

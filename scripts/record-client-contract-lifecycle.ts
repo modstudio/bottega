@@ -5,6 +5,7 @@ export const LIFECYCLE_RECORD_SAMPLE_NAMES = [
   'assignLifecycleFlow',
   'clearLifecycleClaim',
   'closeLifecycleChange',
+  'convertLifecyclePlan',
   'listLifecycleClaims',
   'listLifecycleFlows',
   'listLifecycleObligations',
@@ -33,6 +34,19 @@ export function lifecycleRecordSampleArguments(
     closeLifecycleChange: () => [
       sampleId,
       { session: 'sample-session', epoch: 1, outcome: 'done' },
+      destination,
+    ],
+    convertLifecyclePlan: () => [
+      {
+        projectId: destination.projectId,
+        cursorId: sampleId,
+        revision: 1,
+        taskKey: 'DEV-1',
+        state: 'active',
+        kind: 'feature',
+        localRun: false,
+        apply: false,
+      },
       destination,
     ],
     clearLifecycleClaim: () => [sampleId, { machine: 'sample-machine' }, destination],

@@ -60,7 +60,7 @@ describe('SQLite lifecycle client', () => {
     () => database,
     undefined,
     undefined,
-    (input, number, pin) => {
+    (input, number, pin, withQuestion) => {
       database.run(
         `INSERT INTO workflow_cursor
          (record_id,number,project,project_record_id,workflow_slug,mode_slug,workflow_key,instance_id,
@@ -77,6 +77,12 @@ describe('SQLite lifecycle client', () => {
           pin.catalogueVersionId,
         ],
       )
+      if (withQuestion)
+        database.run(
+          `INSERT INTO question(number,record_id,workflow_cursor_record_id,asked_at,question)
+         VALUES (1,?,?,'2026-12-20','Continue this plan?')`,
+          [newRecordId(), input.cursorId],
+        )
     },
   )
 

@@ -23,7 +23,7 @@ function* activeChanges(
   return yield* rows(
     `SELECT id, number, current_stage, epoch FROM lifecycle_change
        WHERE project_id=? AND task_key=? AND outcome IS NULL ${sqlite ? '' : 'AND space_id=?'}
-       ORDER BY CASE WHEN number IS NOT NULL THEN 0 WHEN ${sqlite ? 'id' : 'id::text'}=? THEN 1 ELSE 2 END, attempt DESC LIMIT 1${sqlite ? '' : ' FOR UPDATE'}`,
+       ORDER BY CASE WHEN number IS NOT NULL THEN 0 WHEN ${sqlite ? 'id' : 'id::text'}=? THEN 1 ELSE 2 END, attempt DESC LIMIT 1${sqlite || !input.apply ? '' : ' FOR UPDATE'}`,
     input.projectId,
     input.taskKey,
     ...(sqlite ? [] : [spaceId]),

@@ -12,6 +12,23 @@ const module = (file: string, allowed: string[]): WorkflowTreeModule => ({
 })
 
 export const workflowTreeModules: WorkflowTreeModule[] = [
+  module('orchestrator/src/workflow/workflow-cursor-close.ts', [
+    '../session/session-prompt-marker.ts',
+    './flow-cursor-row.ts',
+    'bun:sqlite',
+    '../database/db.ts',
+    './autonomy.ts',
+    './workflow-cursor.ts',
+    './workflow-cursor-format.ts',
+    './workflow-cursor-result.ts',
+    './workflow-cursor-selection.ts',
+    './workflow-evidence-input.ts',
+    './workflow-floor-evidence.ts',
+    './workflow-self-ruling-mutation.ts',
+    './workflow-lifecycle-attempt.ts',
+    './workflow-lifecycle-attempt-ports.ts',
+    './workflow-stage-exit-ports.ts',
+  ]),
   module('orchestrator/src/workflow/flow-task-contract.fixture.ts', [
     './flow-work-contract.fixture.ts',
     './flow-cursor-row.ts',

@@ -55,6 +55,38 @@ const canonicalFlowArgs = (args: Record<string, string>, key: string | undefined
 const reusesLegacy = (row: SelectableCursorRow | null) =>
   !isFlowCursor(row) && decideCursorStart(row?.state ?? null) === 'reuse'
 
+async function selectComposeCursor(
+  shape: ReturnType<typeof composeWorkflow>,
+  context: WorkflowCursorContext,
+  database: Database,
+  trial: boolean,
+  flowKey: string,
+  cursor?: number,
+) {
+  const project = shape.project
+  const workflow = shape.workflow.slug
+  const mode = shape.mode!.slug
+  const args = shape.arguments
+  const selected = await selectWorkflowCursorForKeyAdoption({
+    project,
+    workflow,
+    mode,
+    args,
+    cursor,
+    context,
+    database,
+    taskHasNumberedFlow: trial
+      ? () => composeTaskHasNumberedFlow(project, flowKey, context, database)
+      : undefined,
+  })
+  const row =
+    selected.row ??
+    (trial && !keyOf(args)
+      ? await findWorkflowCursor(project, workflow, mode, args, context, database, cursor)
+      : null)
+  return { row, adopted: selected.adopted }
+}
+
 export const workflowComposeWithCursor =
   (finish: FinishExploreLifecycle) =>
   async (
@@ -96,23 +128,14 @@ export const workflowComposeWithCursor =
     )
     await readThroughWorkflowCursorContext(project, context, d)
     const earlyLink = trial ? null : await linkResolvedWorkflowTask(project, context, d)
-    const selected = await selectWorkflowCursorForKeyAdoption({
-      project: shape.project,
-      workflow: shape.workflow.slug,
-      mode: shape.mode.slug,
-      args: shape.arguments,
-      cursor: cursorHandle,
+    const { row: existing, adopted } = await selectComposeCursor(
+      shape,
       context,
-      database: d,
-      taskHasNumberedFlow: trial
-        ? () => composeTaskHasNumberedFlow(project, keyOf(flowArgs), context, d)
-        : undefined,
-    })
-    const existing =
-      selected.row ??
-      (trial && !keyOf(args)
-        ? await findWorkflowCursor(project, slug, shape.mode.slug, args, context, d, cursorHandle)
-        : null)
+      d,
+      trial,
+      keyOf(flowArgs),
+      cursorHandle,
+    )
     const start = decideCursorStart(existing?.state ?? null)
     if (!reusesLegacy(existing))
       refuseFreshLegacyCompose(trial, slug, project, context.taskHasChildren)
@@ -134,7 +157,7 @@ export const workflowComposeWithCursor =
     return composeLegacyResult(composition, context, d, {
       existing,
       start,
-      adopted: selected.adopted,
+      adopted,
       args,
       finish,
       live,

@@ -321,7 +321,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/workflow/flow-cursor-store.ts',
       'orchestrator/src/workflow/flow-cursor-move.ts',
       'orchestrator/src/workflow/flow-kind-steps.ts',
-      'orchestrator/src/workflow/task-read-port.ts',
+      'orchestrator/src/workflow/project-task-lookup.ts',
       'orchestrator/src/workflow/task-flow-store-types.ts',
       'orchestrator/src/workflow/work-phase.ts',
       'orchestrator/src/workflow/workflow-compose-flow.ts',

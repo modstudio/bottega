@@ -920,7 +920,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     undefined,
     postgresFlowQuestions(tenant),
     postgresFlowText(tenant, PROJECT_A, (...args) => succeeds(...args)),
-    (input, number, pin) => {
+    (input, number, pin, withQuestion) => {
       const flow = newRecordId()
       succeeds(
         'postgres',
@@ -938,6 +938,17 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
           0,'start','running','[]',1,'${machineId()}','${machineId()}',1,now(),now());
       `,
       )
+      if (withQuestion)
+        succeeds(
+          'postgres',
+          'postgres',
+          `
+        INSERT INTO question
+          (id,space_id,project_id,machine_id,revision,asked_at,question,workflow_cursor_record_id,withheld_fields,created_at,updated_at)
+        VALUES ('${newRecordId()}','${SPACE_A}','${PROJECT_A}','${machineId()}',1,now(),'Continue this plan?',
+          '${input.cursorId}','[]',now(),now());
+      `,
+        )
     },
   )
 

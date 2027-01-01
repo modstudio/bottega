@@ -7,6 +7,7 @@ import {
   fixesDefect,
   listedWork,
   plansTask,
+  refuseFreshLegacyCompose,
   shipsBeforeCleanup,
   shipsBranch,
 } from './work-phase.ts'
@@ -91,4 +92,15 @@ test.each([
   expect(
     epicWaitsForChildren(listedWork({ ...row, position: { change, attempt: null } })),
   ).toBeFalse()
+})
+
+test.each([
+  ['explore', ['work --project fixture --mode explore']],
+  ['plan-task', ['work --project fixture --mode feature', 'work --project fixture --mode epic']],
+  ['fix-defect', ['work --project fixture --mode fix']],
+  ['ship-task', ['work --project fixture --mode feature', 'work --project fixture --mode fix']],
+] as const)('legacy %s has a flow remedy only when the trial is enabled', (workflow, options) => {
+  expect(() => refuseFreshLegacyCompose(false, workflow, 'fixture', true)).not.toThrow()
+  for (const option of options)
+    expect(() => refuseFreshLegacyCompose(true, workflow, 'fixture', true)).toThrow(option)
 })

@@ -3,6 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { db } from '../database/db.ts'
+import { clearSessionPrompt } from '../session/session-prompt-marker.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
 import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { abandonSelectedWorkflowCursorForClose, nextWorkflowStep } from './workflow-cursor.ts'
@@ -128,16 +129,19 @@ export async function closeCursorResult(
       input.stageExitPorts ?? productionWorkflowStageExitPorts(row.project, database),
       input.lifecycleAttemptPorts ?? productionWorkflowLifecycleAttemptPorts(row.project, database),
     )
+    if (result.finished && !isFlowCursor(row)) clearSessionPrompt(row.session_id)
     return result
   }
+  const text = await abandonSelectedWorkflowCursorForClose(
+    row,
+    input.reason!.trim(),
+    input.context,
+    database,
+    input.args,
+  )
+  if (!isFlowCursor(row)) clearSessionPrompt(row.session_id)
   return {
-    text: await abandonSelectedWorkflowCursorForClose(
-      row,
-      input.reason!.trim(),
-      input.context,
-      database,
-      input.args,
-    ),
+    text,
     cursorNumber: row.id,
     cursorRecordId: row.record_id,
     workflowKey: row.workflow_key || null,

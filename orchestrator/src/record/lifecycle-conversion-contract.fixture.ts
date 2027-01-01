@@ -7,7 +7,7 @@ import type {
 } from './record-lifecycle-conversion-input.ts'
 
 type Pin = NonNullable<LifecycleConversion['pin']>
-type Seed = (input: LifecycleConversion, number: number, pin: Pin) => void
+type Seed = (input: LifecycleConversion, number: number, pin: Pin, withQuestion?: boolean) => void
 const destination = { destinationSpaceId: '' }
 const note = {
   n: 1,
@@ -25,7 +25,11 @@ export function lifecycleConversionContract(
   fault: (table: string, verb: 'INSERT' | 'UPDATE') => () => void,
 ) {
   let number = 42_000
-  const plan = (kind: LifecycleConversion['kind'] = 'feature') => {
+  const plan = (
+    kind: LifecycleConversion['kind'] = 'feature',
+    withQuestion = false,
+    deferSeed = false,
+  ) => {
     const cursorId = newRecordId()
     const taskKey = `DEV-CONVERT-${cursorId}`
     const input: LifecycleConversion = {
@@ -40,11 +44,13 @@ export function lifecycleConversionContract(
       pin: { ...pinIds(), arguments: { key: taskKey }, stage: 'open', stepPlan: [], trail: [note] },
     }
     const cursor = number++
-    seed(input, cursor, input.pin!)
+    const seedPlan = () => seed(input, cursor, input.pin!, withQuestion)
+    if (!deferSeed) seedPlan()
     const record = client()
     return {
       input,
       cursor,
+      seedPlan,
       record,
       convert: (changes: Partial<LifecycleConversion> = {}) =>
         record.convertLifecyclePlan({ ...input, ...changes }, destination),
@@ -99,17 +105,71 @@ export function lifecycleConversionContract(
     expect(await fixture.convert()).toMatchObject({ action: 'failed' })
   })
 
+  test('conversion skips a plan with an open question', async () => {
+    const fixture = plan('feature', true)
+    expect(await fixture.convert()).toEqual({ action: 'skip', reason: 'open question' })
+    expect(await fixture.convert({ apply: true })).toEqual({
+      action: 'skip',
+      reason: 'open question',
+    })
+    expect((await fixture.changes()).items).toEqual([])
+  })
+
+  numberedFlowCase(plan)
   existingChangeCases(plan, fault)
 }
 
+function numberedFlowCase(
+  plan: (
+    kind?: LifecycleConversion['kind'],
+    withQuestion?: boolean,
+    deferSeed?: boolean,
+  ) => ConversionFixture & { seedPlan(): void },
+) {
+  test('conversion skips a task that already has an open numbered flow', async () => {
+    const fixture = plan('feature', false, true)
+    const session = 'conversion-owner'
+    const opened = await fixture.record.openLifecycleFlow(
+      {
+        projectId: fixture.input.projectId,
+        session,
+        machine: 'conversion-machine',
+      },
+      destination,
+    )
+    await fixture.record.assignLifecycleFlow(
+      {
+        id: opened.id,
+        epoch: opened.epoch,
+        session,
+        taskKey: fixture.input.taskKey,
+        kind: 'feature',
+      },
+      destination,
+    )
+    fixture.seedPlan()
+    expect(await fixture.convert()).toEqual({
+      action: 'skip',
+      reason: `task already has open flow ${opened.number}`,
+    })
+    expect(await fixture.convert({ apply: true })).toEqual({
+      action: 'skip',
+      reason: `task already has open flow ${opened.number}`,
+    })
+    expect((await fixture.changes()).items).toEqual([])
+  })
+}
+
+type ConversionFixture = {
+  input: LifecycleConversion
+  cursor: number
+  record: RecordLifecycleClient
+  convert(changes?: Partial<LifecycleConversion>): Promise<LifecycleConversionResult>
+  changes(): ReturnType<RecordLifecycleClient['listLifecycleChanges']>
+}
+
 function existingChangeCases(
-  plan: (kind?: LifecycleConversion['kind']) => {
-    input: LifecycleConversion
-    cursor: number
-    record: RecordLifecycleClient
-    convert(changes?: Partial<LifecycleConversion>): Promise<LifecycleConversionResult>
-    changes(): ReturnType<RecordLifecycleClient['listLifecycleChanges']>
-  },
+  plan: (kind?: LifecycleConversion['kind']) => ConversionFixture,
   fault: (table: string, verb: 'INSERT' | 'UPDATE') => () => void,
 ) {
   test.each([null, 'plan', 'provision', 'review'] as const)(

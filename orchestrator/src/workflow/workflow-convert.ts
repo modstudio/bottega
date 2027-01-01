@@ -12,8 +12,8 @@ import { openProjectFlowRows } from './current-flow.ts'
 import { workflowStepOpen } from './flow-cursor-move.ts'
 import { flowProjectClient } from './flow-cursor-store.ts'
 import { advanceKindEntry, kindEntrySkips } from './flow-kind-steps.ts'
+import { lookupProjectTasks } from './project-task-lookup.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
-import { taskReader } from './task-read-port.ts'
 import { atPlannedStart } from './work-phase.ts'
 import { composedKindEntry, entryFromEpic, projectTrialsFlows } from './workflow-compose-flow.ts'
 import { closedStepsFromTrail } from './workflow-cursor-trail.ts'
@@ -66,31 +66,21 @@ function buildPin(plan: Plan, target: Target, database: Database) {
   if (entry?.mode.steps[entry.ordinal]?.slug !== 'start')
     throw new Error('work has no start step; restore it with workflow import')
   const advance = advanceKindEntry(entry, closed)
+  const now = new Date().toISOString()
   const skipped = kindEntrySkips(
     entry.shared,
     advance,
     request.taskKey,
-    new Date().toISOString(),
-    closed,
+    now,
+    [],
     undefined,
     entry.inheritedFrom,
   )
   const trail = entry.shared.map(({ slug }, ordinal) => {
     const enabled = advanceKindEntry({ ...entry, ordinal }, closed).step.slug === slug
-    const previous = enabled ? closed.findLast((step) => step.slug === slug) : undefined
-    const recorded =
-      previous ??
-      skipped.find((step) => step.slug === slug) ??
-      kindEntrySkips(
-        [{ slug }],
-        { ...advance, skipped: [] },
-        request.taskKey,
-        new Date().toISOString(),
-        [],
-        undefined,
-        entry.inheritedFrom,
-      )[0]!
-    return { ...recorded, n: ordinal + 1 }
+    const previous = closed.findLast((step) => step.slug === slug)
+    const recorded = enabled || previous?.skipped ? previous : undefined
+    return { ...(recorded ?? skipped[ordinal]!), n: ordinal + 1 }
   })
   return {
     workflowVersionId: shape.workflow.record_id,
@@ -107,7 +97,7 @@ async function listPlan(
   target: Target,
   database: Database,
 ): Promise<Plan> {
-  const [task] = await taskReader().lookup(cursor.project, [cursor.workflow_key])
+  const [task] = await lookupProjectTasks(cursor.project, [cursor.workflow_key])
   const state = task?.status_category
   const children = task?.has_children
   const request: LifecycleConversion = {
@@ -148,7 +138,7 @@ function planRow(plan: Plan) {
 async function applyPlan(plan: Plan, target: Target, database: Database) {
   const { request } = plan
   if (plan.result.action === 'skip' || plan.result.action === 'failed') return plan.result
-  const [task] = await taskReader().lookup(plan.cursor.project, [request.taskKey])
+  const [task] = await lookupProjectTasks(plan.cursor.project, [request.taskKey])
   if (
     task?.status_category !== request.state ||
     (task.has_children ? 'epic' : 'feature') !== request.kind

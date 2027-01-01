@@ -185,6 +185,12 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
   ...writeEntries(
     'orchestrator',
     'recordApiClient',
+    ['task_flow', 'workflow_cursor'],
+    ['convertLifecyclePlan'],
+  ),
+  ...writeEntries(
+    'orchestrator',
+    'recordApiClient',
     ['question', 'question_mutation_audit'],
     ['importQuestion', 'writeQuestion'],
   ),

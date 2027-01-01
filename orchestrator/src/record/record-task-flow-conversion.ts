@@ -14,7 +14,7 @@ export function* planForConversion(input: LifecycleConversion, sqlite: boolean, 
      WHERE ${sqlite ? 'record_id=? AND project_record_id=?' : 'id=? AND project_id=? AND space_id=?'}
        AND ${sqlite ? 'workflow_slug=? AND step_slug' : 'workflow=? AND active_slug'}='start'
        AND workflow_key=? AND revision=? AND state NOT IN (${TASK_FLOW_CLOSED_STAGE_STATES_SQL})
-       AND ${sqlite ? 'ordinal' : 'active_ordinal'}=total_steps-1${sqlite ? '' : ' FOR UPDATE'}`,
+       AND ${sqlite ? 'ordinal' : 'active_ordinal'}=total_steps-1${sqlite || !input.apply ? '' : ' FOR UPDATE'}`,
     input.cursorId,
     input.projectId,
     ...(sqlite ? [] : [spaceId]),
