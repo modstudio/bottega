@@ -9,10 +9,10 @@ import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
-import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import type { SelectableCursorRow } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
 import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
+import { workflowCursorBoundChange } from './workflow-cursor-worktrees.ts'
 
 export type ResumedWorkflowCursor = {
   cursor: number

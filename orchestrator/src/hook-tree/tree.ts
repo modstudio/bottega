@@ -222,7 +222,7 @@ function startHookTreeRun(
   return { runId: inserted.record_id, startedAt, record }
 }
 
-export async function createHookTree(input: HookTreeOptions & { key: string }): Promise<string> {
+export async function createHookTree(input: HookTreeOptions & { key: string }) {
   const prepared = prepareHookTree(input, input.key)
   const { project, tool, callerCwd, seed } = prepared
   requireChangeTreeSession('worktree')
@@ -236,7 +236,7 @@ export async function createHookTree(input: HookTreeOptions & { key: string }): 
   let runLease: ReturnType<typeof acquireRunLease> | null = null
   try {
     runLease = acquireRunLease(runId)
-    const { worktree } = await claimRunChangeTree({
+    const { worktree, changeId } = await claimRunChangeTree({
       seed,
       project,
       launchKey: input.key,
@@ -254,7 +254,7 @@ export async function createHookTree(input: HookTreeOptions & { key: string }): 
       claimRecipePort: claimRecipeServePort,
     })
     recordHookTreeSuccess(runId, startedAt)
-    return worktree.path
+    return { path: worktree.path, branch: worktree.branch, changeId }
   } catch (error) {
     recordHookTreeFailure(runId, startedAt, String((error as Error)?.message ?? error))
     throw error

@@ -31,6 +31,7 @@ import {
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
 import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
+import { suppliedCursorTreeArguments } from './workflow-cursor-worktrees.ts'
 import type { CursorSummary } from './workflow-handoff-types.ts'
 import { renewOwnedFlow } from './workflow-lease-renewal.ts'
 import { decideWorkflowRuleAnswer, pinnedWorkflowRuleStep } from './workflow-rule-answer.ts'
@@ -263,7 +264,11 @@ export async function awaitWorkflowRulingImpl(
     )
   refuseUnsupportedFlow(selected, 'await', { args })
   refuseTerminalCursor(selected)
-  const resolved = resolveCursorArguments(selected, args, d)
+  const resolved = resolveCursorArguments(
+    selected,
+    await suppliedCursorTreeArguments(selected, args, d),
+    d,
+  )
   const row = isFlowCursor(selected)
     ? await renewOwnedFlow(
         selected,

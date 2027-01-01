@@ -34,6 +34,7 @@ export async function closeUnboundStep(input: {
   database: Database
   client?: WorkflowCursorContext['taskFlowClient']
   session?: string | null
+  arguments: Record<string, string>
 }): Promise<{
   floors: Floor[]
   floor: Extract<FloorDecision, { action: 'allow' }>
@@ -84,6 +85,7 @@ export async function closeUnboundStep(input: {
       input.requireRuling,
       selfRulingQuestionNumber,
       input.session,
+      input.arguments,
     ),
     input.requireRuling,
     input.currentStep,

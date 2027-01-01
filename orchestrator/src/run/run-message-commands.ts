@@ -267,7 +267,10 @@ export async function retryCommand(
   const resumedId = await (dependencies.retryRun ?? retryRun)(id, options, {
     ...answerRunHelpers(presentation),
     binding: admissionResult.binding,
-    cursorWorktree: await cursorWorktreeForBinding(admissionResult.binding),
+    cursorWorktree: await cursorWorktreeForBinding(
+      admissionResult.binding,
+      admissionResult.project,
+    ),
     cursorTreeAttribution,
   })
   ;(dependencies.recordKeyedTurnOverride ?? recordKeyedTurnOverride)(
@@ -445,7 +448,10 @@ export async function continueCommand(
     {
       renewTaskClaim: dependencies.renewTaskClaim ?? renewTaskClaim,
       binding: admissionResult.binding,
-      cursorWorktree: await cursorWorktreeForBinding(admissionResult.binding),
+      cursorWorktree: await cursorWorktreeForBinding(
+        admissionResult.binding,
+        admissionResult.project,
+      ),
       cursorTreeAttribution,
       continuedWithFindings: includeFindings,
       reportDetached,

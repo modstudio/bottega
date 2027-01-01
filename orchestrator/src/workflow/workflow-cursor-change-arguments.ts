@@ -4,13 +4,15 @@
 import type { Database } from 'bun:sqlite'
 import { db } from '../database/db.ts'
 import type { WorkflowAutonomyResolution } from './autonomy.ts'
-import type { CursorChangeBinding } from './workflow-cursor-format.ts'
+import { type CursorChangeBinding, namedTreeHandlesNotice } from './workflow-cursor-format.ts'
 import {
   type ChangeTreeHandles,
-  recordedChangeTreeResolver,
+  changeTreeResolver,
+  namedTreeHandles,
+  selectChangeTreeHandles,
   type WorkflowChangeTreeResolver,
-  workflowCursorStoredArgs,
 } from './workflow-cursor-worktrees.ts'
+import { TREE_ARGUMENT_NAMES } from './workflow-tree-handles.ts'
 import type { WorkflowSelection } from './workflow-version-selection.ts'
 import { composeWorkflow } from './workflows.ts'
 
@@ -18,36 +20,26 @@ export type ExpandedCursorArguments = CursorChangeBinding & {
   args: Record<string, string>
 }
 
-/** Read the normalized change identity from defensive stored cursor arguments. */
-export function workflowCursorBoundChange(encoded: string): string | null {
-  const change = workflowCursorStoredArgs(encoded)?.change
-  return typeof change === 'string' && change.trim() ? change.trim() : null
-}
-
-/** The change a listed row belongs to: a flow is its own change, a cursor names one in its arguments. */
-export function listedRowChange(row: {
-  args: string
-  listed_flow?: { id: string }
-}): string | null {
-  return row.listed_flow?.id ?? workflowCursorBoundChange(row.args)
-}
-
 /** Replace one durable change identity with the supplied current tree handles. */
 export function expandChangeBoundArguments(
   stored: Record<string, string>,
-  handles: ChangeTreeHandles,
+  handles: ChangeTreeHandles | null,
+  declared: ReadonlySet<string>,
 ): Record<string, string> {
-  const change = typeof stored.change === 'string' ? stored.change.trim() : ''
-  if (!change) return stored
+  if (typeof stored.change !== 'string' || !stored.change.trim()) return stored
   const expanded = { ...stored }
   delete expanded.change
-  if (!expanded.branch && handles.branch !== null) expanded.branch = handles.branch
-  if (!expanded.worktree && handles.worktree !== null) expanded.worktree = handles.worktree
+  const selected = selectChangeTreeHandles(namedTreeHandles(stored), handles)
+  for (const name of TREE_ARGUMENT_NAMES) {
+    if (!declared.has(name)) continue
+    const value = selected[name]
+    if (value === null) delete expanded[name]
+    else expanded[name] = value
+  }
   return expanded
 }
 
-/** Own the stored-cursor-arguments to workflow-composition-arguments conversion. */
-export async function expandedCursorArguments(input: {
+type CursorArgumentInput = {
   stored: Record<string, string>
   workflow: string
   project: string
@@ -56,15 +48,33 @@ export async function expandedCursorArguments(input: {
   selection?: WorkflowSelection
   autonomy?: WorkflowAutonomyResolution
   resolveChange?: WorkflowChangeTreeResolver
-}): Promise<ExpandedCursorArguments> {
-  const boundChange = typeof input.stored.change === 'string' ? input.stored.change.trim() : ''
-  if (!boundChange) return { args: input.stored, boundChange: null, treeState: 'resolved' }
+  rowChange?: string | null
+}
+
+export async function expandedCursorArguments(
+  input: CursorArgumentInput,
+): Promise<ExpandedCursorArguments> {
+  return (await readCursorArguments(input)).expanded
+}
+
+/** Read the recorded handles once for both rendering and argument storage. */
+export async function readCursorArguments(input: CursorArgumentInput): Promise<{
+  expanded: ExpandedCursorArguments
+  recordedTree: ChangeTreeHandles | null
+}> {
+  const storedChange = input.stored.change
+  const boundChange =
+    input.rowChange ?? (typeof storedChange === 'string' ? storedChange.trim() : '')
+  if (!boundChange)
+    return {
+      expanded: { args: input.stored, boundChange: null, treeState: 'resolved' },
+      recordedTree: null,
+    }
 
   const database = input.database ?? db()
-  const withoutHandles = expandChangeBoundArguments(input.stored, {
-    branch: null,
-    worktree: null,
-  })
+  const stored = { ...input.stored, change: boundChange }
+  const withoutHandles = { ...input.stored }
+  delete withoutHandles.change
   const shape = composeWorkflow(
     input.workflow,
     input.project,
@@ -75,26 +85,26 @@ export async function expandedCursorArguments(input: {
     input.autonomy,
   )
   const declared = new Set(shape.declaredArguments.map(({ name }) => name))
-  const resolveChange =
-    input.resolveChange ??
-    ((project: string, change: string) => recordedChangeTreeResolver(project, change, database))
+  const resolveChange = changeTreeResolver(database, input.resolveChange)
   let handles: ChangeTreeHandles | null
   try {
     handles = await resolveChange(input.project, boundChange)
   } catch {
-    return { args: withoutHandles, boundChange, treeState: 'unseen' }
+    return {
+      expanded: { args: withoutHandles, boundChange, treeState: 'unseen' },
+      recordedTree: null,
+    }
   }
-  const relevant = {
-    branch: declared.has('branch') ? (handles?.branch ?? null) : null,
-    worktree: declared.has('worktree') ? (handles?.worktree ?? null) : null,
-  }
-  const needsHandle = declared.has('branch') || declared.has('worktree')
+  const args = expandChangeBoundArguments(stored, handles, declared)
+  const resolved = TREE_ARGUMENT_NAMES.some((name) => declared.has(name) && args[name])
+  const treeNotice = namedTreeHandlesNotice(namedTreeHandles(stored), handles)
   return {
-    args: expandChangeBoundArguments(input.stored, relevant),
-    boundChange,
-    treeState:
-      handles === null || (needsHandle && relevant.branch === null && relevant.worktree === null)
-        ? 'absent'
-        : 'resolved',
+    expanded: {
+      args,
+      boundChange,
+      treeState: resolved ? 'resolved' : 'absent',
+      ...(treeNotice ? { treeNotice } : {}),
+    },
+    recordedTree: handles,
   }
 }

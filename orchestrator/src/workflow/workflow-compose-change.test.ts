@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
+import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import type {
   KeyedLifecycleChangeRecord,
   LifecycleChangeRecord,
@@ -13,9 +14,11 @@ import type { RecordLifecycleClient } from '../record/record-api-client-lifecycl
 import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
 import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { planTaskComposeChange, planTaskComposeOpensChange } from './workflow-compose-change.ts'
-import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import { insertWorkflowCursor } from './workflow-cursor-compose.ts'
 import { selectWorkflowCommandCursor } from './workflow-cursor-selection.ts'
+import { cursorComposition } from './workflow-cursor-serve.ts'
+import { workflowCursorBoundChange } from './workflow-cursor-worktrees.ts'
+import { renderWorkflowComposition } from './workflow-render.ts'
 import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
 import { composeWorkflow } from './workflows.ts'
 
@@ -177,7 +180,7 @@ test('a held compose take surfaces change.lease-held with its holder', async () 
   })
 })
 
-test('a composed feature cursor stores its lifecycle change binding', async () => {
+test('a composed feature cursor keeps its named branch and follows the recorded worktree', async () => {
   const d = hostedDatabase()
   const selected = change()
   const renews: unknown[] = []
@@ -196,13 +199,16 @@ test('a composed feature cursor stores its lifecycle change binding', async () =
       ],
     }),
   }
-  const composition = composeWorkflow(
-    'plan-task',
-    'fixture',
-    'feature',
-    { key: selected.taskKey },
-    d,
+  d.query(`UPDATE workflow_version SET definition=json_insert(definition,
+    '$.arguments[#]', json(?), '$.arguments[#]', json(?)) WHERE space_id=?`).run(
+    JSON.stringify({ name: 'branch', description: 'Branch' }),
+    JSON.stringify({ name: 'worktree', description: 'Worktree' }),
+    destination.destinationSpaceId,
   )
+  const recorded = { branch: 'managed-plan', worktree: '/trees/plan' }
+  const named = { key: selected.taskKey, branch: 'named-plan', worktree: recorded.worktree }
+  const resolveChange = async () => recorded
+  const composition = composeWorkflow('plan-task', 'fixture', 'feature', named, d)
   const context = {
     session: 'session',
     taskRecordId: crypto.randomUUID(),
@@ -219,8 +225,19 @@ test('a composed feature cursor stores its lifecycle change binding', async () =
     false,
     undefined,
     async () => [],
+    resolveChange,
   )
   expect(workflowCursorBoundChange(row.args)).toBe(selected.id)
+  expect(JSON.parse(row.args)).toEqual({
+    key: selected.taskKey,
+    branch: named.branch,
+    change: selected.id,
+  })
+  const resumed = await cursorComposition(row, d, undefined, resolveChange)
+  expect(resumed.arguments).toEqual(named)
+  expect(renderWorkflowComposition(resumed)).toContain(
+    `Using branch "named-plan" named here; ${PLATFORM_NAME} recorded "managed-plan".`,
+  )
   const identity = {
     project: 'fixture',
     workflow: 'plan-task',

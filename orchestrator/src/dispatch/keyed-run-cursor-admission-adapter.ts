@@ -68,7 +68,11 @@ type AdmitKeyedTurnInput = {
 }
 
 /** Admit one later turn using its chain root's key, project, cursor binding and carried pass. */
-export async function admitKeyedTurn(input: AdmitKeyedTurnInput) {
+export async function admitKeyedTurn(input: AdmitKeyedTurnInput): Promise<{
+  warning: string | null
+  binding: { cursorRecordId: string; stepSlug: string } | undefined
+  project?: string
+}> {
   const rootId = rootRunRecordId(input.runId)
   const facts = inheritedRunFacts(rootId)
   const project = facts.project_record_id ? projectByRecordId(facts.project_record_id) : null
@@ -96,6 +100,7 @@ export async function admitKeyedTurn(input: AdmitKeyedTurnInput) {
   return {
     warning: decision.kind === 'allow-with-override' ? decision.warning : null,
     binding: decision.kind === 'allow' ? decision.binding : undefined,
+    ...(decision.kind === 'allow' && decision.binding && project ? { project: project.name } : {}),
   }
 }
 

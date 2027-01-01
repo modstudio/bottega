@@ -42,6 +42,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-cursor-trail.ts', ['./workflow-definition.ts']),
   module('orchestrator/src/workflow/workflow-cursor-format.ts', [
+    './workflow-tree-handles.ts',
     '../../../shared/brand.ts',
     './workflow-cursor-trail.ts',
     './workflow-cursor-transition.ts',
@@ -65,6 +66,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-binding.ts', [
+    './current-flow.ts',
     './flow-cursor-row.ts',
     '../../../shared/brand.ts',
     'bun:sqlite',
@@ -216,6 +218,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-stage-exit-ports.ts',
   ]),
   module('orchestrator/src/workflow/workflow-lifecycle-attempt.ts', [
+    './workflow-cursor-worktrees.ts',
     '../../../shared/lifecycle-contract.ts',
     '../../../shared/lifecycle-stages.ts',
     '../lifecycle/lifecycle-next.ts',
@@ -245,6 +248,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-stage-exit-close.ts', [
+    './workflow-cursor-worktrees.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../project/projects.ts',
@@ -812,6 +816,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../../../shared/bounded-process.ts',
   ]),
   module('orchestrator/src/workflow/workflow-change-close.ts', [
+    './workflow-cursor-worktrees.ts',
     '../lifecycle/change-label.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
@@ -934,14 +939,20 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-task-claim.ts',
     './workflow-lease-renewal.ts',
   ]),
+  module('orchestrator/src/workflow/workflow-tree-handles.ts', []),
   module('orchestrator/src/workflow/workflow-cursor-worktrees.ts', [
+    './flow-cursor-row.ts',
+    './workflow-tree-handles.ts',
     'bun:sqlite',
+    '../../../shared/brand.ts',
     'node:fs',
     'node:path',
     '../database/db.ts',
     '../lifecycle/lifecycle-service.ts',
     '../project/project-read.ts',
     '../record/record-api-client.ts',
+    '../record/record-api-client-lifecycle.ts',
+    '../record/record-api-client-paths.ts',
     '../record/record-api-client-task-flow.ts',
     '../record/record-task-flow-write-target.ts',
     './task-flow-save.ts',
@@ -952,6 +963,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../record/lifecycle-client-selection.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-change-arguments.ts', [
+    './workflow-tree-handles.ts',
     'bun:sqlite',
     '../database/db.ts',
     './autonomy.ts',

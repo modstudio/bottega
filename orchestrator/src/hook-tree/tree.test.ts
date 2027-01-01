@@ -263,7 +263,7 @@ describe('tree create through a change', () => {
   }
 
   test('a keyed tree has change identity and measured provisioning', async () => {
-    const path = await create()
+    const { path } = await create()
     const change = record.changes[0]
     expect(change).toMatchObject({ projectId, taskKey: key })
     const identity = treeIdentity(change!, { path: repo, branchTemplate })
@@ -350,13 +350,13 @@ describe('tree create through a change', () => {
       }),
     ])
 
-    const retried = await create()
+    const { path: retried } = await create()
     expect(existsSync(retried)).toBeTrue()
     expect(runRows().at(-1)).toMatchObject({ status: 'ok', worktree: retried })
   })
 
   test('requested close-out keeps a tree create checkout without a workflow cursor', async () => {
-    const path = await create()
+    const { path } = await create()
     const [run] = runRows() as { record_id: string; status: string }[]
     expect(run!.status).toBe('ok')
     expect(await openCursorWorktrees()).toEqual([])
@@ -392,7 +392,7 @@ describe('tree create through a change', () => {
   })
 
   test('tree create reserves a port block and tree remove releases it with the tree and empty branch', async () => {
-    const path = await create()
+    const { path } = await create()
     const change = record.changes[0]
     const run = runRows()[0] as { record_id: string }
     expect(record.openClaims()).toEqual([

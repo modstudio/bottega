@@ -395,7 +395,7 @@ describe('workflow prompts on the wire', () => {
     expect(text).toContain('--arg key=STAR-4291')
   })
 
-  test('plan-task leaves a correct named map unchanged', async () => {
+  test('plan-task keeps the named task and renders its cursor reference', async () => {
     upsertProject({
       recordId: newRecordId(),
       name: 'prompt-fixture',
@@ -413,6 +413,9 @@ describe('workflow prompts on the wire', () => {
 
     expect(text.startsWith('read "')).toBe(false)
     expect(text).toContain('Plan a task — Feature')
-    expect(text).toContain('args {"key":"STAR-4291"}')
+    expect(text).toContain('STAR-4291')
+    expect(text).toMatch(/cursor \d+/)
+    expect(text).not.toContain('args {')
+    expect(text).not.toContain('--arg key=')
   })
 })

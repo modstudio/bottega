@@ -45,7 +45,6 @@ import { planTaskComposeChange } from './workflow-compose-change.ts'
 import { decidePlanTaskNoteProvenance } from './workflow-compose-note-provenance.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { storedCursorAutonomyForComposition } from './workflow-cursor-autonomy.ts'
-import { changeBoundCursorArguments } from './workflow-cursor-binding.ts'
 import {
   findWorkflowCursor,
   type SelectableCursorRow,
@@ -54,6 +53,12 @@ import {
 import { refuseUnlinkedCursorLabelCollision } from './workflow-cursor-task-reference.ts'
 import { closedStepsFromTrail } from './workflow-cursor-trail.ts'
 import { cursorOwnerAfter, decideCursorStart } from './workflow-cursor-transition.ts'
+import {
+  changeTreeResolver,
+  lifecycleChangeTreeHandles,
+  omitMatchingTreeArguments,
+  type WorkflowChangeTreeResolver,
+} from './workflow-cursor-worktrees.ts'
 import {
   closeExploreForLifecycle,
   type FinishExploreLifecycle,
@@ -509,6 +514,26 @@ async function recoverComposeConflict(
   )
 }
 
+async function composeChangeTree(
+  composition: Composition,
+  changeId: string,
+  context: WorkflowCursorContext,
+  database: Database,
+  resolveChange?: WorkflowChangeTreeResolver,
+) {
+  try {
+    if (!resolveChange && context.lifecycleClient && context.lifecycleDestination)
+      return await lifecycleChangeTreeHandles(
+        context.lifecycleClient,
+        context.lifecycleDestination,
+        changeId,
+      )
+    return await changeTreeResolver(database, resolveChange)(composition.project, changeId)
+  } catch {
+    return null
+  }
+}
+
 export async function insertWorkflowCursor(
   composition: Composition,
   context: WorkflowCursorContext,
@@ -518,6 +543,7 @@ export async function insertWorkflowCursor(
   keylessSiblingRetry = false,
   inheritance?: WorkflowComposeInheritance,
   listNotes: ListWorkflowNotesPort = listPromotedNotesForWorkflow,
+  resolveChange?: WorkflowChangeTreeResolver,
 ): Promise<SelectableCursorRow> {
   const refusal = workflowComposeBranchRefusal({
     workflow: composition.workflow.slug,
@@ -541,10 +567,16 @@ export async function insertWorkflowCursor(
     lifecycle: context.lifecycleClient,
     destination: context.lifecycleDestination,
   })
+  const handles = changeId
+    ? await composeChangeTree(composition, changeId, context, database, resolveChange)
+    : null
   const boundComposition = changeId
     ? {
         ...composition,
-        arguments: changeBoundCursorArguments(composition.arguments, changeId),
+        arguments: omitMatchingTreeArguments(
+          { ...composition.arguments, change: changeId },
+          handles,
+        ),
       }
     : composition
   const facts = await readComposeFacts(

@@ -8,7 +8,7 @@ import type {
 import { isEngineOwnedLifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { nextAttemptNumber } from '../lifecycle/lifecycle-next.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
-import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
+import { workflowCursorBoundChange } from './workflow-cursor-worktrees.ts'
 
 export type WorkflowLifecycleAttemptPorts = {
   getChange(id: string): Promise<LifecycleChangeRecord>

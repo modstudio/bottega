@@ -214,7 +214,20 @@ test('clears every open cursor worktree pointer at a removed path and records th
     'running',
   )
 
-  const hostedStages = [...ids, unrelated, changeBound].map((id) => hostedCursorStageFixture(d, id))
+  const namedPath = `${path}-named`
+  const namedChangeId = newRecordId()
+  const namedChange = newRecordId()
+  insert.run(
+    namedChange,
+    workflowVersionRecordId(d),
+    catalogueVersionRecordId(d),
+    JSON.stringify({ change: namedChangeId, worktree: namedPath }),
+    'running',
+  )
+
+  const hostedStages = [...ids, unrelated, changeBound, namedChange].map((id) =>
+    hostedCursorStageFixture(d, id),
+  )
   const previousRecordUrl = process.env.BOTTEGA_RECORD_API_URL
   process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
   d.query(
@@ -233,15 +246,40 @@ test('clears every open cursor worktree pointer at a removed path and records th
     }),
   }
   const resolveChange = async (_project: string, requestedChange: string) =>
-    requestedChange === changeId ? { branch: 'DEV-2908-work', worktree: path } : null
+    requestedChange === changeId
+      ? { branch: 'DEV-2908-work', worktree: path }
+      : { branch: 'other', worktree: '/trees/recorded-other' }
 
   try {
+    expect(
+      await openCursorWorktreesAtSpellings(
+        [namedPath, '/trees/recorded-other'],
+        guarded,
+        client,
+        resolveChange,
+      ),
+    ).toEqual([
+      expect.objectContaining({ number: 6, worktree: namedPath }),
+      expect.objectContaining({ number: 6, worktree: '/trees/recorded-other' }),
+    ])
+    expect(
+      await openCursorWorktreesAtSpellings([namedPath], guarded, client, async () => ({
+        branch: 'other',
+        worktree: namedPath,
+      })),
+    ).toEqual([
+      expect.objectContaining({ number: 5, worktree: namedPath }),
+      expect.objectContaining({ number: 6, worktree: namedPath }),
+    ])
     expect(await openCursorWorktreesAtSpellings([path], guarded, client, resolveChange)).toEqual([
       expect.objectContaining({ number: 1, project: 'fixture', worktree: path }),
       expect.objectContaining({ number: 2, project: 'fixture', worktree: path }),
       expect.objectContaining({ number: 5, project: 'fixture', worktree: path }),
     ])
     expect(await clearOpenCursorWorktreesAtPath([path], guarded, client, resolveChange)).toBe(2)
+    expect(await clearOpenCursorWorktreesAtPath([namedPath], guarded, client, resolveChange)).toBe(
+      0,
+    )
   } finally {
     if (previousRecordUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
     else process.env.BOTTEGA_RECORD_API_URL = previousRecordUrl
@@ -265,6 +303,10 @@ test('clears every open cursor worktree pointer at a removed path and records th
   expect(hostedStages[3]!.stage.closedStepNotes).toEqual([])
   expect(hostedStages[4]!.stage.arguments).toEqual({ change: changeId })
   expect(hostedStages[4]!.stage.closedStepNotes).toEqual([])
+  expect(hostedStages[5]!.stage.arguments).toEqual({
+    change: namedChangeId,
+    worktree: namedPath,
+  })
 })
 
 test('open keyless cursor reader excludes a done cursor and task-bound cursor', async () => {

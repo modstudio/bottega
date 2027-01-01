@@ -173,11 +173,12 @@ async function decideFloorsForCursor(
   requireRuling = false,
   selfRulingId?: number,
   callerSession?: string | null,
-  /** Where change-built is measured when the cursor's own arguments name no branch. */
+  composedArgs?: Record<string, string>,
+  /** The target handles offered when closing an unbound handoff source. */
   changeArgs?: Record<string, string>,
 ): Promise<FloorDecision> {
   const foreignOwner = foreignCursorOwner(row, callerSession)
-  const args = JSON.parse(row.args) as Record<string, string>
+  const args = composedArgs ?? (JSON.parse(row.args) as Record<string, string>)
   const declaredEvidenceFloors = floors.filter(({ kind }) => kind !== 'review-owed')
   const taskRows = declaredEvidenceFloors.some(({ kind }) => kind === 'descendants-closed')
     ? await readDescendantTaskFacts(row.project, row.workflow_key)

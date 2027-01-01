@@ -43,7 +43,10 @@ import {
   decideStepOutcome,
   workflowStepConditionText,
 } from './workflow-cursor-transition.ts'
-import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
+import {
+  suppliedCursorTreeArguments,
+  type WorkflowChangeTreeResolver,
+} from './workflow-cursor-worktrees.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { refuseFinishWithLiveWriter } from './workflow-finish-live-writer-adapter.ts'
 import {
@@ -255,6 +258,7 @@ async function closeFloorsForStep(
   }
   const unbound = await closeUnboundStep({
     row,
+    arguments: composition.arguments,
     currentStep,
     evidence,
     ports,
@@ -725,7 +729,7 @@ export async function nextWorkflowStep(
     adoptLinkedTask(row, args, context)
     return nextWorkflowStepImpl(
       row,
-      args,
+      await suppliedCursorTreeArguments(row, args, d, resolveChange),
       note,
       context,
       evidence,

@@ -305,6 +305,39 @@ function composeRefusals(
   )
 
   test(
+    'starting an open flow again accepts the branch its recorded tree holds',
+    run(async (compose, record) => {
+      const opened = await compose.composeWith({})
+      const { items } = await record.listLifecycleChanges(
+        { projectId: projectId(), taskKey: compose.keyFor('DEV-3137'), open: true },
+        destination,
+      )
+      const change = items[0]!
+      await record.writeLifecycleResourceIntent(
+        change.id,
+        {
+          epoch: change.epoch,
+          session: compose.sessionFor(session),
+          machine: 'fixture-machine',
+          kind: 'tree',
+          path: '/trees/recorded',
+          branch: 'recorded',
+          desired: 'present',
+          observed: 'present',
+        },
+        destination,
+      )
+      expect((await compose.composeWith({ branch: 'recorded' })).cursor).toMatchObject({
+        id: opened.cursor!.id,
+        opened: false,
+      })
+      await expect(compose.composeWith({ branch: 'second' })).rejects.toThrow(
+        'other values for branch',
+      )
+    }),
+  )
+
+  test(
     'any workflow started without a task stays in the explore stage',
     run(async (compose, record) => {
       const opened = await compose.renameWorkflow('review')

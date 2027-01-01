@@ -5,12 +5,12 @@ import { projectByName } from '../orchestrator/src/project/project-read.ts'
 import { registerStandardRuntime } from '../orchestrator/src/runtime/runtime-registration.ts'
 import { selectedStepCatalogue } from '../orchestrator/src/workflow/step-catalogue.ts'
 import type { CatalogueStep } from '../orchestrator/src/workflow/step-catalogue-definition.ts'
-import { workflowCursorBoundChange } from '../orchestrator/src/workflow/workflow-cursor-change-arguments.ts'
 import { listWorkflowCursors } from '../orchestrator/src/workflow/workflow-cursor-list.ts'
 import {
   type ClosedStep,
   closedStepsFromTrail,
 } from '../orchestrator/src/workflow/workflow-cursor-trail.ts'
+import { workflowCursorBoundChange } from '../orchestrator/src/workflow/workflow-cursor-worktrees.ts'
 import type { WorkflowLifecycleAttemptPorts } from '../orchestrator/src/workflow/workflow-lifecycle-attempt.ts'
 import { productionWorkflowLifecycleAttemptPorts } from '../orchestrator/src/workflow/workflow-lifecycle-attempt-ports.ts'
 import { workflowReadSpaceFor } from '../orchestrator/src/workflow/workflow-read-space.ts'

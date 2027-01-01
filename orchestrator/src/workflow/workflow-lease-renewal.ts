@@ -29,7 +29,7 @@ import type { FlowCursorRow } from './flow-cursor-row.ts'
 import { flowProjectClient, readFlowPosition } from './flow-cursor-store.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
-import { listedRowChange } from './workflow-cursor-change-arguments.ts'
+import { rowChange } from './workflow-cursor-worktrees.ts'
 
 function handleHeldLease(
   change: Pick<LifecycleChangeRecord, 'taskKey' | 'number'>,
@@ -108,7 +108,7 @@ async function boundCursorTarget(input: LeaseRenewal) {
 }
 
 export async function renewBoundCursorLease(input: LeaseRenewal): Promise<number | undefined> {
-  const changeId = listedRowChange(input.row)
+  const changeId = rowChange(input.row)
   if (!changeId) return
   if (!input.session && input.row.workflow_key)
     throw new Error(

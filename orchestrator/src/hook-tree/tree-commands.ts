@@ -21,7 +21,7 @@ export async function treeCreateCommand(
       `cwd ${options.cwd} is not inside a registered project; run ${PLATFORM_SLUG} project list and retry with --cwd inside one of its paths`,
     )
   }
-  const path = await createHookTree({ ...options, key })
+  const { path, branch, changeId } = await createHookTree({ ...options, key })
   presentation.writePath(path)
   let result: Awaited<ReturnType<typeof bindTaskKeyWorktree>>
   try {
@@ -29,6 +29,8 @@ export async function treeCreateCommand(
       project: project.name,
       key,
       worktree: path,
+      branch,
+      change: changeId,
     })
   } catch (error) {
     presentation.error(

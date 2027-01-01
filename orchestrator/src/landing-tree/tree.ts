@@ -278,6 +278,7 @@ async function finishLandingTreeOpen(
   recordId: string,
   startedAt: string,
   changeId?: string | null,
+  project?: string,
 ): Promise<string | undefined> {
   adoptCoordinatorRunsForLanding(root, database)
   writeTransaction(() => {
@@ -302,6 +303,7 @@ async function finishLandingTreeOpen(
     database,
     bindCursorArguments,
     changeId,
+    project,
   )
 }
 
@@ -311,9 +313,13 @@ export async function landingTreeCursorBindingWarning(
   database: Database,
   bind: typeof bindCursorArguments = bindCursorArguments,
   changeId?: string | null,
+  project?: string,
 ): Promise<string | undefined> {
   try {
-    const result = await bind({ cursorRecordId, worktree, change: changeId }, database)
+    const result = await bind(
+      { cursorRecordId, worktree, change: changeId, ...(project ? { project } : {}) },
+      database,
+    )
     return result.action === 'refused' ? result.warning : undefined
   } catch (error) {
     return `workflow cursor ${cursorRecordId} argument binding failed: ${String((error as Error)?.message ?? error)}`
@@ -326,6 +332,7 @@ async function finishCreatedLandingTree(input: {
   tip: string
   runRecordId: string
   projectPath: string
+  project: string
   cursorRecordId: string | null
   root: LandingTreeRunRow
   database: Database
@@ -365,6 +372,7 @@ async function finishCreatedLandingTree(input: {
     input.runRecordId,
     input.startedAt,
     input.changeId,
+    input.project,
   )
   return { path: input.created.path, branch: input.branch, tip: input.tip, warning }
 }
@@ -695,6 +703,7 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       tip: plan.tip,
       runRecordId: inserted.record_id,
       projectPath: project.path,
+      project: project.name,
       cursorRecordId: latest.cursor_record_id,
       root,
       database,

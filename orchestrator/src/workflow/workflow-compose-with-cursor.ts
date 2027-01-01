@@ -28,7 +28,10 @@ import {
 } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
 import { decideCursorStart } from './workflow-cursor-transition.ts'
-import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
+import {
+  suppliedCursorTreeArguments,
+  type WorkflowChangeTreeResolver,
+} from './workflow-cursor-worktrees.ts'
 import type { FinishExploreLifecycle } from './workflow-explore-lifecycle-close.ts'
 import { handoffGraduatingExplore } from './workflow-handoff.ts'
 import type { CursorSummary } from './workflow-handoff-types.ts'
@@ -212,7 +215,12 @@ async function composeLegacyResult(
   let row!: SelectableCursorRow
   if (handedOff) row = handedOff.row
   else if (existing && start === 'reuse')
-    row = await reuseWorkflowCursor(existing, args, context, d)
+    row = await reuseWorkflowCursor(
+      existing,
+      await suppliedCursorTreeArguments(existing, args, d, resolveChange),
+      context,
+      d,
+    )
   else
     row = await insertWorkflowCursor(
       composition,
@@ -223,6 +231,7 @@ async function composeLegacyResult(
       false,
       undefined,
       listNotes,
+      resolveChange,
     )
   if (adopted)
     await followTaskCursorClaim(

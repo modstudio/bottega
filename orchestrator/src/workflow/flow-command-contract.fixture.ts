@@ -14,6 +14,7 @@ import { identity } from '../record/record-api-identity.fixture.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { isFlowCursor } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
+import { flowTreeCommandCases, proveShippingFlow } from './flow-shipping-contract.fixture.ts'
 import { flowTaskContract } from './flow-task-contract.fixture.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
@@ -137,19 +138,30 @@ export async function open(
   projectId: string,
   pin: Pin,
   owner = session,
+  args: Record<string, string> = pinArguments,
+  shippingKey?: string,
 ) {
   const destination = { destinationSpaceId: '' }
-  const change = await client.openLifecycleFlow(
+  const opened = await client.openLifecycleFlow(
     { projectId, session: owner, machine: 'fixture-machine' },
     destination,
   )
+  const change = shippingKey
+    ? await client.assignLifecycleFlow(
+        { id: opened.id, taskKey: shippingKey, kind: 'fix', session: owner, epoch: opened.epoch },
+        destination,
+      )
+    : opened
+  const pinnedSteps = shippingKey
+    ? steps.map((step) => ({ ...step, lifecycle: 'review' as const }))
+    : steps
   const flow = flowCursorStore(client, destination, { project, taskRecordId: null }, () => ({
     workflow: { slug, version: 1 },
     catalogue: { version: 1 },
     mode: { slug: 'default' },
-    steps,
+    steps: pinnedSteps,
   }))
-  await flow.start(change, { ...pin, arguments: pinArguments, stepPlan: null }, steps[0]!)
+  await flow.start(change, { ...pin, arguments: args, stepPlan: null }, pinnedSteps[0]!)
   return change
 }
 
@@ -784,6 +796,7 @@ export function flowCommandContract(
 ) {
   if (localDatabase) cursorRequestContract(client, localDatabase, seed)
   assignmentContract(client, projectId, seed, expire, store, localDatabase)
+  namedShippingFlowContract(client, projectId, seed, store, localDatabase)
   const verbs = [
     'advance',
     'abandon',
@@ -952,4 +965,45 @@ async function takeoverCommand({
       : `Took over flow ${cursor} from session ${session}, whose hold ended at ${expired.leaseUntil}.`,
   )
   expect((await record.getLifecycleChange(change.id, destination)).epoch).toBe(change.epoch + 1)
+}
+
+function namedShippingFlowContract(
+  client: () => RecordLifecycleClient,
+  projectId: () => string,
+  seed: Seed,
+  store: 'local' | 'hosted',
+  localDatabase?: () => Database,
+) {
+  flowTreeCommandCases(async (use) => {
+    const d = localDatabase?.() ?? migratedTestDatabase()
+    const record = client()
+    const pin = seed()
+    const id = projectId()
+    try {
+      d.run('UPDATE project SET name=?, stack=?, settings=? WHERE record_id=?', [
+        project,
+        'bun',
+        JSON.stringify({ docs: { protocol: 'orch-docs' } }),
+        fixtureProjectRecordId(d),
+      ])
+      const taskFlowClient = store === 'hosted' ? setupHosted(d, id, record, []) : undefined
+      seedDefinitions(d, pin)
+      const fixture = {
+        d,
+        record,
+        project,
+        session,
+        taskFlowClient,
+        open: (args: Record<string, string>, key?: string) =>
+          open(record, id, pin, session, args, key),
+      }
+      await use({
+        ...fixture,
+        ship: () => proveShippingFlow({ ...fixture, pin, definition, steps, slug, artifact }),
+      })
+    } finally {
+      if (store === 'hosted') installRecordApiClient(null)
+      if (!localDatabase) d.close()
+    }
+  })
 }

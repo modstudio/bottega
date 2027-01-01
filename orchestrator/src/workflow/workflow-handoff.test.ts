@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { decideKeyedRunCursorAdmission } from '../dispatch/keyed-run-cursor-admission.ts'
@@ -8,13 +8,20 @@ import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { resolveCarriedAttachments } from '../run/run-carried-attachments.ts'
+import {
+  productionStepCatalogue,
+  promoteStepCatalogueLocal,
+  setStepCatalogueLocal,
+} from './step-catalogue.ts'
 import { taskFlowHandoffLinks, taskFlowReadStore } from './task-flow-store.ts'
+import { workflowArgs } from './workflow-command-arguments.ts'
 import { awaitWorkflowRuling, composeWorkflowWithCursor } from './workflow-cursor.ts'
 import { adoptWorkflowTask } from './workflow-cursor-adoption.ts'
 import { bindCursorArguments } from './workflow-cursor-binding.ts'
 import { unresolvedHubTaskKeyRefusal } from './workflow-cursor-format.ts'
 import { workflowCursorHandoffLinks } from './workflow-cursor-list.ts'
 import { resolveWorkflowCursorContext } from './workflow-cursor-selection.ts'
+import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import {
   admissionEnforcingTaskClaimPorts,
   attachWorkflowFloorArtifact,
@@ -23,6 +30,7 @@ import {
   testPorts,
 } from './workflow-cursor-test.fixture.ts'
 import { resolveWorkflowCursorSuccessor } from './workflow-cursor-transition.ts'
+import { openCursorWorktrees } from './workflow-cursor-worktrees.ts'
 import { handoffWorkflow } from './workflow-handoff.ts'
 import { attachWorkflowTextByHandle, showWorkflowText } from './workflow-text.ts'
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
@@ -96,12 +104,20 @@ const refusalContext = {
   taskStatusCategory: 'active',
 }
 
-async function refusalFixture(target = 'handoff-target') {
+async function refusalFixture(target = 'handoff-target', source = 'handoff-source') {
   const d = database()
-  install(d, 'handoff-source', ['lens', 'score'])
-  install(d, target, ['score'])
+  if (source === 'plan-task') {
+    const catalogue = productionStepCatalogue(d).definition
+    const steps = catalogue.steps.map((step) =>
+      step.slug === 'lens' ? { ...step, body: 'Review {{branch}} from {{worktree}}.' } : step,
+    )
+    const draft = setStepCatalogueLocal({ ...catalogue, steps }, 'shipping fixture', 'test', d)
+    promoteStepCatalogueLocal(draft.n, 'shipping fixture', 'test', d)
+  }
+  install(d, source, ['lens', 'score'])
+  install(d, target, [source === 'plan-task' ? 'lens' : 'score'])
   const opened = await composeWorkflowWithCursor(
-    'handoff-source',
+    source,
     'fixture',
     'default',
     refusalArgs,
@@ -109,6 +125,10 @@ async function refusalFixture(target = 'handoff-target') {
     d,
     {},
     {},
+    undefined,
+    undefined,
+    undefined,
+    async () => [],
   )
   const cursor = opened.cursor!.id
   const row = (await taskFlowReadStore(d).stageByHandle('fixture', cursor))!
@@ -215,9 +235,107 @@ test('change-bound handoff checks the source stage exit and writes its attempt b
   })()
 
   expect(writes).toEqual([expect.objectContaining({ stage: 'review', outputs: [], attempt: 1 })])
+  expect(result.treeNotice).toBeUndefined()
   const target = await taskFlowReadStore(fixture.d).stageByHandle('fixture', result.cursor)
   expect(target).toMatchObject({ handed_off_from_record_id: fixture.row.record_id })
   expect(JSON.parse(target!.args)).toEqual({ key: refusalArgs.key, change: 'change-handoff' })
+})
+
+test.each([
+  ['without a recorded tree', null],
+  ['inside the recorded tree', { branch: 'managed-ship', worktree: '/outside/tree' }],
+] as const)('a plan cursor hands off a named branch to ship-task %s', async (_case, recorded) => {
+  const fixture = await refusalFixture('ship-task', 'plan-task')
+  install(fixture.d, 'handoff-target', ['score'])
+  const change = newRecordId()
+  await bindCursorArguments({ cursorRecordId: fixture.row.record_id, change }, fixture.d)
+  fixture.row = (await taskFlowReadStore(fixture.d).stageByHandle('fixture', fixture.cursor))!
+  const named = workflowArgs([
+    '--arg',
+    `key=${refusalArgs.key}`,
+    '--arg',
+    `branch=${refusalArgs.branch}`,
+    '--arg',
+    'worktree=/outside/tree',
+  ]) as typeof refusalArgs
+  const resolveChange = async () => recorded
+  const result = await handoffCall(fixture, {
+    workflow: 'ship-task',
+    args: named,
+    resolveChange,
+    commitCount: () => 1,
+    stageExitPorts: {
+      read: async () => ({ met: true, description: 'review admitted', remedy: '' }),
+    },
+    lifecycleAttemptPorts: {
+      getChange: async () => ({ epoch: 1 }) as never,
+      attempts: async () => [],
+      write: async () => {},
+      recordFailure: () => {},
+    },
+  })()
+  const target = (await taskFlowReadStore(fixture.d).stageByHandle('fixture', result.cursor))!
+  expect(JSON.parse(target.args)).toEqual(
+    recorded ? { key: named.key, branch: named.branch, change } : { ...named, change },
+  )
+  if (!recorded)
+    expect(await openCursorWorktrees(fixture.d)).toContainEqual(
+      expect.objectContaining({ number: result.cursor, worktree: named.worktree }),
+    )
+  const served = await getWorkflowStepWithCursor(
+    'ship-task',
+    'fixture',
+    target.step_slug,
+    { key: named.key },
+    'default',
+    refusalContext,
+    fixture.d,
+    {},
+    target.id,
+    undefined,
+    undefined,
+    resolveChange,
+  )
+  expect(served.body).toContain(`Review ${named.branch} from ${named.worktree}.`)
+  const notice = `Using branch "${named.branch}" named here; ${PLATFORM_NAME} recorded "managed-ship".`
+  expect(result.treeNotice).toBe(recorded ? notice : undefined)
+  expect(served.notice.split('\n').filter((line) => line.includes('named here'))).toEqual(
+    recorded ? [notice] : [],
+  )
+  const servedTarget = (await taskFlowReadStore(fixture.d).stageByHandle('fixture', target.id))!
+  const next = await handoffCall(
+    { ...fixture, row: servedTarget },
+    {
+      workflow: 'handoff-target',
+      args: named,
+      resolveChange,
+      stageExitPorts: {
+        read: async (request) => {
+          expect(request).toMatchObject({ branch: named.branch, worktree: named.worktree })
+          return { met: true, description: 'shipping branch admitted', remedy: '' }
+        },
+      },
+      lifecycleAttemptPorts: {
+        getChange: async () => ({ epoch: 1 }) as never,
+        attempts: async () => [],
+        write: async () => {},
+        recordFailure: () => {},
+      },
+    },
+  )()
+  if (!recorded) {
+    const newChange = newRecordId()
+    const successor = (await taskFlowReadStore(fixture.d).stageByHandle('fixture', next.cursor))!
+    expect(JSON.parse(successor.args)).toEqual({ ...named, change })
+    expect(
+      await bindCursorArguments(
+        { cursorRecordId: successor.record_id, change: newChange },
+        fixture.d,
+      ),
+    ).toEqual({ action: 'updated' })
+    const rebound = (await taskFlowReadStore(fixture.d).stageByRecordId(successor.record_id))!
+    expect(JSON.parse(rebound.args)).toEqual({ key: named.key, change: newChange })
+  }
 })
 
 test('change-bound handoff leaves both cursors unchanged when the source stage exit is unmet', async () => {

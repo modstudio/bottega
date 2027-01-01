@@ -116,7 +116,32 @@ describe('workflow cursor adapter', () => {
     )
   })
 
-  test('recompose persists and renders a rebound argument while refusing other conflicts', async () => {
+  test('recompose does not store the handles of the recorded tree as named ones', async () => {
+    const d = database()
+    await composeWorkflowWithCursor('flow', 'fixture', 'default', args, context, d, {}, {})
+    const bound = { key: args.key, change: 'change-822' }
+    d.run('UPDATE workflow_cursor SET args=?', [JSON.stringify(bound)])
+    const recomposed = await composeWorkflowWithCursor(
+      'flow',
+      'fixture',
+      'default',
+      args,
+      context,
+      d,
+      {},
+      {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      async () => ({ branch: args.branch, worktree: args.worktree }),
+    )
+    expect(recomposed.arguments).toMatchObject({ branch: args.branch, worktree: args.worktree })
+    const row = d.query('SELECT args FROM workflow_cursor').get() as { args: string }
+    expect(JSON.parse(row.args)).toEqual(bound)
+  })
+
+  test('recompose persists a rebound argument and renders commands using the cursor reference', async () => {
     const d = database()
     await composeWorkflowWithCursor('flow', 'fixture', 'default', args, context, d, {}, {})
 
@@ -133,7 +158,10 @@ describe('workflow cursor adapter', () => {
     )
 
     expect(recomposed.arguments.worktree).toBe('/tmp/reopened')
-    expect(renderWorkflowComposition(recomposed)).toContain('--arg worktree=/tmp/reopened')
+    const rendered = renderWorkflowComposition(recomposed)
+    expect(rendered).toContain('--cursor 1')
+    expect(rendered).not.toContain('--arg ')
+    expect(rendered).not.toContain('args {')
     const row = d.query('SELECT args,closed FROM workflow_cursor').get() as {
       args: string
       closed: string
