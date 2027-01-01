@@ -25,12 +25,7 @@ import {
   type HostedTaskWriteOptions,
   hostedTaskChangeSendOptions,
 } from '../task-write-destination.ts'
-import {
-  adoptTrackerPlansOn,
-  applyHostedCollectorPass,
-  planAdoptionRefusal,
-  sendTrackerPlans,
-} from './tracker-hosted-collector.ts'
+import { applyHostedCollectorPass, sendTrackerPlans } from './tracker-hosted-collector.ts'
 import { dropLocalTrackerRows, retireLocalTrackerRows } from './tracker-local-collector.ts'
 import {
   type ExistingTrackerTask,
@@ -38,6 +33,7 @@ import {
   trackerObservationTimes,
   trackerTaskDiffers,
 } from './tracker-observation-times.ts'
+import { adoptTrackerPlansOn, planAdoptionRefusal } from './tracker-plan-adoption.ts'
 import type { TrackerReadMode } from './tracker-read-mode.ts'
 import {
   recordTrackerPageSize,

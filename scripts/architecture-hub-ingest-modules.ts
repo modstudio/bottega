@@ -24,6 +24,10 @@ export const hubIngestModuleSpecs = [
     allowed: ['../../../shared/tracker-status-category.ts', '../../../shared/trackers.ts'],
   },
   {
+    file: 'hub/src/ingest/tracker-plan-adoption.ts',
+    allowed: ['bun:sqlite', '../db.ts', '../task-adoption.ts', './tracker-row-plan.ts'],
+  },
+  {
     file: 'hub/src/ingest/tracker-hosted-collector.ts',
     allowed: [
       'bun:sqlite',
@@ -93,7 +97,7 @@ export const hubIngestModuleSpecs = [
       '../project-record-id.ts',
       '../projects.ts',
       '../push-contract.ts',
-      '../task-adoption.ts',
+      './tracker-plan-adoption.ts',
       '../task-cache.ts',
       '../task-hosted-row.ts',
       '../task-identity.ts',

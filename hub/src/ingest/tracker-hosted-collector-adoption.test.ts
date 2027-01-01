@@ -10,7 +10,8 @@ import {
 import { db, writeTransaction } from '../db.ts'
 import type { PushedTask } from '../push-contract.ts'
 import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
-import { applyHostedCollectorPass, planAdoptionRefusal } from './tracker-hosted-collector.ts'
+import { applyHostedCollectorPass } from './tracker-hosted-collector.ts'
+import { planAdoptionRefusal } from './tracker-plan-adoption.ts'
 import { trackerTaskRowPlan } from './tracker-row-plan.ts'
 import { applyTrackerPlanOn, applyTrackerPlansOn, planTrackerTaskOn } from './trackers.ts'
 

@@ -421,9 +421,11 @@ function applyQuarantinableRow(
   conn.exec('SAVEPOINT hosted_change_row')
   try {
     const result = apply(conn)
-    if (result === 'pending-edit') retainSkippedQuarantinedChange(conn, feed, space, change)
-    else clearHostedChangeQuarantine(conn, feed, space, change)
+    const retained =
+      result === 'pending-edit' ? retainSkippedQuarantinedChange(conn, feed, space, change) : false
+    if (result !== 'pending-edit') clearHostedChangeQuarantine(conn, feed, space, change)
     conn.exec('RELEASE SAVEPOINT hosted_change_row')
+    if (retained) return 'quarantined'
     return result === true ? 'applied' : 'skipped'
   } catch (cause) {
     const constraint = rowDataError(cause)

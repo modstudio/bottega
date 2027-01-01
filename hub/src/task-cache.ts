@@ -411,10 +411,19 @@ export function applyHostedTaskRows(
   failureLabel = 'hosted task change',
 ) {
   let unsupportedSources = 0
+  let pendingTaskEdits = 0
   changes.tasks.forEach((row) => {
-    applySnapshotRow(conn, failureLabel, 'hub_task', row.id, row, (taskConn, taskRow) => {
-      if (!applyHostedTask(taskConn, taskRow)) unsupportedSources += 1
-    })
+    const result = applySnapshotRow(
+      conn,
+      failureLabel,
+      'hub_task',
+      row.id,
+      row,
+      (taskConn, taskRow) => {
+        if (!applyHostedTask(taskConn, taskRow)) unsupportedSources += 1
+      },
+    )
+    if (!row.deleted_at && result.kind === 'skipped') pendingTaskEdits += 1
   })
   if (unsupportedSources)
     console.error(
@@ -430,6 +439,7 @@ export function applyHostedTaskRows(
   changes.statusEvents.forEach((row) => {
     applySnapshotRow(conn, failureLabel, HOSTED_STATUS_EVENT_TABLE, row.id, row, applyStatusEvent)
   })
+  return { pendingTaskEdits }
 }
 
 function applySnapshotRow(

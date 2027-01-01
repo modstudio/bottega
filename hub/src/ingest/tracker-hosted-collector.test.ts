@@ -12,11 +12,8 @@ import { db, writeTransaction } from '../db.ts'
 import { DELETED_ON_HOSTED_RECORD_REASON } from '../hosted-delete.ts'
 import type { PushedTask } from '../push-contract.ts'
 import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
-import {
-  applyHostedCollectorPass,
-  planAdoptionRefusal,
-  sendTrackerPlans,
-} from './tracker-hosted-collector.ts'
+import { applyHostedCollectorPass, sendTrackerPlans } from './tracker-hosted-collector.ts'
+import { planAdoptionRefusal } from './tracker-plan-adoption.ts'
 import { type TrackerTaskRowPlan, trackerTaskRowPlan } from './tracker-row-plan.ts'
 import { applyTrackerPlanOn, observeTrackerTask, planTrackerTaskOn } from './trackers.ts'
 

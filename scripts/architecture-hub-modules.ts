@@ -792,6 +792,18 @@ export const hubModuleSpecs = [
     allowed: ['commander'],
   },
   {
+    file: 'hub/src/collect-lease-facts.ts',
+    allowed: [
+      '../../shared/collector-command-schema.ts',
+      '../../shared/collector-leg-source.ts',
+      '../../shared/hosted-url.ts',
+      './collect.ts',
+      './ingest/trackers.ts',
+      './service-revision.ts',
+      './store-lease.ts',
+    ],
+  },
+  {
     file: 'hub/src/core-cli.ts',
     allowed: [
       '../../shared/brand.ts',
