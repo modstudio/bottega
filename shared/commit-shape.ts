@@ -9,13 +9,7 @@ const CHANGE_POINTS_MAX = 5
 
 const REQUIRED_HEADINGS = ['Why', 'What changed', 'Checks']
 const OPTIONAL_HEADING = 'After release'
-const EXEMPT_SUBJECT_PREFIXES = [
-  'Merge ',
-  'Revert "',
-  'fixup! ',
-  'squash! ',
-  'amend! ',
-]
+const EXEMPT_SUBJECT_PREFIXES = ['Merge ', 'Revert "', 'fixup! ', 'squash! ', 'amend! ']
 /** A keyless run's generated checkpoint, which has no task key to carry. */
 const CHECKPOINT_SUBJECT = /^checkpoint run [0-9a-f-]+ #\d+$/
 const BASE_BRANCHES = ['main', 'master']

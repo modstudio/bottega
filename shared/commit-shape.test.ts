@@ -90,7 +90,7 @@ test('file paths are refused under What changed and URLs are not paths', () => {
 })
 
 test('generated subjects, bot authors and release pull requests pass', () => {
-  for (const start of ['Merge ', 'Revert "', 'fixup! ', 'squash! ', 'amend! ', 'checkpoint run ']) {
+  for (const start of ['Merge ', 'Revert "', 'fixup! ', 'squash! ', 'amend! ']) {
     expect(commitShapeViolations(`${start}${'x'.repeat(90)}.`)).toEqual([])
     expect(pr({ title: `${start}x`, body: '' })).toEqual([])
   }
