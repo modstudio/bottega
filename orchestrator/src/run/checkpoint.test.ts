@@ -106,7 +106,7 @@ test('checkpoint commits tracked work without a task key under the run id', () =
 
     expect(result.created).toBe(true)
     expect(git(['show', '-s', '--format=%s', 'HEAD'], repository)).toBe(
-      `checkpoint run ${runId} #1`,
+      `checkpoint run ${runId.slice(0, 12)} #1`,
     )
   } finally {
     database.close()

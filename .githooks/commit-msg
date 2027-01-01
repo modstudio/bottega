@@ -19,6 +19,15 @@ elif [ "$prose_status" -ne 0 ]; then
   echo "commit-msg: prose check did not run (exit $prose_status)" >&2
 fi
 
+# Exit 3 is a refusal; anything else means the check did not run.
+"$main_checkout/bin/bottega" gate check shape --message "$1"
+shape_status=$?
+if [ "$shape_status" -eq 3 ]; then
+  status=1
+elif [ "$shape_status" -ne 0 ]; then
+  echo "commit-msg: shape check did not run (exit $shape_status)" >&2
+fi
+
 subject=$(sed -n '1p' "$1")
 case "$subject" in
 Merge\ *|fixup!*|squash!*) ;;

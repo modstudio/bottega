@@ -44,6 +44,12 @@ jobs:
       - run: bun install --silent
         if: matrix.part == 'rest' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         timeout-minutes: 3
+      - name: Check pull request title and body shape
+        if: matrix.part == 'rest' && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: bin/bottega gate check shape --pr "$PR_NUMBER"
       - name: Refuse AI and test commit identities
         if: matrix.part == 'rest' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         run: |

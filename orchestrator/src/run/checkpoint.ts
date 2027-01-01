@@ -167,9 +167,8 @@ function commitCheckpoint(input: CheckpointRunInput, facts: CheckpointFacts): Ch
       facts,
     )
   }
-  const subject = input.taskKey
-    ? `${input.taskKey} checkpoint run ${input.runId} #${facts.checkpointNo}`
-    : `checkpoint run ${input.runId} #${facts.checkpointNo}`
+  const run = `checkpoint run ${input.runId.slice(0, 12)} #${facts.checkpointNo}`
+  const subject = input.taskKey ? `${input.taskKey} ${run}` : run
   const committed = git(
     input.worktree,
     ['commit', ...(input.containment.disableHooks ? ['--no-verify'] : []), '-m', subject],

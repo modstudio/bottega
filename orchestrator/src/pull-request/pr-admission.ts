@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError, budgetForArgv, CALL_BUDGETS } from '../../../shared/call-budgets.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { refusal, renderRefusal, renderRefusalLine } from '../../../shared/refusal.ts'
+import { assertPullRequestShape } from '../check/check-shape.ts'
 import {
   type GitHubTokenEnvironment,
   githubTokenEnvironmentForRepository,
@@ -685,6 +686,7 @@ function pullRequestAtBound(
 }
 
 type CreatePullRequestOptions = {
+  title?: string
   body?: string
 }
 
@@ -885,6 +887,14 @@ export async function createPullRequest(
   const githubEnvironment = await githubTokenEnvironmentForRepository(cwd, change.project)
   const existing = readCreatePullRequest(cwd, change, githubEnvironment)
   if (existing.kind === 'settled') return { output: existing.output, overrideId: null }
+  if (existing.kind !== 'open') {
+    assertPullRequestShape({
+      title: options.title ?? '',
+      body: options.body ?? '',
+      head: change.branch,
+      base: change.project.settings.trunk!.trim(),
+    })
+  }
   const classGuardNotice = await assertPullRequestTaskCursorAdmission({
     command: 'pr create',
     project: change.project,

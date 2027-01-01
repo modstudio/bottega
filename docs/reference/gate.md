@@ -83,7 +83,7 @@ read and judge one proposed editor payload from standard input
 
 **Synopsis:** `bottega gate check [kind] [--enabled] [--project <value>] [--fix] [--message <file>] [--range [rev-range]] [--pr <number-or-url>] [--report]`
 
-run a project spelling, attribution, or comment check
+run a spelling, attribution, comment, or commit and pull request shape check
 
 ### Options
 

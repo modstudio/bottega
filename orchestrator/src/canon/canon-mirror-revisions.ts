@@ -66,6 +66,23 @@ function selectCanonRevisionRow(
 
 export type MirrorRevision = { path: string; revision: string; op: string; reason: string }
 
+/** The mirror's pull request body, in the shape every pull request takes. */
+export function canonMirrorPullRequestBody(commit: string): string {
+  return [
+    '## Why',
+    'The managed canon store changed and the tracked files follow it.',
+    '',
+    '## What changed',
+    '- Automated canon hydration from the managed store.',
+    '',
+    '## Checks',
+    '- Canon lint introduced no refused finding on the hydrated tree.',
+    '',
+    `Commit: ${commit}`,
+    '',
+  ].join('\n')
+}
+
 export function canonMirrorCommitBody(rows: MirrorRevision[]): string {
   return rows
     .sort((a, b) => a.path.localeCompare(b.path))

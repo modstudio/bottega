@@ -15,12 +15,15 @@ if [ "$1" = override ]; then
   esac
   exit "${STUB_OVERRIDE_EXIT:-1}"
 fi
+case " $* " in
+*" gate check shape "*) exit "${STUB_SHAPE_EXIT:-0}" ;;
+esac
 exit 0
 """
 
 
 class CommitMsgHookTest(unittest.TestCase):
-    def run_hook(self, subject, override_exit=None, branch="DEV-9-work"):
+    def run_hook(self, subject, override_exit=None, branch="DEV-9-work", shape_exit=0):
         with tempfile.TemporaryDirectory() as folder:
             main = os.path.join(folder, "main")
             os.makedirs(os.path.join(main, "bin"))
@@ -33,7 +36,7 @@ class CommitMsgHookTest(unittest.TestCase):
             with open(message, "w") as handle:
                 handle.write(subject + "\n")
             log = os.path.join(folder, "log")
-            env = {**os.environ, "STUB_LOG": log, "BOTTEGA_MAIN_CHECKOUT": main}
+            env = {**os.environ, "STUB_LOG": log, "BOTTEGA_MAIN_CHECKOUT": main, "STUB_SHAPE_EXIT": str(shape_exit)}
             if override_exit is not None:
                 env["STUB_OVERRIDE_EXIT"] = str(override_exit)
             result = subprocess.run(["sh", HOOK, message], cwd=main, env=env, capture_output=True, text=True)
@@ -56,6 +59,14 @@ class CommitMsgHookTest(unittest.TestCase):
         self.assertIn("to pass it once through the override entry: bottega --override", result.stderr)
         self.assertNotIn("no unspent override", result.stderr)
         self.assertIn("override check --code hook.commit-subject-key --subject-kind branch --subject-id DEV-9-work --consume", calls)
+
+    def test_only_a_shape_refusal_blocks_the_commit(self):
+        refused, calls = self.run_hook("DEV-1 fix", shape_exit=3)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("gate check shape --message", calls)
+        broken, _ = self.run_hook("DEV-1 fix", shape_exit=1)
+        self.assertEqual(broken.returncode, 0)
+        self.assertIn("shape check did not run", broken.stderr)
 
     def test_a_recorded_override_admits_the_commit(self):
         result, _ = self.run_hook("no key here", override_exit=0)

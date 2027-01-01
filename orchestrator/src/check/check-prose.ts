@@ -2,19 +2,9 @@
 /** Extracts authored commit text and runs the shared write gate. */
 
 import { readFileSync } from 'node:fs'
+import { commitMessageText } from '../../../shared/commit-shape.ts'
 import { proseGate } from '../../../shared/prose/prose-gate.ts'
 import { proseCheckEnabled } from '../prose-service.ts'
-
-const SCISSORS = '# ------------------------ >8 ------------------------'
-
-export function commitMessageText(message: string): string {
-  const lines: string[] = []
-  for (const line of message.split(/\r?\n/)) {
-    if (line === SCISSORS) break
-    if (!line.startsWith('#')) lines.push(line)
-  }
-  return lines.join('\n').trim()
-}
 
 export async function checkCommitMessageProse(path: string | undefined): Promise<number> {
   if (!path) {

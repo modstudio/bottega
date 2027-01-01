@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { clipText } from '../../../shared/clip-text.ts'
+import { COMMIT_BODY_MAX } from '../../../shared/commit-shape.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
@@ -67,6 +69,7 @@ import {
   assertHydrationDoesNotRevertBranchCanon,
   type CanonMirrorRevisionSnapshot,
   canonMirrorCommitBody,
+  canonMirrorPullRequestBody,
   revisionRows,
 } from './canon-mirror-revisions.ts'
 import {
@@ -528,7 +531,7 @@ function performMirrorPublication(input: MirrorPublicationInput): MirrorResult {
   const commit = port.commit(
     path,
     `${key} sync canon from the store`,
-    canonMirrorCommitBody(revisionRows(input.revisions, changed)),
+    clipText(canonMirrorCommitBody(revisionRows(input.revisions, changed)), COMMIT_BODY_MAX),
   )
   execution.commit = commit
   db().query('UPDATE run SET head_commit=? WHERE record_id=?').run(commit, runId)
@@ -561,14 +564,10 @@ function finishPullRequestPublication(
   chmodSync(bodyDir, 0o700)
   const bodyFile = join(bodyDir, 'body.md')
   try {
-    writeFileSync(
-      bodyFile,
-      `Automated canon hydration from the managed store.\n\nCommit: ${commit}\n`,
-      {
-        flag: 'wx',
-        mode: 0o600,
-      },
-    )
+    writeFileSync(bodyFile, canonMirrorPullRequestBody(commit), {
+      flag: 'wx',
+      mode: 0o600,
+    })
     const title = `${key} sync canon from the store`
     const pr = existing
       ? port.refreshPullRequest(path, branch, existing.number, title, bodyFile)
