@@ -80,7 +80,6 @@ test('record adapter matches SQLite rows and normalizes taskless stages', async 
     [hosted.textAttachmentByRecordId(TEXT_ID), local.textAttachmentByRecordId(TEXT_ID)],
     [hosted.textRecordIdsForStage(stageId), local.textRecordIdsForStage(stageId)],
     [hosted.copiedTextRecordIdsForStage(stageId), local.copiedTextRecordIdsForStage(stageId)],
-    [hosted.stageProject(stageId), local.stageProject(stageId)],
     [hosted.liveTextAttachment(TEXT_ID), local.liveTextAttachment(TEXT_ID)],
     [hosted.copiedTextReference(TEXT_ID), local.copiedTextReference(TEXT_ID)],
     [hosted.openObligationRecordIds(stageId), local.openObligationRecordIds(stageId)],

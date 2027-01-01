@@ -38,6 +38,7 @@ import type {
   TaskFlowTaskRulingRow,
   TaskFlowTextBodyRow,
   TaskFlowTextCopyRow,
+  TaskFlowTextOwner,
   TaskFlowTextRow,
   TaskFlowWaitingQuestionRow,
 } from './task-flow-store-types.ts'
@@ -51,6 +52,13 @@ const WORKFLOW_OBLIGATION_FLOOR_COLUMNS = `record_id AS id, floor, require_pull_
   operator_ruling, expected_exit_code, expected_status, floor_deferrable,
   (SELECT number FROM workflow_cursor WHERE workflow_cursor.record_id=workflow_obligation.cursor_record_id) AS cursor_number,
   (SELECT project FROM workflow_cursor WHERE workflow_cursor.record_id=workflow_obligation.cursor_record_id) AS cursor_project`
+
+const TEXT_OWNER_JOINS = `LEFT JOIN workflow_cursor cursor ON cursor.record_id=child.cursor_record_id
+  LEFT JOIN lifecycle_stage_attempt attempt ON attempt.id=child.stage_attempt_id
+  LEFT JOIN lifecycle_change change ON change.id=attempt.change_id`
+const TEXT_OWNER_ID = 'COALESCE(child.cursor_record_id,change.id)'
+const TEXT_OWNER_NUMBER = 'COALESCE(cursor.number,change.number)'
+const TEXT_OWNER_PRESENT = '(child.cursor_record_id IS NOT NULL OR change.number IS NOT NULL)'
 
 class SqliteTaskFlowStore {
   private readonly database: Database
@@ -380,18 +388,19 @@ class SqliteTaskFlowStore {
   }
 
   textByRecordId(recordId: string): TaskFlowTextBodyRow | null {
-    return this.database
-      .query<TaskFlowTextBodyRow, [string]>(
-        'SELECT cursor_record_id,step_ordinal,step_slug,body FROM workflow_step_text WHERE record_id=? AND cursor_record_id IS NOT NULL',
-      )
-      .get(recordId)
+    const text = this.textAttachmentByRecordId(recordId)
+    if (!text) return null
+    const { cursor_record_id, step_ordinal, step_slug, body } = text
+    return { cursor_record_id, step_ordinal, step_slug, body }
   }
 
   textAttachmentByRecordId(recordId: string): TaskFlowTextRow | null {
     return this.database
       .query<TaskFlowTextRow, [string]>(
-        `SELECT record_id id,cursor_record_id,step_ordinal,step_slug,body,created_at
-         FROM workflow_step_text WHERE record_id=? AND cursor_record_id IS NOT NULL`,
+        `SELECT child.record_id id,${TEXT_OWNER_ID} cursor_record_id,
+                child.step_ordinal,child.step_slug,child.body,child.created_at
+         FROM workflow_step_text child ${TEXT_OWNER_JOINS}
+         WHERE child.record_id=? AND ${TEXT_OWNER_PRESENT}`,
       )
       .get(recordId)
   }
@@ -414,44 +423,44 @@ class SqliteTaskFlowStore {
       .map((row) => row.workflow_text_record_id)
   }
 
-  stageProject(recordId: string): string | null {
-    return (
-      this.database
-        .query<{ project: string }, [string]>(
-          'SELECT project FROM workflow_cursor WHERE record_id=?',
-        )
-        .get(recordId)?.project ?? null
-    )
+  textOwner(textId: string): TaskFlowTextOwner | null {
+    const owner = (
+      table: string,
+      id: string,
+    ) => `SELECT COALESCE(cursor.project,project.name) project
+      FROM ${table} child ${TEXT_OWNER_JOINS}
+      LEFT JOIN project ON project.record_id=change.project_id
+      WHERE child.${id}=? AND COALESCE(cursor.project,project.name) IS NOT NULL`
+    return this.database
+      .query<{ project: string }, [string, string]>(
+        `${owner('workflow_step_text', 'record_id')}
+         UNION ALL ${owner('workflow_text_copy', 'workflow_text_record_id')} LIMIT 1`,
+      )
+      .get(textId, textId)
   }
 
   liveTextAttachment(recordId: string): { cursor: number; step_slug: string; body: string } | null {
     return this.database
       .query<{ cursor: number; step_slug: string; body: string }, [string]>(
-        `SELECT c.number cursor,t.step_slug,t.body FROM workflow_step_text t
-         JOIN workflow_cursor c ON c.record_id=t.cursor_record_id WHERE t.record_id=?`,
+        `SELECT ${TEXT_OWNER_NUMBER} cursor,child.step_slug,child.body
+         FROM workflow_step_text child ${TEXT_OWNER_JOINS}
+         WHERE child.record_id=? AND ${TEXT_OWNER_NUMBER} IS NOT NULL`,
       )
       .get(recordId)
   }
 
   copiedTextReference(recordId: string): string | null {
-    return (
-      this.database
-        .query<{ task_document_reference: string }, [string]>(
-          'SELECT task_document_reference FROM workflow_text_copy WHERE workflow_text_record_id=? AND cursor_record_id IS NOT NULL',
-        )
-        .get(recordId)?.task_document_reference ?? null
-    )
+    return this.textCopy(recordId)?.task_document_reference ?? null
   }
 
   textCopy(recordId: string): TaskFlowTextCopyRow | null {
-    return (
-      this.database
-        .query<TaskFlowTextCopyRow, [string]>(
-          `SELECT cursor_record_id,task_document_reference,copied_at
-           FROM workflow_text_copy WHERE workflow_text_record_id=? AND cursor_record_id IS NOT NULL`,
-        )
-        .get(recordId) ?? null
-    )
+    return this.database
+      .query<TaskFlowTextCopyRow, [string]>(
+        `SELECT ${TEXT_OWNER_ID} cursor_record_id,child.task_document_reference,child.copied_at
+         FROM workflow_text_copy child ${TEXT_OWNER_JOINS}
+         WHERE child.workflow_text_record_id=? AND ${TEXT_OWNER_PRESENT}`,
+      )
+      .get(recordId)
   }
 
   openObligationRecordIds(stageRecordId: string): string[] {
@@ -717,7 +726,7 @@ export function sqliteTaskFlowReadStore(database: Database): SqliteTaskFlowReadS
     textRecordIdsForStage: async (stageRecordId) => local.textRecordIdsForStage(stageRecordId),
     copiedTextRecordIdsForStage: async (stageRecordId) =>
       local.copiedTextRecordIdsForStage(stageRecordId),
-    stageProject: async (recordId) => local.stageProject(recordId),
+    textOwner: async (textId) => local.textOwner(textId),
     liveTextAttachment: async (recordId) => local.liveTextAttachment(recordId),
     copiedTextReference: async (recordId) => local.copiedTextReference(recordId),
     textCopy: async (recordId) => local.textCopy(recordId),

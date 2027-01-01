@@ -139,6 +139,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../question-store/question-store-mutation.ts',
   ]),
   module('orchestrator/src/workflow/flow-command-contract.fixture.ts', [
+    '../record/record-api-client-task-flow.ts',
     './flow-shipping-contract.fixture.ts',
     './flow-task-contract.fixture.ts',
     '../../../shared/record-id.ts',

@@ -4,7 +4,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { requestedSpace } from '../../../shared/command-space.ts'
 import { db } from '../database/db.ts'
-import { checkCommandProjectSpace } from '../record/record-command-space.ts'
+import { checkCommandNamedSpace, checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import {
   showWorkflowText,
@@ -30,11 +30,9 @@ export async function showWorkflowTextCommand(
 ): Promise<void> {
   const shown = await showWorkflowText(argv[3]!)
   if (requestedSpace() !== undefined) {
-    const id = workflowTextAttachmentId(argv[3]!)
-    const store = taskFlowReadStore(db())
-    const row =
-      shown.kind === 'live' ? await store.textAttachmentByRecordId(id) : await store.textCopy(id)
-    await checkCommandProjectSpace(row ? await store.stageProject(row.cursor_record_id) : null)
+    const owner = await taskFlowReadStore(db()).textOwner(workflowTextAttachmentId(argv[3]!))
+    if (owner && 'space' in owner) await checkCommandNamedSpace(owner.space)
+    else await checkCommandProjectSpace(owner?.project ?? null)
   }
   print(shown, workflowTextShowLine(shown))
 }

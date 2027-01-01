@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import type { PGlite } from '@electric-sql/pglite'
 import { bindTenant } from '../../../shared/record/tenant.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
 import { createHostedRecordFixture, pgliteSql } from '../../test/fixtures/hosted-record.ts'
 import { requestTenant } from './record-api-tenant.ts'
 import type { RecordIdentity } from './record-auth.ts'
@@ -300,6 +301,56 @@ async function seedPresenceSpace(row: typeof SECOND, member: boolean) {
     SET ROLE record_actor;
   `)
 }
+
+test('hosted flow text and its copy are visible only in their space', async () => {
+  await seedPresenceSpace(SECOND, true)
+  const changeId = newRecordId()
+  const attemptId = newRecordId()
+  const id = newRecordId()
+  const documentReference = 'PRE-FLOW-TEXT/1'
+  await postgres.exec(`
+    RESET ROLE;
+    INSERT INTO lifecycle_change
+      (id,space_id,project_id,task_key,number,kind,attempt,mode)
+    VALUES ('${changeId}','${SECOND.space}','${SECOND.project}','PRE-FLOW-TEXT',9,'fix',1,'default');
+    INSERT INTO lifecycle_stage_attempt (id,space_id,project_id,change_id,stage,step,attempt,status,epoch)
+    VALUES ('${attemptId}','${SECOND.space}','${SECOND.project}','${changeId}','review','proof',1,'done',1);
+    INSERT INTO workflow_step_text (id,space_id,stage_attempt_id,step_ordinal,step_slug,body,created_at)
+    VALUES ('${id}','${SECOND.space}','${attemptId}',1,'proof','Flow text in space two.',now());
+    INSERT INTO workflow_text_copy
+      (id,space_id,stage_attempt_id,workflow_text_record_id,task_document_reference,copied_at)
+    VALUES ('${newRecordId()}','${SECOND.space}','${attemptId}','${id}','${documentReference}',now());
+    SET ROLE record_actor;
+  `)
+  const read = (spaceId: string) =>
+    pgliteSql(postgres).begin(async (tx) => {
+      await bindTenant(tx, { userId: USER, spaceId })
+      return readRecordTaskFlowTextTransaction(tx, id)
+    })
+  await expect(read(SPACE)).rejects.toThrow('hosted task flow was not found')
+  const copy = { stageRecordId: changeId, taskDocumentReference: documentReference }
+  const stage = { id: changeId, number: 9 }
+  await expect(read(SECOND.space)).resolves.toMatchObject({
+    stage,
+    text: { stageRecordId: changeId, body: 'Flow text in space two.' },
+    copy,
+  })
+
+  await postgres.exec(`
+    RESET ROLE;
+    DELETE FROM workflow_step_text WHERE id='${id}';
+    SET ROLE record_actor;
+  `)
+  await expect(read(SPACE)).rejects.toThrow('hosted task flow was not found')
+  await expect(read(SECOND.space)).resolves.toMatchObject({ stage, text: null, copy })
+
+  await postgres.exec(`
+    RESET ROLE;
+    UPDATE lifecycle_change SET number=NULL,kind=NULL WHERE id='${changeId}';
+    SET ROLE record_actor;
+  `)
+  await expect(read(SECOND.space)).rejects.toThrow('hosted task flow was not found')
+})
 
 test('task-flow route tenant finds a task UUID in a non-active member space', async () => {
   await seedPresenceSpace(SECOND, true)

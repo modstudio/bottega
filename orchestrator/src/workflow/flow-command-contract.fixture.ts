@@ -10,6 +10,7 @@ import { fixtureProjectRecordId, migratedTestDatabase } from '../database/test-d
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import type { RecordQuestionClient } from '../record/record-api-client-question.ts'
+import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { identity } from '../record/record-api-identity.fixture.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { isFlowCursor } from './flow-cursor-row.ts'
@@ -100,7 +101,7 @@ export function seedDefinitions(d: Database, pin: Pin) {
 export function setupHosted(
   d: Database,
   projectId: string,
-  client: RecordLifecycleClient,
+  client: RecordLifecycleClient & Pick<RecordTaskFlowClient, 'readTaskFlowText'>,
   writes: string[],
   stages: ReturnType<typeof hostedStage>[] = [],
   requests?: string[],

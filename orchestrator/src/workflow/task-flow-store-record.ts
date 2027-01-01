@@ -526,8 +526,9 @@ class RecordTaskFlowReadStore {
     const result = await this.byId(stageRecordId)
     return (result?.stage.textCopies ?? []).map(({ workflowTextRecordId }) => workflowTextRecordId)
   }
-  async stageProject(recordId: string) {
-    return (await this.byId(recordId))?.stage.projectName ?? null
+  async textOwner(textId: string) {
+    const space = (await this.readText(textId))?.space_id
+    return space ? { space } : null
   }
   async liveTextAttachment(recordId: string) {
     const result = await this.readText(recordId)
