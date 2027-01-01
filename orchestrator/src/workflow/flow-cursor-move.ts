@@ -1,11 +1,20 @@
 // concern: translation of workflow cursor writes into lifecycle moves
 import { isDeepStrictEqual } from 'node:util'
-import type { LifecycleFlowMove, LifecycleFlowPin } from '../../../shared/lifecycle-contract.ts'
+import type {
+  LifecycleFlowMove,
+  LifecycleFlowPin,
+  LifecycleObligation,
+} from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { LifecycleMoveRefusal, lifecycleMoveRefusal } from '../record/record-lifecycle-refusal.ts'
 import type { TaskFlowLiveIntent } from '../record/record-task-flow-write-contract.ts'
 import type { FlowCursorRow, PinnedFlowDefinition } from './flow-cursor-row.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
+import {
+  type CursorReturnedEvent,
+  type CursorTrailEntry,
+  effectiveClosedSteps,
+} from './workflow-cursor-trail.ts'
 
 type Intent = 'advance' | 'abandon' | 'await-ruling' | 'stage-update'
 type SupportedWrite = {
@@ -159,6 +168,71 @@ function flowAttemptFence(row: FlowCursorRow) {
     epoch: position.change.epoch,
     session: position.change.ownerSession,
     expect: { attemptId, updatedAt: row.updated_at },
+  }
+}
+
+type ReturnObligation = { obligation: LifecycleObligation; reopenId?: string }
+
+function backObligations(
+  obligations: readonly ReturnObligation[],
+  newlyDropped: ReadonlySet<string>,
+  at: string,
+  reason: string,
+  ordinal: number,
+): LifecycleFlowMove['obligations'] {
+  const add: NonNullable<NonNullable<LifecycleFlowMove['obligations']>['add']> = []
+  const abandon: NonNullable<NonNullable<LifecycleFlowMove['obligations']>['abandon']> = []
+  for (const { obligation, reopenId } of obligations) {
+    const { id, satisfiedAt, abandonedAt, stepOrdinal } = obligation
+    if (stepOrdinal >= ordinal && !satisfiedAt && !abandonedAt) {
+      abandon.push({ id, abandonedAt: at, abandonedReason: reason })
+    } else if (stepOrdinal < ordinal && reopenId && newlyDropped.has(id)) {
+      const {
+        stageAttemptId: target,
+        satisfiedAt: _,
+        satisfiedStepOrdinal: _ordinal,
+        satisfiedStepSlug: _slug,
+        satisfiedEvidence: _evidence,
+        abandonedAt: _abandoned,
+        abandonedReason: _reason,
+        ...content
+      } = obligation
+      add.push({ ...content, id: reopenId, target, createdAt: at })
+    }
+  }
+  return { add, abandon }
+}
+
+export function flowCursorReturnMove(
+  row: FlowCursorRow,
+  event: CursorReturnedEvent,
+  ordinal: number,
+  obligations: readonly ReturnObligation[],
+): LifecycleFlowMove {
+  const fence = flowAttemptFence(row)
+  const { attemptId } = fence.expect
+  const trail = JSON.parse(row.closed) as CursorTrailEntry[]
+  const newlyDropped = new Set(
+    effectiveClosedSteps(trail).flatMap((step) =>
+      step.n >= event.to.n && step.satisfied ? [step.satisfied] : [],
+    ),
+  )
+  const step = row.definition.steps[ordinal]!
+  const stage =
+    row.definition.steps.slice(0, ordinal).findLast((entry) => entry.lifecycle)?.lifecycle ?? 'open'
+  return {
+    ...fence,
+    close: {
+      attemptId,
+      status: 'failed',
+      endedAt: event.at,
+      outputs: attemptOutputs(row, [...trail, event]),
+    },
+    open: {
+      ...workflowStepOpen(attemptId, step, stage, row.workflow_key || null),
+      resetStage: true,
+    },
+    obligations: backObligations(obligations, newlyDropped, event.at, event.reason, event.to.n),
   }
 }
 

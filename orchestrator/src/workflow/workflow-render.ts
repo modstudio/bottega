@@ -5,6 +5,11 @@ import {
   formatCursorResumed,
   workflowCursorReference,
 } from './workflow-cursor-format.ts'
+import {
+  type CursorTrailEntry,
+  effectiveClosedSteps,
+  isClosedStep,
+} from './workflow-cursor-trail.ts'
 import { type WorkflowStepWhen, workflowStepConditionText } from './workflow-definition.ts'
 import { evidenceGuidance, type FloorKind, mayCloseOnAgentSelfRuling } from './workflow-floor.ts'
 import type { CursorSummary, GraduatedExplore } from './workflow-handoff-types.ts'
@@ -21,6 +26,7 @@ type WorkflowStep = ReturnType<typeof getWorkflowStep> & {
   cursor?: number
   notice?: string
   flow?: Array<{ slug: string; outcome?: string; skipped?: unknown }>
+  trail?: CursorTrailEntry[]
   pass?: number
 }
 
@@ -245,8 +251,26 @@ function flowSoFar(step: WorkflowStep): string {
         ? [`${entry.slug}=${entry.outcome}`]
         : [],
   )
+  const trail = step.trail ?? []
+  if (trail.some((entry) => 'event' in entry && entry.event === 'returned'))
+    return `Flow so far: ${returnedHistory(trail, step.pass).join(', ')}\n`
   if (step.pass !== undefined && step.pass > 1) flow.unshift(`Pass ${step.pass}`)
   return flow.length ? `Flow so far: ${flow.join(', ')}\n` : ''
+}
+
+function returnedHistory(trail: CursorTrailEntry[], pass: number | undefined): string[] {
+  const effective = new Set(effectiveClosedSteps(trail))
+  const lines = pass && pass > 1 ? [`Pass ${pass}`] : []
+  for (const entry of trail) {
+    if (isClosedStep(entry)) {
+      const status = entry.skipped ? 'skipped' : (entry.outcome ?? 'done')
+      const history = entry.skipped ? ' before the return' : ' (done before the return)'
+      lines.push(`${entry.slug}=${status}${effective.has(entry) ? '' : history}`)
+    } else if (entry.event === 'returned') {
+      lines.push(`returned from ${entry.from.slug} to ${entry.to.slug}: ${entry.reason}`)
+    }
+  }
+  return lines
 }
 
 export function cursorAutonomyLines(value: CursorAutonomyNotice): string[] {

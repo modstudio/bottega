@@ -31,7 +31,7 @@ import {
   resolveWorkflowCursorContext,
   selectWorkflowCommandCursor,
 } from './workflow-cursor-selection.ts'
-import type { ClosedStep } from './workflow-cursor-trail.ts'
+import { type ClosedStep, closedStepsFromTrail } from './workflow-cursor-trail.ts'
 import type { HubTaskReference } from './workflow-task-reference.ts'
 import { descendantTaskKeys } from './workflow-task-tree.ts'
 import { composeWorkflow } from './workflows.ts'
@@ -77,7 +77,7 @@ async function inheritedStart(
   if (!parentStage) throw new Error(`${child}'s ancestor flow has no stage to inherit`)
   return {
     parentFlowRecordId,
-    ...inheritClosedSteps(parentStage.id, JSON.parse(parentStage.closed) as ClosedStep[], steps),
+    ...inheritClosedSteps(parentStage.id, closedStepsFromTrail(parentStage.closed), steps),
   }
 }
 

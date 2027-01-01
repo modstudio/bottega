@@ -2,7 +2,8 @@ import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { catalogueVersionRecordId, workflowVersionRecordId } from '../../test/fixtures/workflow.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
-import type { CursorIdentity, FloorEvidencePorts } from './workflow-floor-evidence.ts'
+import type { CursorIdentity } from './workflow-floor-cursor-identity.ts'
+import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
 import { gatherValidatedEvidence } from './workflow-floor-evidence-gather.ts'
 
 const identityOf = (key: string, taskId: string | null, branch: string | null): CursorIdentity => ({

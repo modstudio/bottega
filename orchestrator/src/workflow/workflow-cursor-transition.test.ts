@@ -143,6 +143,24 @@ describe('workflow cursor transition', () => {
     })
   })
 
+  test('a return preserves the earlier re-entry when deciding the next pass and ruling', () => {
+    const steps = [
+      { slug: 'start' },
+      { slug: 'apply', reenter: { to: 'start', outcome: 'changed' } },
+    ]
+    const effectiveTrail = [{ slug: 'start', outcome: 'done' }]
+    const history = [
+      { slug: 'apply', outcome: 'changed', reentered: { to: 'start', pass: 2 } },
+      ...effectiveTrail,
+    ]
+    expect(decideConditionalAdvance(steps, effectiveTrail, 1, 'changed', history)).toEqual({
+      ordinal: 0,
+      skipped: [],
+      reentered: { to: 'start', pass: 3 },
+      requireRuling: true,
+    })
+  })
+
   test('pass counts re-entries whose target is at or before the served step', () => {
     const steps = [{ slug: 'start' }, { slug: 'apply' }, { slug: 'finish' }]
     const trail = [{ slug: 'apply', reentered: { to: 'start', pass: 2 } }]

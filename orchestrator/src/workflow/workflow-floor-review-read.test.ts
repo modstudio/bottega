@@ -7,7 +7,7 @@ import {
   decideFloorSatisfaction,
   decideReviewReadArtifact,
 } from './workflow-floor.ts'
-import type { CursorIdentity } from './workflow-floor-evidence.ts'
+import type { CursorIdentity } from './workflow-floor-cursor-identity.ts'
 import { gatherValidatedEvidence } from './workflow-floor-evidence-gather.ts'
 
 const identity: CursorIdentity = {

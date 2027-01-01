@@ -514,6 +514,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'workflow abandon',
   'workflow attach',
   'workflow await',
+  'workflow back',
   'workflow catalogue',
   'workflow catalogue fork',
   'workflow catalogue promote',

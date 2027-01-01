@@ -16,6 +16,7 @@ import {
 import {
   type CursorTrailEntry,
   completedWorkflowSummary,
+  effectiveClosedSteps,
   isClosedStep,
 } from './workflow-cursor-trail.ts'
 import {
@@ -165,7 +166,21 @@ function renderWorkflowCursorRemedy(
   )
 }
 
-export async function renderWorkflowAdvanceResult(input: {
+export function projectWorkflowTrail(
+  trail: CursorTrailEntry[],
+  steps: ReturnType<typeof composeWorkflow>['steps'],
+  ordinal: number,
+) {
+  const flow = trail.filter(isClosedStep)
+  return {
+    flow,
+    ...(trail.some((entry) => 'event' in entry && entry.event === 'returned') ? { trail } : {}),
+    pass: stepPass(flow, steps, ordinal),
+    next: workflowCursorStepSuccessor(steps, effectiveClosedSteps(trail), ordinal),
+  }
+}
+
+type AdvanceResultInput = {
   row: AdvanceRow
   composition: ReturnType<typeof composeWorkflow>
   closed: CursorTrailEntry[]
@@ -177,9 +192,10 @@ export async function renderWorkflowAdvanceResult(input: {
   d: Database
   client?: RecordTaskFlowClient
   live?: LiveCursorAutonomy
-}): Promise<string> {
-  const { row, composition, closed, advance, slug, project, mode, selfRuling, d, client, live } =
-    input
+}
+
+export async function renderWorkflowAdvanceResult(input: AdvanceResultInput): Promise<string> {
+  const { row, composition, closed, advance, slug, mode, selfRuling } = input
   if (advance.ordinal === null) {
     const result = withSelfRuling(
       completedWorkflowSummary(cursorName(slug, mode, row.workflow_key, true), closed),
@@ -188,9 +204,17 @@ export async function renderWorkflowAdvanceResult(input: {
     const autonomyLines = cursorAutonomyLines(composition)
     return autonomyLines.length ? `${autonomyLines.join('\n')}\n${result}` : result
   }
-  const next = composition.steps[advance.ordinal]!
-  const flow = closed.filter(isClosedStep)
-  const rendered = renderWorkflowStep({
+  const served = await serveWorkflowAdvanceStep(input, advance.ordinal)
+  return withSelfRuling(renderWorkflowStep(served), selfRuling)
+}
+
+export async function serveWorkflowAdvanceStep(
+  input: Omit<AdvanceResultInput, 'advance'>,
+  ordinal: number,
+) {
+  const { row, composition, closed, slug, project, mode, d, client, live } = input
+  const next = composition.steps[ordinal]!
+  return {
     ...(await withWorkflowTextFacts(
       await getWorkflowStep(
         slug,
@@ -216,11 +240,8 @@ export async function renderWorkflowAdvanceResult(input: {
       isFlowCursor(row) ? row : undefined,
     )),
     cursor: row.id,
-    flow,
-    pass: stepPass(flow, composition.steps, advance.ordinal),
-    next: workflowCursorStepSuccessor(composition.steps, flow, advance.ordinal),
-  })
-  return withSelfRuling(rendered, selfRuling)
+    ...projectWorkflowTrail(closed, composition.steps, ordinal),
+  }
 }
 
 export async function renderPersistedWorkflowAdvanceResult(

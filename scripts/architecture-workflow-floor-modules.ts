@@ -425,7 +425,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../evidence/pending-score-sql.ts',
     '../identity/identity-local-run.ts',
     '../run/run-status.ts',
-    './workflow-cursor-trail.ts',
+    './workflow-floor-artifact-freshness.ts',
     './workflow-run-obligation.ts',
   ]),
   module('orchestrator/src/workflow/workflow-dispatch-waiver-evidence.ts', [
@@ -555,9 +555,6 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-review-owed-decision.ts',
     './workflow-task-open-with-notes-floor.ts',
   ]),
-  module('orchestrator/src/workflow/workflow-floor-artifact-freshness.ts', [
-    './workflow-cursor-trail.ts',
-  ]),
   module('orchestrator/src/workflow/workflow-floor-artifact-proof.ts', [
     '../../../shared/brand.ts',
     '../../../shared/proof.ts',
@@ -648,6 +645,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-store.fixture.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-evidence.fixture.ts', [
+    './workflow-floor-cursor-identity.ts',
     'bun:sqlite',
     '../../../shared/record/schema.ts',
     '../../test/fixtures/workflow.ts',
@@ -661,6 +659,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-evidence-ruling.fixture.ts', [
+    './workflow-floor-cursor-identity.ts',
     'bun:sqlite',
     'bun:test',
     '../../../shared/record/schema.ts',
@@ -669,6 +668,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor-evidence.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-evidence.ts', [
+    './workflow-floor-cursor-identity.ts',
     './flow-cursor-row.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
@@ -685,9 +685,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../gate/gate-identifier.ts',
     '../project/projects.ts',
     '../project/project-read.ts',
-    '../review/review-group.ts',
     '../review/review-identifier.ts',
-    '../review/review-lineage-store.ts',
     '../review/review-read-remedy.ts',
     '../run/question-open.ts',
     '../run/question-vocabulary.ts',
@@ -716,6 +714,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-obligation-floor.ts',
     './workflow-floor-task-read.ts',
     './workflow-run-binding.ts',
+    './workflow-floor-review-evidence.ts',
     './workflow-floor-text-evidence.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-text-evidence.ts', [

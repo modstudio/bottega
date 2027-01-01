@@ -4,7 +4,10 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ValidatedArtifactEvidence } from './workflow-artifact-evidence.ts'
 import type { ArtifactRef } from './workflow-artifact-reference.ts'
-import { requireMutableArtifactFreshness } from './workflow-floor-artifact-freshness.ts'
+import {
+  requireMutableArtifactFreshness,
+  requireReturnedStepFreshness,
+} from './workflow-floor-artifact-freshness.ts'
 import {
   type FloorEvidencePorts,
   invokeFloorEvidencePort,
@@ -26,6 +29,7 @@ export async function gatherNoteArtifactEvidence(
   workflowKey: string,
   isTaskOpenWithNotesFloor: boolean,
   ports: FloorEvidencePorts,
+  returnedAt?: string,
 ): Promise<{
   artifact: ValidatedArtifactEvidence['artifact']
   note: NonNullable<ValidatedArtifactEvidence['note']>
@@ -47,16 +51,23 @@ export async function gatherNoteArtifactEvidence(
     staleAt: note?.staleAt ?? null,
     writtenAt: note?.writtenAt,
   }
+  const sighting = `\`${PLATFORM_SLUG} note new --same-as ${evidence.label ?? parsed.reference} --project ${project} "<sighting>"\``
+  if (evidence.recordId)
+    requireReturnedStepFreshness(
+      'note',
+      evidence.writtenAt,
+      returnedAt,
+      `record a sighting after the return with ${sighting}, then cite the note`,
+    )
   if (
     evidence.recordId &&
     noteArtifactNeedsFreshness(evidence.promotedTask, workflowKey, isTaskOpenWithNotesFloor)
   ) {
-    const sightingReference = evidence.label ?? parsed.reference
     requireMutableArtifactFreshness(
       'note',
       evidence.writtenAt,
       stepActivatedAt,
-      `record a sighting during this step with \`${PLATFORM_SLUG} note new --same-as ${sightingReference} --project ${project} "<sighting>"\`, then cite the note`,
+      `record a sighting during this step with ${sighting}, then cite the note`,
     )
   }
   return {

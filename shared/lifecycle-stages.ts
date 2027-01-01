@@ -16,7 +16,7 @@ export const LIFECYCLE_STAGES = [
 
 export type LifecycleStage = (typeof LIFECYCLE_STAGES)[number]
 
-/** A flow's current stage only moves forward; an earlier stage leaves it unchanged. */
+/** Keeps a flow's furthest stage. An explicit lifecycle move with resetStage bypasses this rule. */
 export const furthestLifecycleStage = (
   current: LifecycleStage | null,
   next: LifecycleStage,

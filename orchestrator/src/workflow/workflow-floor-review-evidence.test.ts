@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import type { TriageReviewRow } from '../review/review-group.ts'
 import { database, gather, insertRun, projectId } from './workflow-floor-evidence.fixture.ts'
-import { reviewRoundsHaveTriageEvidence } from './workflow-floor-evidence.ts'
+import { reviewRoundsHaveTriageEvidence } from './workflow-floor-review-evidence.ts'
 
 const review = (number: number, graded: boolean): TriageReviewRow => ({
   reviewRecordId: `review-${number}`,

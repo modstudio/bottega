@@ -191,6 +191,31 @@ function transitions(setup: Setup) {
 }
 
 function refusedTransitions(setup: Setup) {
+  test('a failed close with an open preserves the furthest stage unless explicitly reset', async () => {
+    const { pin, move, assign } = await setup()
+    await assign()
+    const started = await move({
+      pin,
+      open: { ...step('first-step'), stage: 'implement' },
+    })
+    const close = {
+      attemptId: started.attempt!.id,
+      status: 'failed' as const,
+      outputs: [],
+      endedAt: at,
+    }
+    const next = await move({ close, open: { ...step('second-step'), stage: 'plan' } })
+    expect(next.change.currentStage).toBe('implement')
+
+    const reset: Omit<LifecycleFlowMove, 'session' | 'epoch'> = {
+      close: { ...close, attemptId: next.attempt!.id },
+      open: { ...step('third-step'), stage: 'plan', resetStage: true },
+    }
+    const reopened = await move(reset)
+    expect(reopened.change.currentStage).toBe('plan')
+    expect(await move(reset)).toEqual(reopened)
+  })
+
   test('a running step takes no answer and a waiting step cannot be done', async () => {
     const { pin, move, snapshot } = await setup()
     const { attempt } = await move({ pin, open: step('first-step') })

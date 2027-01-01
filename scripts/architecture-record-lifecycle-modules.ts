@@ -199,6 +199,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/record/lifecycle-flow-list-contract.fixture.ts',
       'orchestrator/src/record/lifecycle-flow-tree-contract.fixture.ts',
+      'orchestrator/src/workflow/flow-back-contract.fixture.ts',
       'orchestrator/src/workflow/flow-command-contract.fixture.ts',
       'orchestrator/src/workflow/flow-compose-contract.fixture.ts',
       'orchestrator/src/record/lifecycle-move-contract.fixture.ts',
@@ -275,6 +276,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     allowed: [
       'node:util',
       'shared/lifecycle-contract.ts',
+      'shared/lifecycle-stages.ts',
       'orchestrator/src/record/record-lifecycle-refusal.ts',
     ],
   },

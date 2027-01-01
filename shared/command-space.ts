@@ -466,6 +466,7 @@ export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
   'ssh set': 'none',
   'ssh remove': 'none',
   'workflow abandon': 'owner',
+  'workflow back': 'owner',
   'workflow attach': 'owner',
   'workflow await': 'owner',
   'workflow catalogue fork': 'space',

@@ -1,9 +1,24 @@
 // concern: workflows
-/** Decides whether mutable recorded evidence changed during the active workflow step. */
+/** Checks recorded evidence against its applicable workflow time boundary. */
 
 import { createdAfterStepActivation } from './workflow-cursor-trail.ts'
 
+export function workflowEvidenceIsFresh(
+  writtenAt: string | null | undefined,
+  baseTime: string | undefined,
+): boolean {
+  return (
+    baseTime === undefined || Boolean(writtenAt && createdAfterStepActivation(writtenAt, baseTime))
+  )
+}
+
 export type MutableArtifactKind =
+  | 'command'
+  | 'gate'
+  | 'review read'
+  | 'review'
+  | 'run'
+  | 'ruling'
   | 'doc'
   | 'task'
   | 'task comment'
@@ -17,7 +32,7 @@ function mutableArtifactFreshnessRefusal(
   stepActivatedAt: string,
   remedy?: string,
 ): string | null {
-  if (writtenAt && createdAfterStepActivation(writtenAt, stepActivatedAt)) return null
+  if (workflowEvidenceIsFresh(writtenAt, stepActivatedAt)) return null
   return `${kind} record time is ${writtenAt ?? 'unavailable'}, before step activation ${stepActivatedAt}; ${remedy ?? `write or change the ${kind} record during this step, then cite it`}`
 }
 
@@ -66,4 +81,24 @@ export function requireAttachedTextFreshness(
 ): void {
   if (attachment)
     requireMutableArtifactFreshness('attached text', attachment.writtenAt, stepActivatedAt)
+}
+
+export function returnedEvidenceRefusal(
+  kind: MutableArtifactKind,
+  writtenAt: string | null | undefined,
+  returnedAt: string | undefined,
+  remedy: string,
+): string | null {
+  if (workflowEvidenceIsFresh(writtenAt, returnedAt)) return null
+  return `${kind} record time is ${writtenAt ?? 'unavailable'}, before the return at ${returnedAt}; ${remedy}`
+}
+
+export function requireReturnedStepFreshness(
+  kind: MutableArtifactKind,
+  writtenAt: string | null | undefined,
+  returnedAt: string | undefined,
+  remedy: string,
+): void {
+  const refusal = returnedEvidenceRefusal(kind, writtenAt, returnedAt, remedy)
+  if (refusal) throw new Error(refusal)
 }

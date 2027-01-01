@@ -36,7 +36,12 @@ import {
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
-import { type ClosedStep, type CursorTrailEntry, isClosedStep } from './workflow-cursor-trail.ts'
+import {
+  type ClosedStep,
+  type CursorTrailEntry,
+  effectiveClosedSteps,
+  isClosedStep,
+} from './workflow-cursor-trail.ts'
 import {
   cursorOwnerAfter,
   decideConditionalAdvance,
@@ -228,9 +233,10 @@ async function closeFloorsForStep(
   const closed = JSON.parse(row.closed) as CursorTrailEntry[]
   const advance = decideConditionalAdvance(
     composition.steps,
-    closed.filter(isClosedStep),
+    effectiveClosedSteps(closed),
     row.ordinal,
     outcome,
+    closed.filter(isClosedStep),
   )
   const bound = await closeBoundStage({
     row,

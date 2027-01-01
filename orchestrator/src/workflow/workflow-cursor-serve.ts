@@ -26,7 +26,7 @@ import {
   formatCursorResumed,
 } from './workflow-cursor-format.ts'
 import { closeFlowQuestion, closeQuestionBeforeAdvance } from './workflow-cursor-mutation.ts'
-import { refuseInvalidServe } from './workflow-cursor-result.ts'
+import { projectWorkflowTrail, refuseInvalidServe } from './workflow-cursor-result.ts'
 import {
   findWorkflowCursor,
   readThroughWorkflowCursorContext,
@@ -34,15 +34,13 @@ import {
   selectUntouchedKeylessWorkflowCursor,
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
-import { type CursorTrailEntry, isClosedStep } from './workflow-cursor-trail.ts'
+import type { CursorTrailEntry } from './workflow-cursor-trail.ts'
 import {
   cursorOwnerAfter,
   cursorValue,
   decideCursorCompositionInput,
   decideCursorStart,
   decideCursorTransition,
-  stepPass,
-  workflowCursorStepSuccessor,
 } from './workflow-cursor-transition.ts'
 import {
   rowChange,
@@ -662,13 +660,13 @@ async function finishStepServe(
     context,
     database,
   )
-  const flow = (JSON.parse(row.closed) as CursorTrailEntry[]).filter(isClosedStep)
+  const trail = JSON.parse(row.closed) as CursorTrailEntry[]
+  const { next, ...history } = projectWorkflowTrail(trail, composition.steps, decision.ordinal)
   return {
     ...served,
-    next: workflowCursorStepSuccessor(composition.steps, flow, decision.ordinal),
+    next,
     cursor: row.id,
-    flow,
-    pass: stepPass(flow, composition.steps, decision.ordinal),
+    ...history,
     notice: [
       takeoverNotice,
       expanded.treeNotice,

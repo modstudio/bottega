@@ -7,6 +7,7 @@ import {
   type LifecycleFlowPosition,
   lifecycleAttemptHasRequiredTask,
 } from '../../../shared/lifecycle-contract.ts'
+import { furthestLifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import {
   LifecycleMoveRefusal,
   lifecycleRefusal,
@@ -16,6 +17,14 @@ import {
 type Change = LifecycleFlowPosition['change']
 type Attempt = LifecycleAttemptRecord
 type Patch = Pick<Attempt, 'status' | 'outputs' | 'waitName' | 'waitPayload'>
+
+export function lifecycleStageAfterMove(
+  current: Change['currentStage'],
+  open: LifecycleFlowMove['open'],
+) {
+  if (!open) return current
+  return open.resetStage ? open.stage : furthestLifecycleStage(current, open.stage)
+}
 
 const same = (a: Attempt, patch: Patch) =>
   a.status === patch.status &&

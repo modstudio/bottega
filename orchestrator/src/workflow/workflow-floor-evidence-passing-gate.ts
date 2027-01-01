@@ -10,6 +10,7 @@ type TreeEvidence = { project: string; commit: string | null }
 export function gatherPassingGateForTree(
   tree: TreeEvidence,
   database: Database,
+  startedFrom?: string,
 ): number | null | undefined {
   if (!tree.commit) return undefined
   const project = projectByName(tree.project, database)
@@ -19,6 +20,7 @@ export function gatherPassingGateForTree(
     tree.commit,
     project.recordId,
     (cwd) => projectAt(cwd, database)?.recordId ?? null,
+    startedFrom,
   )
   return number
 }

@@ -132,7 +132,7 @@ async function readFlow(
   return store.read(id, (key) => taskId(scope, key), project.recordId)
 }
 
-async function allPages<T>(
+export async function allPages<T>(
   read: (after?: string) => Promise<{ items: T[]; nextCursor: string | null }>,
 ): Promise<T[]> {
   const items: T[] = []
