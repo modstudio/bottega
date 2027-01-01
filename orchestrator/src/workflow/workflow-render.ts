@@ -67,12 +67,21 @@ export function renderWorkflowComposition(result: WorkflowComposition): string {
   return renderIncompleteComposition(result)
 }
 
+function runnableCommandArguments(result: WorkflowComposition) {
+  if (result.cursor) return { args: '', mcpArgs: '', argGuidance: '' }
+  return {
+    args: Object.entries(result.arguments)
+      .map(([key, value]) => ` --arg ${shellWord(`${key}=${value}`)}`)
+      .join(''),
+    mcpArgs: `, args ${JSON.stringify(result.arguments)}`,
+    argGuidance: ' (one --arg per argument)',
+  }
+}
+
 function renderRunnableComposition(result: WorkflowComposition): string {
   const mode = result.mode
   if (!mode) throw new Error('a runnable workflow composition must have a mode')
-  const args = Object.entries(result.arguments)
-    .map(([key, value]) => ` --arg ${shellWord(`${key}=${value}`)}`)
-    .join('')
+  const { args, mcpArgs, argGuidance } = runnableCommandArguments(result)
   const first = result.steps[0]!
   const takeover = result.cursor?.previousSession
     ? ` This cursor was driven by session ${result.cursor.previousSession} and is now yours.`
@@ -87,7 +96,7 @@ function renderRunnableComposition(result: WorkflowComposition): string {
   const project = reference ? '' : ` --project ${result.project}`
   const nextCommand = `${PLATFORM_SLUG} workflow next ${result.workflow.slug}${project} --mode ${mode.slug}${cursor}${args} --note "<how the floor was met>"`
   const awaitCommand = `${PLATFORM_SLUG} workflow await ${result.workflow.slug}${project} --mode ${mode.slug}${cursor}${args} --question "..."`
-  const contract = `Work the numbered steps below in order, one at a time. A step's line here is its name, not its instructions. Before you start a step, fetch its body: with the orch MCP tool \`get_workflow_step\` (slug "${result.workflow.slug}", project "${result.project}", mode "${mode.slug}", step "${first.slug}", ${reference?.mcp ?? 'cursor omitted'}, args ${JSON.stringify(result.arguments)}), or with \`${PLATFORM_SLUG} workflow step ${result.workflow.slug} ${first.slug}${project} --mode ${mode.slug}${cursor}${args}\` (one --arg per argument). Carry out the body until its floor is met, then close it with \`${nextCommand}\` (or the MCP tool \`next_workflow_step\`), which serves the next step. ${contractQuestionGuidance}, record it with \`${awaitCommand}\` before you stop. The workflow is finished only when the last step's floor is met; do not report it finished before then. ${continuation}`
+  const contract = `Work the numbered steps below in order, one at a time. A step's line here is its name, not its instructions. Before you start a step, fetch its body: with the orch MCP tool \`get_workflow_step\` (slug "${result.workflow.slug}", project "${result.project}", mode "${mode.slug}", step "${first.slug}", ${reference?.mcp ?? 'cursor omitted'}${mcpArgs}), or with \`${PLATFORM_SLUG} workflow step ${result.workflow.slug} ${first.slug}${project} --mode ${mode.slug}${cursor}${args}\`${argGuidance}. Carry out the body until its floor is met, then close it with \`${nextCommand}\` (or the MCP tool \`next_workflow_step\`), which serves the next step. ${contractQuestionGuidance}, record it with \`${awaitCommand}\` before you stop. The workflow is finished only when the last step's floor is met; do not report it finished before then. ${continuation}`
   const graduation = result.graduated
     ? result.graduated.closed
       ? `Closed explore cursor ${result.graduated.cursor}: replaced by cursor ${result.cursor!.id}.`
@@ -98,8 +107,9 @@ function renderRunnableComposition(result: WorkflowComposition): string {
     result.workflow.description,
     ...(graduation ? [graduation] : []),
     ...(result.exploreFlow ? [`Explore flow ${result.exploreFlow} remains open.`] : []),
-    ...(result.taskLinkNotice ? [result.taskLinkNotice] : []),
-    ...(result.claimWarning ? [result.claimWarning] : []),
+    ...[result.taskLinkNotice, result.claimWarning, result.cursorBinding?.treeNotice].filter(
+      Boolean,
+    ),
     '',
     contract,
     '',

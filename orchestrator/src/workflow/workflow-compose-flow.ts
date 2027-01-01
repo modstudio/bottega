@@ -11,6 +11,11 @@ import { requireFlowOwner, saveComposedFlow } from './task-flow-save.ts'
 import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
+import {
+  lifecycleChangeTreeHandles,
+  suppliedCursorTreeArguments,
+  type WorkflowChangeTreeResolver,
+} from './workflow-cursor-worktrees.ts'
 import { recordedStepPlan } from './workflow-step-plan.ts'
 import type { composeWorkflow } from './workflows.ts'
 
@@ -73,12 +78,14 @@ async function sessionFlow(selection: Selection, session: string) {
 }
 
 /** Starting an open flow again serves its step; only `workflow next` can change its arguments. */
-function refuseChangedArguments(
+async function refuseChangedArguments(
   row: SelectableCursorRow,
   supplied: Record<string, string>,
   database: Database,
+  resolveChange: WorkflowChangeTreeResolver,
 ) {
-  const { args } = resolveCursorArguments(row, supplied, database, true)
+  const named = await suppliedCursorTreeArguments(row, supplied, database, resolveChange)
+  const { args } = resolveCursorArguments(row, named, database, true)
   const stored = JSON.parse(row.args) as Record<string, string>
   const changed = Object.keys(args).filter((name) => args[name] !== stored[name])
   if (changed.length)
@@ -123,7 +130,9 @@ export async function composeNumberedFlow(
   if (current) {
     if (!current.attempt_id)
       throw new Error(`flow ${current.id} has finished; run ${PLATFORM_SLUG} change close ${key}`)
-    refuseChangedArguments(current, supplied, database)
+    await refuseChangedArguments(current, supplied, database, (_project, changeId) =>
+      lifecycleChangeTreeHandles(client, destination, changeId),
+    )
     return { row: current, opened: false, explore: key ? explore?.number : null }
   }
   await beforeStart()

@@ -8,6 +8,7 @@ export const cursorTreeAttribution = markedWorktreeAttribution
 
 export async function cursorWorktreeForBinding(
   binding: { cursorRecordId: string } | undefined,
+  project?: string,
 ): Promise<string | null> {
-  return workflowCursorWorktreeByRecordId(binding?.cursorRecordId)
+  return workflowCursorWorktreeByRecordId(binding?.cursorRecordId, undefined, undefined, project)
 }

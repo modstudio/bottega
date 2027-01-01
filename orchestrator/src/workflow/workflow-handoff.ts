@@ -19,8 +19,7 @@ import { readCommitsPastLanding, workflowComposeBranchRefusal } from './workflow
 import { adoptWorkflowTask } from './workflow-cursor-adoption.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { storedCursorAutonomyForComposition } from './workflow-cursor-autonomy.ts'
-import { changeBoundCursorArguments } from './workflow-cursor-binding.ts'
-import { expandedCursorArguments } from './workflow-cursor-change-arguments.ts'
+import { readCursorArguments } from './workflow-cursor-change-arguments.ts'
 import {
   assertPlanTaskNoteProvenance,
   graduatingExploreCursor,
@@ -35,7 +34,10 @@ import { hubTrackerKeyNamesNoTask } from './workflow-cursor-project.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
 import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
-import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
+import {
+  omitMatchingTreeArguments,
+  type WorkflowChangeTreeResolver,
+} from './workflow-cursor-worktrees.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { allowedCloseFloor, decideCloseFloors } from './workflow-floor.ts'
 import { applyFloorDecision } from './workflow-floor-apply.ts'
@@ -81,7 +83,7 @@ export function handoffTargetArguments(
 ): Record<string, string> {
   const keyed = row.workflow_key && !args.key ? { ...args, key: row.workflow_key } : args
   const source = JSON.parse(row.args) as Record<string, string>
-  return source.change ? changeBoundCursorArguments(keyed, source.change) : keyed
+  return source.change ? { ...keyed, change: source.change } : keyed
 }
 
 async function validateHandoffSource(input: HandoffInput, d: Database) {
@@ -134,6 +136,7 @@ async function validateHandoffSourceFloor(input: HandoffInput, d: Database) {
       false,
       undefined,
       input.context.session,
+      composition.arguments,
       // The source of a handoff may hold no branch; the change is where the target names it.
       input.args.branch?.trim() || input.args.worktree?.trim() ? input.args : undefined,
     ),
@@ -151,7 +154,7 @@ async function validateHandoffSourceForWrite(input: HandoffInput, d: Database) {
 async function validateHandoffTarget(input: HandoffInput, d: Database) {
   const row = input.row
   const targetArgs = handoffTargetArguments(row, input.args)
-  const expanded = await expandedCursorArguments({
+  const { expanded, recordedTree } = await readCursorArguments({
     stored: targetArgs,
     workflow: input.workflow,
     project: row.project,
@@ -187,11 +190,21 @@ async function validateHandoffTarget(input: HandoffInput, d: Database) {
   })
   if (refusal) throw new Error(refusal)
   await assertPlanTaskNoteProvenance(composition, input.listNotes)
-  return { composition, targetKey, storedArguments: targetArgs }
+  return {
+    composition,
+    targetKey,
+    storedArguments: expanded.boundChange
+      ? omitMatchingTreeArguments({ ...targetArgs, change: expanded.boundChange }, recordedTree)
+      : targetArgs,
+    treeNotice: expanded.treeNotice,
+  }
 }
 
 async function validateHandoff(input: HandoffInput, d: Database) {
-  const { composition, targetKey, storedArguments } = await validateHandoffTarget(input, d)
+  const { composition, targetKey, storedArguments, treeNotice } = await validateHandoffTarget(
+    input,
+    d,
+  )
   const row = input.row
   const flow = row.task_flow_record_id
     ? await taskFlowReadStore(d, input.context.taskFlowClient).flowState(row.task_flow_record_id)
@@ -206,7 +219,7 @@ async function validateHandoff(input: HandoffInput, d: Database) {
   if (policyRefusal)
     throw openStageMatches ? new Error(policyRefusal) : new HandoffOpenStageError(policyRefusal)
   if (!flow) throw new Error(`workflow cursor ${row.id} has no task flow; compose it again`)
-  return { composition, flow, storedArguments }
+  return { composition, flow, storedArguments, treeNotice }
 }
 
 class HandoffOpenStageError extends Error {}
@@ -325,6 +338,7 @@ async function handoffKeyedWorkflow(input: HandoffInput, d: Database) {
     cursor: applied.stage.number,
     workflow: validated.composition.workflow.slug,
     ...(claimWarning ? { claimWarning } : {}),
+    ...(validated.treeNotice ? { treeNotice: validated.treeNotice } : {}),
   }
 }
 

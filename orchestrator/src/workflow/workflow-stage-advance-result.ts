@@ -49,7 +49,12 @@ export async function renderStageAdvanceResult(input: {
     input.advance.ordinal === null ? undefined : input.composition.steps[input.advance.ordinal]
   return {
     text: workflowAdvanceResultText({
-      takeoverNotice: input.takeoverNotice,
+      takeoverNotice: [
+        input.takeoverNotice,
+        activeStep && input.composition.cursorBinding?.treeNotice,
+      ]
+        .filter(Boolean)
+        .join('\n'),
       rendered,
       taskLinkNotice: input.taskLinkNotice,
       keptTextNotice: input.keptTextNotice,

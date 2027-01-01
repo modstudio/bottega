@@ -44,7 +44,12 @@ import {
   stepPass,
   workflowCursorStepSuccessor,
 } from './workflow-cursor-transition.ts'
-import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
+import {
+  rowChange,
+  suppliedCursorTreeArguments,
+  type WorkflowChangeTreeResolver,
+  workflowCursorBoundChange,
+} from './workflow-cursor-worktrees.ts'
 import { renewOwnedFlow } from './workflow-lease-renewal.ts'
 import { releasedArguments } from './workflow-owed-arguments.ts'
 import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
@@ -81,6 +86,7 @@ export async function cursorComposition(
     selection,
     autonomy,
     resolveChange,
+    rowChange: rowChange(row),
   })
   return composeWorkflow(
     row.workflow_slug,
@@ -115,6 +121,7 @@ async function expandedCompositionInput(
     selection: input.selection,
     autonomy: cursorAutonomy(row, live),
     resolveChange,
+    rowChange: rowChange(row),
   })
 }
 
@@ -159,7 +166,13 @@ async function prepareStepServe(
   const opensCursor = row === null
   const startDecision = decideCursorStart(row?.state ?? null)
   const resolvedArguments =
-    row && startDecision === 'reuse' ? resolveCursorArguments(row, args, database) : null
+    row && startDecision === 'reuse'
+      ? resolveCursorArguments(
+          row,
+          await suppliedCursorTreeArguments(row, args, database, resolveChange),
+          database,
+        )
+      : null
   const compositionRow =
     row && resolvedArguments
       ? { ...row, args: resolvedArguments.encoded, closed: resolvedArguments.closed }
@@ -240,7 +253,7 @@ async function refreshStepServe(
       prepared.composition.needs.arguments ?? [],
       boundChangeTreeLine(prepared.expanded, prepared.expanded.args.key),
     )
-    await insertWorkflowCursor(
+    const opened = await insertWorkflowCursor(
       prepared.composition,
       context,
       database,
@@ -249,17 +262,19 @@ async function refreshStepServe(
       false,
       undefined,
       listNotes,
+      resolveChange,
     )
+    const bound = workflowCursorBoundChange(opened.args) !== null
     prepared = await prepareStepServe(
       slug,
       project,
       stepSlug,
-      args,
+      bound ? {} : args,
       mode,
       context,
       database,
       autonomy,
-      cursor,
+      bound ? opened.id : cursor,
       live,
       resolveChange,
     )
@@ -274,6 +289,7 @@ const openWorkflowCursor = (
   autonomy: AutonomyResolution | undefined,
   commitCount: CommitCountPort,
   listNotes?: ListWorkflowNotesPort,
+  resolveChange?: WorkflowChangeTreeResolver,
 ) =>
   insertWorkflowCursor(
     composition,
@@ -284,6 +300,7 @@ const openWorkflowCursor = (
     false,
     undefined,
     listNotes,
+    resolveChange,
   )
 
 function serveDecision(
@@ -561,16 +578,82 @@ async function serveWorkflowStepWithCursor(
     listNotes,
     resolveChange,
   )
-  let { row } = prepared
-  const { opensCursor, composition, requested, index, expanded } = prepared
   const decision = serveDecision(prepared, slug, mode, args)
-  if (!row) {
-    refuseMissingWorkflowStepArguments(
-      composition.needs.arguments ?? [],
-      boundChangeTreeLine(expanded, expanded.args.key),
-    )
-    row = await openWorkflowCursor(composition, context, database, autonomy, commitCount, listNotes)
-  }
+  const { row, effective } = await openPreparedStep(
+    prepared,
+    context,
+    database,
+    autonomy,
+    commitCount,
+    listNotes,
+    live,
+    resolveChange,
+  )
+  return finishStepServe(
+    effective,
+    row,
+    decision,
+    live,
+    context,
+    database,
+    cursor,
+    prepared.opensCursor,
+  )
+}
+
+async function openPreparedStep(
+  prepared: Awaited<ReturnType<typeof refreshStepServe>>,
+  context: WorkflowCursorContext,
+  database: Database,
+  autonomy: AutonomyResolution | undefined,
+  commitCount: CommitCountPort,
+  listNotes: ListWorkflowNotesPort | undefined,
+  live: LiveCursorAutonomy | undefined,
+  resolveChange: WorkflowChangeTreeResolver | undefined,
+) {
+  if (prepared.row) return { row: prepared.row, effective: prepared }
+  const { composition, expanded, requested } = prepared
+  refuseMissingWorkflowStepArguments(
+    composition.needs.arguments ?? [],
+    boundChangeTreeLine(expanded, expanded.args.key),
+  )
+  const row = await openWorkflowCursor(
+    composition,
+    context,
+    database,
+    autonomy,
+    commitCount,
+    listNotes,
+    resolveChange,
+  )
+  if (!workflowCursorBoundChange(row.args)) return { row, effective: prepared }
+  const effective = await prepareStepServe(
+    composition.workflow.slug,
+    composition.project,
+    requested.slug,
+    {},
+    composition.mode!.slug,
+    context,
+    database,
+    autonomy,
+    row.id,
+    live,
+    resolveChange,
+  )
+  return { row, effective }
+}
+
+async function finishStepServe(
+  prepared: Awaited<ReturnType<typeof refreshStepServe>>,
+  row: CursorRow,
+  decision: Extract<ReturnType<typeof decideCursorTransition>, { action: 'serve' }>,
+  live: LiveCursorAutonomy | undefined,
+  context: WorkflowCursorContext,
+  database: Database,
+  cursor: number | undefined,
+  opensCursor: boolean,
+) {
+  const { composition, requested, index, expanded } = prepared
   const { served, takeoverNotice } = await servePreparedStep(
     prepared,
     row,
@@ -588,13 +671,14 @@ async function serveWorkflowStepWithCursor(
     pass: stepPass(flow, composition.steps, decision.ordinal),
     notice: [
       takeoverNotice,
+      expanded.treeNotice,
       serveNotices({
         row,
         session: context.session,
         opensCursor,
         suppliedCursor: cursor,
-        slug,
-        mode,
+        slug: composition.workflow.slug,
+        mode: composition.mode!.slug,
         requested,
         requestedIndex: index,
         decision,

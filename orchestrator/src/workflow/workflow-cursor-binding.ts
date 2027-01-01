@@ -9,7 +9,8 @@ import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow
 import { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
-import { refuseUnsupportedFlow } from './flow-cursor-row.ts'
+import { openProjectFlowRows } from './current-flow.ts'
+import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput, TaskFlowStageCursorRow } from './task-flow-store-types.ts'
@@ -48,12 +49,14 @@ export type TaskKeyWorktreeBindingResult =
   | { action: 'ambiguous'; cursors: number[] }
   | { action: 'refused'; cursor: number; warning: string }
 
-/** Replace path handles with the durable lifecycle change identity. */
+/** Replace old path handles when lifecycle has just made a tree. */
 export function changeBoundCursorArguments(
   stored: Readonly<Record<string, string>>,
-  change: string,
+  change: string | null,
 ): Record<string, string> {
-  const rebound: Record<string, string> = { ...stored, change }
+  const rebound = { ...stored }
+  if (change === null) delete rebound.change
+  else rebound.change = change
   delete rebound.branch
   delete rebound.worktree
   return rebound
@@ -204,6 +207,36 @@ function suppliedCursorArguments(
   return { supplied }
 }
 
+async function bindRecordedTree(
+  row: TaskFlowStageCursorRow,
+  stored: Record<string, string>,
+  change: string | null,
+  database: Database,
+  client?: RecordTaskFlowClient,
+): Promise<CursorArgumentBindingResult> {
+  const argumentsForTree = changeBoundCursorArguments(stored, change)
+  if (JSON.stringify(argumentsForTree) === JSON.stringify(stored)) return { action: 'no-op' }
+  await saveTaskFlow(
+    'stage-update',
+    {
+      requestId: taskFlowRequestId('stage-update', [row.record_id, String(row.revision)]),
+      stages: [
+        {
+          id: row.record_id,
+          expectedRevision: row.revision,
+          values: { arguments: argumentsForTree, updatedAt: new Date().toISOString() },
+        },
+      ],
+    },
+    { target: taskFlowWriteTarget(row, database), client },
+  )
+  return { action: 'updated' }
+}
+
+function omitSupersededBranch(args: Record<string, string>, checkedOutBranch: string | undefined) {
+  if (checkedOutBranch !== undefined && args.branch !== checkedOutBranch) delete args.branch
+}
+
 /** Merge lifecycle-discovered arguments and persist them through the task-flow stage-update port. */
 export async function bindCursorArguments(
   input: {
@@ -212,6 +245,7 @@ export async function bindCursorArguments(
     branch?: string | null
     worktree?: string | null
     change?: string | null
+    checkedOutBranch?: string
   },
   database: Database = db(),
   client?: RecordTaskFlowClient,
@@ -224,34 +258,21 @@ export async function bindCursorArguments(
   ).stageByRecordId(input.cursorRecordId)
   if (!row) return { action: 'unbound' }
   try {
-    refuseUnsupportedFlow(row, 'rebind')
+    const flow = isFlowCursor(row)
+    const change = input.change?.trim()
+    if (!change || (flow && change !== row.record_id)) refuseUnsupportedFlow(row, 'rebind')
     const stored = JSON.parse(row.args) as Record<string, string>
-    if (input.change?.trim()) {
-      const rebound = changeBoundCursorArguments(stored, input.change.trim())
-      if (JSON.stringify(rebound) === JSON.stringify(stored)) return { action: 'no-op' }
-      const payload: TaskFlowIntentInput<'stage-update'> = {
-        requestId: taskFlowRequestId('stage-update', [row.record_id, String(row.revision)]),
-        stages: [
-          {
-            id: row.record_id,
-            expectedRevision: row.revision,
-            values: { arguments: rebound, updatedAt: new Date().toISOString() },
-          },
-        ],
-      }
-      await saveTaskFlow('stage-update', payload, {
-        target: taskFlowWriteTarget(row.project, database),
-        client,
-      })
-      return { action: 'updated' }
-    }
+    if (change) return await bindRecordedTree(row, stored, flow ? null : change, database, client)
     const suppliedResult = suppliedCursorArguments(row, stored, input, database)
     if ('refusal' in suppliedResult) return suppliedResult.refusal
     const { supplied } = suppliedResult
 
-    if (Object.keys(supplied).length === 0) return { action: 'no-op' }
+    if (Object.keys(supplied).length === 0 && input.checkedOutBranch === undefined)
+      return { action: 'no-op' }
     const resolved = resolveCursorArguments(row, supplied, database)
-    if (resolved.encoded === row.args && resolved.closed === row.closed) return { action: 'no-op' }
+    omitSupersededBranch(resolved.args, input.checkedOutBranch)
+    if (JSON.stringify(resolved.args) === row.args && resolved.closed === row.closed)
+      return { action: 'no-op' }
     const payload: TaskFlowIntentInput<'stage-update'> = {
       requestId: taskFlowRequestId('stage-update', [row.record_id, String(row.revision)]),
       stages: [
@@ -317,22 +338,34 @@ export async function bindRecordedRunCursorArguments(
 
 /** Bind a task-created tree only when the project and key select one open cursor. */
 export async function bindTaskKeyWorktree(
-  input: { project: string; key: string; worktree: string },
+  input: {
+    project: string
+    key: string
+    worktree: string
+    branch?: string
+    change?: string | null
+  },
   database: Database = db(),
   client?: RecordTaskFlowClient,
 ): Promise<TaskKeyWorktreeBindingResult> {
-  const rows = (
-    await taskFlowReadStore(database, client).listCursorStages({
-      project: input.project,
-      states: TASK_FLOW_OPEN_STAGE_STATES,
-    })
-  ).filter((row) => row.workflow_key === input.key)
+  const store = taskFlowReadStore(database, client)
+  const selector = { project: input.project, states: TASK_FLOW_OPEN_STAGE_STATES }
+  const candidates = input.change
+    ? await openProjectFlowRows(database, input.project, client)
+    : await store.listCursorStages(selector)
+  const rows = candidates.filter((row) => row.workflow_key === input.key)
   if (rows.length === 0) return { action: 'none' }
   if (rows.length > 1) return { action: 'ambiguous', cursors: rows.map((row) => row.id) }
   const row = rows[0]!
   try {
     const result = await bindCursorArguments(
-      { cursorRecordId: row.record_id, worktree: input.worktree },
+      {
+        cursorRecordId: row.record_id,
+        project: input.project,
+        worktree: input.worktree,
+        change: input.change,
+        checkedOutBranch: input.branch,
+      },
       database,
       client,
     )

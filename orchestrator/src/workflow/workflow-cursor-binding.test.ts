@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
+import { landingTreeCursorBindingWarning } from '../landing-tree/tree.ts'
 import { productionStepCatalogue } from './step-catalogue.ts'
 import { composeWorkflowWithCursor, nextWorkflowStep } from './workflow-cursor.ts'
 import {
@@ -106,7 +107,7 @@ test('a change-bound cursor renders compose, step, next, and cursors from its tr
       'fix-defect',
       'fixture',
       rebound.step_slug,
-      { key: 'DEV-2925' },
+      { key: 'DEV-2925', ...(await resolveChange()) },
       'single',
       { session: context.session, taskRecordId: 'task-DEV-2925' },
       d,
@@ -117,6 +118,35 @@ test('a change-bound cursor renders compose, step, next, and cursors from its tr
       resolveChange,
     ),
   ).toHaveProperty('cursor', rebound.id)
+  const servedRow = await selectWorkflowCursorByHandle(identity, rebound.id, context.session, d)
+  expect(JSON.parse(servedRow.args)).toEqual({ key: 'DEV-2925', change: 'change-2925' })
+  const catalogue = productionStepCatalogue(d).definition
+  d.run('UPDATE step_catalogue_version SET definition=? WHERE record_id=?', [
+    JSON.stringify({
+      ...catalogue,
+      steps: catalogue.steps.map((step) =>
+        step.slug === rebound.step_slug
+          ? { ...step, body: 'Use {{branch}} in {{worktree}}.' }
+          : step,
+      ),
+    }),
+    rebound.catalogue_version_record_id!,
+  ])
+  const replacement = await getWorkflowStepWithCursor(
+    'fix-defect',
+    'fixture',
+    rebound.step_slug,
+    {},
+    'single',
+    { session: context.session, taskRecordId: 'task-DEV-2925' },
+    d,
+    live,
+    rebound.id,
+    undefined,
+    undefined,
+    async () => ({ branch: 'replacement', worktree: '/trees/replacement' }),
+  )
+  expect(replacement.body).toContain('Use replacement in /trees/replacement.')
   expect(await listWorkflowCursors({ project: 'fixture' }, d, resolveChange)).toContainEqual(
     expect.objectContaining({ id: rebound.id, next_slug: expect.any(String) }),
   )
@@ -894,9 +924,13 @@ describe('task-key worktree binding', () => {
   test('bound stores the worktree on the only open cursor', async () => {
     const d = currentDatabase()
     const cursor = await addCursor(d, 'DEV-BOUND')
+    d.run('UPDATE workflow_cursor SET args=? WHERE record_id=?', [
+      JSON.stringify({ key: 'DEV-BOUND', branch: 'outside' }),
+      cursor.record_id,
+    ])
     expect(
       await bindTaskKeyWorktree(
-        { project: 'fixture', key: 'DEV-BOUND', worktree: '/tmp/dev-bound' },
+        { project: 'fixture', key: 'DEV-BOUND', worktree: '/tmp/dev-bound', branch: 'checked-out' },
         d,
       ),
     ).toEqual({ action: 'bound' })
@@ -906,8 +940,54 @@ describe('task-key worktree binding', () => {
           .query<{ args: string }, [string]>('SELECT args FROM workflow_cursor WHERE record_id=?')
           .get(cursor.record_id)!.args,
       ),
-    ).toMatchObject({ key: 'DEV-BOUND', worktree: '/tmp/dev-bound' })
+    ).toEqual({ key: 'DEV-BOUND', worktree: '/tmp/dev-bound' })
   })
+
+  test.each(['run', 'landing tree', 'tree create'] as const)(
+    '%s binding clears both cursor names',
+    async (entry) => {
+      const d = currentDatabase()
+      const key = 'DEV-NEW-TREE'
+      const change = 'confirmed-change'
+      const worktree = '/trees/new'
+      const cursor = await addCursor(d, key)
+      d.run('UPDATE workflow_cursor SET args=? WHERE record_id=?', [
+        JSON.stringify({ key, branch: 'outside', worktree: '/outside' }),
+        cursor.record_id,
+      ])
+      if (entry === 'tree create') {
+        expect(await bindTaskKeyWorktree({ project: 'fixture', key, worktree, change }, d)).toEqual(
+          { action: 'bound' },
+        )
+      } else if (entry === 'landing tree') {
+        expect(
+          await landingTreeCursorBindingWarning(
+            cursor.record_id,
+            worktree,
+            d,
+            bindCursorArguments,
+            change,
+            'fixture',
+          ),
+        ).toBeUndefined()
+      } else {
+        const run = newRecordId()
+        d.run(
+          `INSERT INTO run
+        (record_id,number,started_at,agent,job,status,project_record_id,cursor_record_id,prompt_sha,prompt_bytes,prompt_head)
+        VALUES (?,1,?,'codex','implement','ok',(SELECT record_id FROM project WHERE name='fixture'),?,'sha',1,'fixture')`,
+          [run, new Date().toISOString(), cursor.record_id],
+        )
+        expect(await bindRecordedRunCursorArguments(run, d, undefined, change)).toEqual({
+          action: 'updated',
+        })
+      }
+      const row = d
+        .query<{ args: string }, [string]>('SELECT args FROM workflow_cursor WHERE record_id=?')
+        .get(cursor.record_id)!
+      expect(JSON.parse(row.args)).toEqual({ key, change })
+    },
+  )
 
   test('ambiguous stores no worktree on either open cursor', async () => {
     const d = currentDatabase()

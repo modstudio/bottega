@@ -32,7 +32,7 @@ import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow
 import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
 import { readLocalProjectTasks, readProjectTaskList } from './project-task-list.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
-import { listedRowChange, workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
+import { rowChange, workflowCursorBoundChange } from './workflow-cursor-worktrees.ts'
 import { taskKeyMap, taskReferenceForProjectKey } from './workflow-task-reference.ts'
 
 type CloseSelection = { taskKey?: string; project?: string; changeId?: string; branch?: string }
@@ -122,7 +122,7 @@ async function projectEvidence(
     service: lifecycleService(client),
     destination,
     tasks: taskKeyMap(tasks),
-    cursors: Map.groupBy(cursors, listedRowChange),
+    cursors: Map.groupBy(cursors, rowChange),
     disposals: readBranchDisposals(database, project.recordId),
   }
 }

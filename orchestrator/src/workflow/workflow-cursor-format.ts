@@ -1,9 +1,15 @@
 // concern: workflow cursor public handle text
 /** Keeps public cursor notices and command/tool handle syntax consistent. */
 
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { CursorRepinnedEvent, CursorTrailEntry } from './workflow-cursor-trail.ts'
 import { foreignCursorOwner } from './workflow-cursor-transition.ts'
+
+import {
+  type ChangeTreeHandles,
+  differingTreeHandles,
+  TREE_ARGUMENT_NAMES,
+} from './workflow-tree-handles.ts'
 
 export const WORKFLOW_CURSOR_QUESTION_SUMMARY_CHARS = 120
 export const workflowCursorListCommand = `${PLATFORM_SLUG} workflow cursors`
@@ -11,6 +17,7 @@ const workflowChangeShowCommand = (key: string): string => `${PLATFORM_SLUG} cha
 export type CursorChangeBinding = {
   boundChange: string | null
   treeState: 'resolved' | 'absent' | 'unseen'
+  treeNotice?: string
 }
 
 export function boundChangeTreeRemedy(
@@ -219,4 +226,21 @@ export function renderWorkflowCursorLine(row: {
     ? ` repinned workflow ${repinned.workflow.from}->${repinned.workflow.to} catalogue ${repinned.catalogue.from}->${repinned.catalogue.to}`
     : ''
   return `cursor ${row.id} ${row.workflow_slug} ${row.mode_slug} ${row.workflow_key || 'unassigned'} ${row.project} step ${row.ordinal + 1}/${row.total_steps} ${row.step_slug} ${row.state} next: ${row.next_slug}${repin}${handoff}${question}${obligations}`
+}
+
+export function namedTreeHandlesNotice(
+  named: ChangeTreeHandles,
+  recorded: ChangeTreeHandles | null,
+): string | undefined {
+  if (recorded?.worktree == null) return undefined
+  const differences = differingTreeHandles(named, recorded)
+  return (
+    TREE_ARGUMENT_NAMES.flatMap((name) =>
+      differences[name] === null
+        ? []
+        : [
+            `Using ${name} ${JSON.stringify(differences[name])} named here; ${PLATFORM_NAME} recorded ${JSON.stringify(recorded[name])}.`,
+          ],
+    ).join(' ') || undefined
+  )
 }

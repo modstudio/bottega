@@ -57,7 +57,10 @@ export const noCursorTreeAttribution: CursorTreeAttributionPort = () => ({
 function cursorTreeCandidate(path: string | null): CursorTreeCandidate | null {
   if (!path) return null
   const canonical = canonicalPath(path)
-  const status = gitOk(['status', '--porcelain', '--untracked-files=all'], canonical)
+  const status = gitOk(
+    ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all'],
+    canonical,
+  )
   return {
     path: canonical,
     cleanliness: status === null ? 'unknown' : status === '' ? 'clean' : 'dirty',

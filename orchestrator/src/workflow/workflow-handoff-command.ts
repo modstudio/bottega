@@ -94,7 +94,11 @@ export async function handoffCommand(
   })
   print(
     result,
-    [`handed off to ${result.workflow} cursor ${result.cursor}`, result.claimWarning]
+    [
+      `handed off to ${result.workflow} cursor ${result.cursor}`,
+      result.claimWarning,
+      result.treeNotice,
+    ]
       .filter(Boolean)
       .join('\n'),
   )
