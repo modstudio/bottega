@@ -28,6 +28,7 @@
       "!!**/migrations/*/snapshot.json",
       "!!scripts/quality/release-rungs.json",
       "!!**/dist",
+      "!!shared/commit-shape.standalone.mjs",
       "!!orchestrator/runs"
     ]
   },

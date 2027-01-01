@@ -1,5 +1,5 @@
 // concern: commit shape
-/** The one shape of commit messages and pull request text: limits, rules, refusals and the writing guide. Pure; imports only the refusal form, so it bundles into one file another project runs. */
+/** The one shape of commit messages and pull request text: limits, rules, refusals, the writing guide and how `gh` output reads as pull request text. Pure; imports only the refusal form, so it bundles into one file another project runs. */
 import { type Refusal, refusal, renderRefusal } from './refusal.ts'
 
 const SUBJECT_MAX = 63
@@ -198,6 +198,26 @@ export type PullRequestText = {
   author?: string | null
 }
 
+/** A pull request as `gh pr view --json title,body,headRefName,baseRefName,author` returns it. */
+export type ViewedPullRequest = {
+  title: string
+  body: string
+  headRefName: string
+  baseRefName: string
+  author: { login: string; is_bot?: boolean }
+}
+
+/** `gh` names a bot `app/<name>` and flags it, where Git and the API name it `<name>[bot]`. */
+export function viewedPullRequestText(viewed: ViewedPullRequest): PullRequestText {
+  return {
+    title: viewed.title,
+    body: viewed.body,
+    head: viewed.headRefName,
+    base: viewed.baseRefName,
+    author: viewed.author.is_bot ? `${viewed.author.login}[bot]` : viewed.author.login,
+  }
+}
+
 /** Every rule a pull request's title and body break; an exempt title exempts the whole text. */
 export function pullRequestShapeViolations(text: PullRequestText): ShapeViolation[] {
   if (
@@ -242,37 +262,39 @@ export type ShapePass = { remedy(code: ShapeCode): { kind: 'edit'; text: string 
 
 const overrideRemedy = (text: string) => ({ kind: 'edit' as const, text })
 
-function shapeRefusal(found: ShapeViolation, subject: string, pass: ShapePass): Refusal {
+function shapeRefusal(found: ShapeViolation, subject: string, pass?: ShapePass): Refusal {
   const condition = `refusing ${subject}: ${found.rule}`
   const fix = { kind: 'edit' as const, text: found.fix }
+  const withPass = (passing: ReturnType<ShapePass['remedy']> | undefined) =>
+    passing ? [fix, overrideRemedy(passing.text)] : [fix]
   switch (found.code) {
     case 'commit.subject-shape':
-      return refusal('commit.subject-shape', condition, [
-        fix,
-        overrideRemedy(pass.remedy('commit.subject-shape').text),
-      ])
+      return refusal(
+        'commit.subject-shape',
+        condition,
+        withPass(pass?.remedy('commit.subject-shape')),
+      )
     case 'commit.body-shape':
-      return refusal('commit.body-shape', condition, [
-        fix,
-        overrideRemedy(pass.remedy('commit.body-shape').text),
-      ])
+      return refusal('commit.body-shape', condition, withPass(pass?.remedy('commit.body-shape')))
     case 'pull-request.title-shape':
-      return refusal('pull-request.title-shape', condition, [
-        fix,
-        overrideRemedy(pass.remedy('pull-request.title-shape').text),
-      ])
+      return refusal(
+        'pull-request.title-shape',
+        condition,
+        withPass(pass?.remedy('pull-request.title-shape')),
+      )
     case 'pull-request.body-shape':
-      return refusal('pull-request.body-shape', condition, [
-        fix,
-        overrideRemedy(pass.remedy('pull-request.body-shape').text),
-      ])
+      return refusal(
+        'pull-request.body-shape',
+        condition,
+        withPass(pass?.remedy('pull-request.body-shape')),
+      )
   }
 }
 
-/** The refusals as printed, each naming its fix and the caller's way past it, the last carrying the guide. Empty when nothing is refused. */
+/** The refusals as printed, each naming its fix and the caller's way past it if it has one, the last carrying the guide. Empty when nothing is refused. */
 export function renderShapeRefusals(
   refused: readonly { violation: ShapeViolation; subject: string }[],
-  pass: ShapePass,
+  pass?: ShapePass,
 ): string {
   const rendered = refused.map(({ violation: found, subject }) =>
     renderRefusal(shapeRefusal(found, subject, pass)),

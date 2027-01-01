@@ -330,6 +330,7 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   script('scripts/check-legacy-names.ts', run),
   script('scripts/check-doc-editor-rich-style.ts', run),
   script('scripts/check-harness-mirror.ts', run),
+  script('scripts/check-commit-shape-build.ts', run),
   script(
     'scripts/check-canon-drift.ts',
     omit(

@@ -2,8 +2,9 @@ import { expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { viewedPullRequestText } from '../../../shared/commit-shape.ts'
 import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
-import { checkShape, SHAPE_REFUSED_EXIT_CODE, viewedPullRequestText } from './check-shape.ts'
+import { checkShape, SHAPE_REFUSED_EXIT_CODE } from './check-shape.ts'
 
 test('the shape check exits 3 for a refused message or range and names the branch pass', async () => {
   const root = mkdtempSync(join(tmpdir(), 'check-shape-'))
