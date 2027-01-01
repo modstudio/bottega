@@ -10,7 +10,13 @@ import type {
   HostedPreparedChange,
   HostedPreparedChangePage,
 } from './hosted-change-family.ts'
+import {
+  clearUnsightedSetAsideTasks,
+  isTaskSetAside,
+  setAsideTaskRows,
+} from './hosted-change-quarantine.ts'
 import { hostedTaskReference } from './hosted-task-reference.ts'
+import { isKeyHeldError, setAsideTaskCanApply, taskKeyHolder } from './task-adoption.ts'
 import {
   applyHostedChangeUpsert,
   applyHostedTaskRows,
@@ -140,6 +146,25 @@ async function prepareTaskParents(
   }
 }
 
+function waitsOnSetAsideTask(conn: Database, change: HostedPreparedChange): boolean {
+  const child = liveChildRow(change)
+  if (!child || childTaskRecordId(conn, child.row) !== null) return false
+  const taskId = hostedTaskReference(child.table, child.row).id
+  return taskId !== null && isTaskSetAside(conn, taskId)
+}
+
+function retrySpaces(conn: Database): string[] {
+  const spaces = new Set<string>()
+  for (const setAside of setAsideTaskRows(conn)) {
+    // A set-aside delete carries no row, and no other failure is cleared by pulling again.
+    const { row } = JSON.parse(setAside.rawChange) as { row?: { project: string; key: string } }
+    if (!row || !isKeyHeldError(setAside.constraintError)) continue
+    const { holder, queued } = taskKeyHolder(conn, row.project, row.key)
+    if (setAsideTaskCanApply(holder, setAside.rowId, queued)) spaces.add(setAside.spaceId)
+  }
+  return [...spaces]
+}
+
 export function createHostedTaskChangeFamily(
   registered: readonly RegisteredTaskSpace[],
   identity: TaskDestinationIdentity,
@@ -189,6 +214,9 @@ export function createHostedTaskChangeFamily(
       applyHostedChangeUpsert(conn, table as HostedTaskChangeTable, row as never),
     delete: (conn, table, id) => deleteHostedChangeRow(conn, table as HostedTaskChangeTable, id),
     finish: reconcileParentRecordIds,
+    waitsOnSetAsideTask,
+    retrySpaces,
+    fullPullCompleted: clearUnsightedSetAsideTasks,
     reportAbsentParentSkips: true,
     failureLabel: TASK_CHANGE_FAILURE_LABEL,
   }

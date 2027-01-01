@@ -65,6 +65,11 @@ export type HostedChangeFamily = {
   apply: (conn: Database, table: string, row: HostedChangeRow) => void
   delete: (conn: Database, table: string, id: string) => void
   finish?: (conn: Database) => void
+  /** A child to skip and count because its task is set aside. */
+  waitsOnSetAsideTask?: (conn: Database, change: HostedPreparedChange) => boolean
+  /** Spaces whose set-aside rows can now apply, and so need a full pull. */
+  retrySpaces?: (conn: Database) => string[]
+  fullPullCompleted?: (conn: Database, space: string, began: string) => void
   reportAbsentParentSkips?: true
   failureLabel: string
 }

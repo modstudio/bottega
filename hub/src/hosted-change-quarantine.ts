@@ -130,3 +130,33 @@ export function hostedChangeQuarantineSummary(conn: Database): HostedChangeQuara
       : null,
   }
 }
+
+export function isTaskSetAside(conn: Database, taskId: string): boolean {
+  return Boolean(
+    conn
+      .query(
+        `SELECT 1 FROM hosted_change_quarantine WHERE feed='task' AND table_name='hub_task' AND row_id=?`,
+      )
+      .get(taskId),
+  )
+}
+
+export function setAsideTaskRows(conn: Database): HostedChangeQuarantineRow[] {
+  return hostedChangeQuarantineRows(conn).filter(
+    (row) => row.feed === 'task' && row.table === 'hub_task',
+  )
+}
+
+/**
+ * Drop a space's set-aside tasks that a complete pull begun at `since` did not meet again: the
+ * record no longer sends them. A queued edit makes the pull pass over a row it did send.
+ */
+export function clearUnsightedSetAsideTasks(conn: Database, spaceId: string, since: string): void {
+  conn
+    .query(
+      `DELETE FROM hosted_change_quarantine
+       WHERE feed='task' AND space_id=? AND table_name='hub_task' AND last_quarantined_at<?
+         AND row_id NOT IN (SELECT row_id FROM hosted_outbox WHERE table_name='hub_task')`,
+    )
+    .run(spaceId, since)
+}

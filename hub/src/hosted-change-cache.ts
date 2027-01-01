@@ -451,9 +451,17 @@ function feedFamilies(
   }))
 }
 
-async function runFullPull(feed: FeedFamily, space: string, shared: PullOptions) {
+async function runFullPull(
+  feed: FeedFamily,
+  space: string,
+  shared: PullOptions,
+  onWaiting: () => void = () => {},
+) {
   const key = snapshotCursorKey(feed, space)
+  const beganKey = `${key}.began`
   let cursor = setting(key) ?? null
+  // Unknown for a pull resumed from a cursor stored without it; that pull drops nothing.
+  const began = cursor === null ? new Date().toISOString() : setting(beganKey)
   for (;;) {
     const page = await feed.family.fullPull(cursor, {
       ...shared,
@@ -463,10 +471,17 @@ async function runFullPull(feed: FeedFamily, space: string, shared: PullOptions)
     if (page.more && page.cursor === cursor)
       throw new Error('hosted snapshot cursor did not advance')
     writeTransaction((conn) => {
-      for (const action of page.apply)
-        applyQuarantinableRow(conn, feed.name, space, action.change, action.apply)
-      if (page.more) putSetting(conn, key, page.cursor)
-      else conn.query('DELETE FROM setting WHERE key=?').run(key)
+      for (const action of page.apply) {
+        if (feed.family.waitsOnSetAsideTask?.(conn, action.change)) onWaiting()
+        else applyQuarantinableRow(conn, feed.name, space, action.change, action.apply)
+      }
+      if (page.more) {
+        putSetting(conn, key, page.cursor)
+        if (began) putSetting(conn, beganKey, began)
+        return
+      }
+      conn.query('DELETE FROM setting WHERE key IN (?,?)').run(key, beganKey)
+      if (began) feed.family.fullPullCompleted?.(conn, space, began)
     })
     cursor = page.cursor
     if (!page.more) return
@@ -554,7 +569,8 @@ async function applyFeedPage(
         const prep = prepared.get(pair(feed.name, change.space))!
         if (
           prep.skippedForAbsentParent.has(`${change.table}:${change.id}`) ||
-          quarantinedParentDependents.has(`${change.table}:${change.id}`)
+          quarantinedParentDependents.has(`${change.table}:${change.id}`) ||
+          feed.family.waitsOnSetAsideTask?.(conn, change)
         ) {
           familyCounts.absentParentSkipped += 1
           pending.add(pair(feed.name, change.space))
@@ -577,6 +593,23 @@ type FeedPass = {
   preparationFailures: string[]
 }
 
+/** Pairs owed a full pull: still pending, new to the pull set, or holding a task that can apply. */
+function pendingPulls(families: FeedFamily[], previous: Record<string, string[]>): Set<string> {
+  const validPairs = new Set(
+    families.flatMap((feed) => feed.spaces.map((space) => pair(feed.name, space))),
+  )
+  const pending = new Set(
+    jsonSetting<string[]>(FEED_PENDING, []).filter((value) => validPairs.has(value)),
+  )
+  for (const feed of families) {
+    const retry = new Set(feed.family.retrySpaces?.(db()) ?? [])
+    for (const space of feed.spaces)
+      if (!(previous[feed.name] ?? []).includes(space) || retry.has(space))
+        pending.add(pair(feed.name, space))
+  }
+  return pending
+}
+
 async function prepareFeedPass(options: PullOptions): Promise<FeedPass> {
   const shared = { baseUrl: options.baseUrl, token: options.token, fetch: options.fetch }
   const identity = await hostedTaskIdentity(shared)
@@ -597,15 +630,7 @@ async function prepareFeedPass(options: PullOptions): Promise<FeedPass> {
   const families = feedFamilies(registered, identity, personalSpaceId)
   const previous = jsonSetting<Record<string, string[]>>(FEED_SPACES, {})
   const remembered = Object.fromEntries(families.map((feed) => [feed.name, feed.spaces]))
-  const validPairs = new Set(
-    families.flatMap((feed) => feed.spaces.map((space) => pair(feed.name, space))),
-  )
-  const pending = new Set(
-    jsonSetting<string[]>(FEED_PENDING, []).filter((value) => validPairs.has(value)),
-  )
-  for (const feed of families)
-    for (const space of feed.spaces)
-      if (!(previous[feed.name] ?? []).includes(space)) pending.add(pair(feed.name, space))
+  const pending = pendingPulls(families, previous)
   return {
     shared,
     families,
@@ -639,7 +664,9 @@ async function runPendingPulls(pass: FeedPass): Promise<string[]> {
     const space = value.slice(split + 1)
     const feed = pass.families.find((item) => item.name === name)!
     try {
-      await runFullPull(feed, space, pass.shared)
+      await runFullPull(feed, space, pass.shared, () => {
+        countFor(pass.counts, name, space).absentParentSkipped += 1
+      })
       pass.pending.delete(value)
       writeTransaction((conn) =>
         putSetting(conn, FEED_PENDING, JSON.stringify([...pass.pending].sort())),

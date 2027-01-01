@@ -13,6 +13,7 @@ import { adoptPendingHostedRow } from './outbox.ts'
 import { HOSTED_MACHINE_TABLES, reconcilePulledRow } from './pending-hosted-edit.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
 import { isSameStatusEvent, statusEventIdentity } from './status-event-identity.ts'
+import { adoptStandInTask } from './task-adoption.ts'
 import type { hostedTaskChanges } from './task-client.ts'
 import { demoteOtherTaskDocumentRoleHolders } from './task-document-demotion.ts'
 import { formatTaskDocumentLabel } from './task-document-label.ts'
@@ -171,6 +172,7 @@ export function applyHostedTask(conn: Database, row: HostedChanges['tasks'][numb
     deleteHostedTask(conn, row)
     return true
   }
+  adoptStandInTask(conn, row)
   const parentRecordId = parentTaskRecordId(conn, row)
   conn
     .query(
