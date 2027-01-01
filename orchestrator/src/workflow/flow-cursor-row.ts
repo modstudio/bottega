@@ -60,7 +60,11 @@ function waitingQuestion(number: number, attempt: LifecycleAttemptRecord): strin
 }
 
 export function flowClosedSteps(attempts: readonly LifecycleAttemptRecord[]): string {
-  return JSON.stringify(attempts.flatMap(({ outputs }) => (Array.isArray(outputs) ? outputs : [])))
+  const outputs = attempts.flatMap(({ outputs }) => (Array.isArray(outputs) ? outputs : []))
+  // Older workflow attempts stored evidence strings in their outputs.
+  return JSON.stringify(
+    outputs.filter((entry) => entry !== null && typeof entry === 'object' && !Array.isArray(entry)),
+  )
 }
 
 export function flowStepState(
