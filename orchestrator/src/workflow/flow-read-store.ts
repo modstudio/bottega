@@ -1,8 +1,9 @@
 // concern: cursor-first reads of pinned lifecycle flows
 import type { Database } from 'bun:sqlite'
-import type {
-  LifecycleFlowPosition,
-  LifecycleObligation,
+import {
+  type LifecycleFlowPosition,
+  type LifecycleObligation,
+  selectLifecycleRound,
 } from '../../../shared/lifecycle-contract.ts'
 import { projectByName } from '../project/project-read.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
@@ -116,12 +117,14 @@ async function readFlow(
   const id =
     'id' in selector
       ? selector.id
-      : (
-          await client.listLifecycleChanges(
-            { projectId: project.recordId, number: selector.number },
-            destination,
-          )
-        ).items[0]?.id
+      : selectLifecycleRound(
+          await allPages((after) =>
+            client.listLifecycleChanges(
+              { projectId: project.recordId, number: selector.number, after },
+              destination,
+            ),
+          ),
+        )?.id
   if (!id) return null
   const store = flowCursorStore(
     client,

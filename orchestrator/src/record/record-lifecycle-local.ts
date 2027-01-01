@@ -20,7 +20,10 @@ import {
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { db } from '../database/db.ts'
 import { nextLocalLifecycleNumber } from '../database/lifecycle-number.ts'
-import { localLifecycleNumberIdentity } from '../identity/lifecycle-flow-identity.ts'
+import {
+  activeRoundSql,
+  localLifecycleNumberIdentity,
+} from '../identity/lifecycle-flow-identity.ts'
 import {
   type RecordLifecycleClient,
   throwLifecycleLeaseHeld,
@@ -483,6 +486,7 @@ function localPage(database: Database, input: Filters) {
       JOIN step_catalogue_version cv ON cv.record_id=c.catalogue_version_id
       JOIN step_catalogue sc ON sc.record_id=cv.catalogue_record_id
       WHERE c.workflow_version_id IS NOT NULL AND c.id>?
+        AND ${activeRoundSql}
         AND (? IS NULL OR c.project_id=?) AND (? IS NULL OR c.owner_session=?)
         AND (? IS NULL OR c.task_key IN (SELECT value FROM json_each(?)))
         AND (?=0 OR c.task_key IS NULL)

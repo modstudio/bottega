@@ -118,7 +118,7 @@ create a worktree for a task or flow and print its path
 
 - `--name <text>`: label the worktree run
 - `--key <KEY>`: create the change and worktree for this task
-- `--cursor <n>`: use this session’s open flow without a task
+- `--cursor <n>`: use this session’s open flow
 - `--base <ref>`: create the worktree from this revision
 - `--seed <value>`: provision the worktree from this project seed
 - `--cwd <path>`: select the project from this working directory (default: the current working directory)

@@ -215,3 +215,21 @@ test('a pinned keyed flow can close based on its finished workflow step', () => 
     }),
   ).toEqual({ kind: 'keep', reason: 'release stage is failed' })
 })
+
+test('a sweep keeps a landed flow open while its cleanup step is active', () => {
+  expect(
+    decideChangeClose({
+      ...ready,
+      change: { ...ready.change, number: 7, workflowVersionId: 'workflow' },
+      taskCategory: 'active',
+      attempts: attempts(['land', 'done']),
+      flowAttempts: [
+        {
+          stage: 'clean',
+          step: 'finish-ship-cleanup',
+          status: 'running',
+        } as LifecycleAttemptRecord,
+      ],
+    }),
+  ).toEqual({ kind: 'keep', reason: 'a step is running' })
+})

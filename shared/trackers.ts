@@ -83,7 +83,6 @@ export const trackerSettingsShape = {
   envPrefix: z.string().trim().min(1).optional(),
   openStatuses: z.array(z.string()).optional(),
   updatedSince: z.boolean().optional(),
-  completesOnMerge: z.boolean().optional(),
   shapeExemptTeams: z.array(z.string().trim().min(1)).optional(),
   states: z.record(trackerNameSchema, z.enum(['backlog', ...TASK_STATUSES])).optional(),
   reviewStages: z.strictObject(trackerReviewStagesShape).optional(),

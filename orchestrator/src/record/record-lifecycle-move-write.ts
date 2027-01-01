@@ -1,19 +1,28 @@
 // concern: transactional writes for the lifecycle move
-import type {
-  LifecycleFlowMove,
-  LifecycleFlowPosition,
+
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import {
+  clearLifecycleTreeArguments,
+  LIFECYCLE_LEASE_MAX_SECONDS,
+  type LifecycleFlowMove,
+  type LifecycleFlowPosition,
 } from '../../../shared/lifecycle-contract.ts'
 import { LIFECYCLE_OPEN_STEP_STATUSES_SQL } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
-import { writeMoveChildren } from './record-lifecycle-move-children.ts'
+import { roundSuccessorSql } from '../identity/lifecycle-flow-identity.ts'
+import { carryOpenObligations, writeMoveChildren } from './record-lifecycle-move-children.ts'
 import {
   changedPin,
   decideLifecycleMove,
   lifecycleStageAfterMove,
 } from './record-lifecycle-move-decision.ts'
 import { type MoveRow, type MoveStatements, one } from './record-lifecycle-move-sql.ts'
-import { LifecycleMoveRefusal, lifecycleRefusal } from './record-lifecycle-refusal.ts'
+import {
+  LifecycleMoveRefusal,
+  lifecycleMoveRefusal,
+  lifecycleRefusal,
+} from './record-lifecycle-refusal.ts'
 import { attemptRow, flowChangeRow } from './record-lifecycle-rows.ts'
 
 type Store = { sqlite: true } | { sqlite: false; spaceId: string }
@@ -89,8 +98,8 @@ function* openAttempt(
   const row = yield* one(
     `INSERT INTO lifecycle_stage_attempt
        (id,${store.sqlite ? '' : 'space_id,'}project_id,change_id,stage,step,status,epoch,idempotency_key,
-        started_at,created_at,updated_at,attempt)
-     VALUES (?,${store.sqlite ? '' : '?,'}?,?,?,?,'running',?,?,?,?,?,
+        started_at,created_at,updated_at,outputs,attempt)
+     VALUES (?,${store.sqlite ? '' : '?,'}?,?,?,?,'running',?,?,?,?,?,?::jsonb,
        (SELECT COALESCE(MAX(attempt),0)+1 FROM lifecycle_stage_attempt WHERE change_id=? AND stage=?))
      RETURNING *`,
     newRecordId(),
@@ -104,6 +113,7 @@ function* openAttempt(
     now,
     now,
     now,
+    JSON.stringify(open.outputs ?? []),
     change.id,
     open.stage,
   )
@@ -125,6 +135,10 @@ export function* moveFlowStatements(
       )
   const change = row ? flowChangeRow(row, store.sqlite) : null
   const clock = localNow ?? recordIso((yield* one('SELECT clock_timestamp() AS now'))!.now)
+  if (change?.outcome === 'done' && input.round) {
+    const repeated = yield* repeatRound(change, input, store)
+    if (repeated) return repeated
+  }
   if (
     !change ||
     change.ownerSession !== input.session ||
@@ -137,6 +151,18 @@ export function* moveFlowStatements(
   const ruling = decideLifecycleMove(change, input, attempts)
   if (ruling.repeat) return { change, attempt: ruling.open }
 
+  return input.round
+    ? yield* writeRound(change, input, store, ruling, clock)
+    : yield* writeStepMove(change, input, store, ruling, clock)
+}
+
+function* writeStepMove(
+  change: LifecycleFlowPosition['change'],
+  input: LifecycleFlowMove,
+  store: Store,
+  ruling: Extract<Ruling, { repeat: false }>,
+  clock: string,
+) {
   const saved = yield* writeChange(change, input, clock, store.sqlite)
   const { open, patch } = ruling
   const stamp = open ? laterThanAttempt(clock, open.updatedAt) : clock
@@ -196,4 +222,125 @@ function* writeAttempt(
         attempt.id,
       )
   return attemptRow(row!, store.sqlite)
+}
+
+function* repeatRound(
+  source: LifecycleFlowPosition['change'],
+  input: LifecycleFlowMove,
+  store: Store,
+) {
+  const row = yield* one(
+    roundSuccessorSql,
+    input.round!.id,
+    source.projectId,
+    source.number,
+    source.attempt,
+  )
+  if (!row) return null
+  const change = flowChangeRow(row, store.sqlite)
+  if (change.ownerSession !== input.session)
+    throw new LifecycleMoveRefusal(lifecycleRefusal.fenced(change))
+  const { keyed } = yield* selectAttempts(change.id, input, store.sqlite)
+  if (keyed?.step !== input.open?.step || keyed?.stage !== input.open?.stage) return null
+  return { change, attempt: keyed }
+}
+
+function* checkRound(change: LifecycleFlowPosition['change']) {
+  const landed = yield* one(
+    "SELECT id FROM lifecycle_stage_attempt WHERE change_id=? AND stage='land' AND status='done' LIMIT 1",
+    change.id,
+  )
+  if (!landed)
+    throw new LifecycleMoveRefusal(
+      lifecycleMoveRefusal.round(
+        'the flow has no completed landing',
+        `${PLATFORM_SLUG} workflow next`,
+      ),
+    )
+  const resource = yield* one(
+    `SELECT r.kind,r.path,r.name,COALESCE(r.branch,tree.branch) AS branch FROM lifecycle_resource r
+      LEFT JOIN lifecycle_resource tree ON tree.change_id=r.change_id AND tree.kind='tree'
+      WHERE r.change_id=? AND (r.observed<>'absent' OR r.observed_at IS NULL)
+      ORDER BY CASE WHEN r.kind='tree' THEN 0 ELSE 1 END,r.id LIMIT 1`,
+    change.id,
+  )
+  if (!resource) return
+  const branch = resource.branch ?? (change.arguments as { branch?: string } | null)?.branch
+  const remedy = branch
+    ? `${PLATFORM_SLUG} tree ship-cleanup ${branch}`
+    : `${PLATFORM_SLUG} change reconcile ${change.id}`
+  throw new LifecycleMoveRefusal(
+    lifecycleMoveRefusal.round(
+      `the flow still owns ${resource.kind} ${resource.path ?? resource.name ?? branch ?? ''}`.trim(),
+      remedy,
+    ),
+  )
+}
+
+function* insertRound(
+  change: LifecycleFlowPosition['change'],
+  input: LifecycleFlowMove,
+  store: Store,
+  stamp: string,
+) {
+  const scope = store.sqlite ? '' : 'space_id,'
+  const owner = [change.ownerSession, change.ownerMachine]
+  const lease = new Date(Date.parse(stamp) + 1000 * LIFECYCLE_LEASE_MAX_SECONDS).toISOString()
+  const row = yield* one(
+    `INSERT INTO lifecycle_change
+      (id,${scope}project_id,task_key,number,kind,attempt,mode,current_stage,
+       workflow_version_id,catalogue_version_id,arguments,step_plan,
+       owner_session,owner_machine,lease_until,epoch,current_at,created_at,updated_at)
+     SELECT ?,${scope}project_id,task_key,number,kind,
+       (SELECT MAX(other.attempt)+1 FROM lifecycle_change other
+         WHERE other.project_id=source.project_id AND other.task_key=source.task_key),
+       mode,?,workflow_version_id,catalogue_version_id,?::jsonb,step_plan,
+       ?,?,?,1,?,?,?
+     FROM lifecycle_change source WHERE source.id=? RETURNING *`,
+    input.round!.id,
+    input.open!.stage,
+    JSON.stringify(clearLifecycleTreeArguments(change.arguments as Record<string, unknown>)),
+    ...owner,
+    lease,
+    stamp,
+    stamp,
+    stamp,
+    change.id,
+  )
+  return flowChangeRow(row!, store.sqlite)
+}
+
+function* writeRound(
+  change: LifecycleFlowPosition['change'],
+  input: LifecycleFlowMove,
+  store: Store,
+  ruling: Extract<Ruling, { repeat: false }>,
+  clock: string,
+) {
+  yield* checkRound(change)
+  const closing = ruling.open!
+  const stamp = laterThanAttempt(clock, closing.updatedAt)
+  yield* writeAttempt(closing, input, store, stamp, ruling.patch)
+  yield* one(
+    `UPDATE lifecycle_change SET outcome='done',owner_session=NULL,owner_machine=NULL,
+       lease_until=NULL,updated_at=? WHERE id=? RETURNING id`,
+    stamp,
+    change.id,
+  )
+  const next = yield* insertRound(change, input, store, stamp)
+  const attempt = yield* openAttempt(next, input.open!, next.epoch, stamp, store)
+  const { obligations } = input
+  yield* writeMoveChildren(
+    change,
+    { ...input, obligations: { abandon: obligations?.abandon } },
+    store,
+  )
+  yield* carryOpenObligations(change.id, attempt.id)
+  yield* writeMoveChildren(
+    next,
+    { ...input, obligations: { add: obligations?.add } },
+    store,
+    attempt.id,
+  )
+  return { change: next, attempt }
 }

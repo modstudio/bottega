@@ -5,10 +5,11 @@ import type { LifecycleAttemptRecord } from '../../../shared/lifecycle-contract.
 import { newRecordId } from '../../../shared/record-id.ts'
 import { openQuestionForWorkflowStep } from '../question-store/question-store-read.ts'
 import { flowCursorReturnMove } from './flow-cursor-move.ts'
-import { type FlowCursorRow, isFlowCursor } from './flow-cursor-row.ts'
+import { type FlowCursorRow, flowCursorRow, isFlowCursor } from './flow-cursor-row.ts'
 import { flowProjectClient, readFlowPosition } from './flow-cursor-store.ts'
 import { allPages } from './flow-read-store.ts'
-import { workflowCursorReference } from './workflow-cursor-format.ts'
+import { checkRoundReady } from './workflow-back-round.ts'
+import { workflowCursorNumberOption, workflowCursorReference } from './workflow-cursor-format.ts'
 import { serveWorkflowAdvanceStep } from './workflow-cursor-result.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
@@ -26,7 +27,11 @@ function workflowBackReason(reason: string | undefined): string {
   return reason.trim()
 }
 
-function backTarget(row: FlowCursorRow, slug: string, attempts: readonly LifecycleAttemptRecord[]) {
+export function backTarget(
+  row: FlowCursorRow,
+  slug: string,
+  attempts: readonly LifecycleAttemptRecord[],
+) {
   const steps = row.definition.steps
   const ordinal = steps.findIndex((step) => step.slug === slug)
   const closed = effectiveClosedSteps(JSON.parse(row.closed) as CursorTrailEntry[])
@@ -43,14 +48,8 @@ function backTarget(row: FlowCursorRow, slug: string, attempts: readonly Lifecyc
     throw new Error(
       `${slug} is later than the active step; use ${PLATFORM_SLUG} workflow next${handle}`,
     )
-  if (landed && ordinal >= 0 && ordinal <= lastLanding)
-    throw new Error(
-      `flow ${row.id} has landed; more work is a new round, which is not available yet. Finish this flow with ${PLATFORM_SLUG} workflow next${handle}`,
-    )
   if (ordinal < 0 || !eligible.some((step) => step.n === ordinal + 1)) {
-    const available = eligible
-      .filter(({ n }) => !landed || n > lastLanding + 1)
-      .map((step) => step.slug)
+    const available = eligible.map((step) => step.slug)
     const condition =
       ordinal < 0 ? 'is outside the pinned plan' : 'was skipped or has no effective close'
     const remedy = available.length
@@ -58,7 +57,7 @@ function backTarget(row: FlowCursorRow, slug: string, attempts: readonly Lifecyc
       : `no earlier step is eligible; use ${PLATFORM_SLUG} workflow next${handle}`
     throw new Error(`${slug} ${condition}; ${remedy}`)
   }
-  return ordinal
+  return { ordinal, round: landed && ordinal <= lastLanding }
 }
 
 function requireOpenFlow(row: SelectableCursorRow): asserts row is FlowCursorRow {
@@ -110,7 +109,9 @@ export async function returnWorkflowFlow(
     )
   )
     throw new Error(`flow ${row.id} changed; rerun workflow back`)
-  const ordinal = backTarget(row, slug, position.attempts)
+  const { ordinal, round } = backTarget(row, slug, position.attempts)
+  const roundId = round ? newRecordId() : undefined
+  if (roundId) await checkRoundReady(row, roundId, { ...selected, client, destination }, database)
   const obligations = await allPages((after) =>
     client.listLifecycleObligations({ changeId: row.record_id, after }, destination),
   )
@@ -132,22 +133,39 @@ export async function returnWorkflowFlow(
       obligation,
       reopenId: obligation.satisfiedAt ? newRecordId() : undefined,
     })),
+    roundId,
   )
-  await client.moveLifecycleFlow(row.record_id, move, destination)
-  return event
+  const saved = await client.moveLifecycleFlow(row.record_id, move, destination)
+  return {
+    event,
+    round: roundId ? saved.change.attempt : null,
+    row: roundId
+      ? flowCursorRow(
+          saved.change,
+          [saved.attempt!],
+          {
+            project: row.project,
+            taskRecordId: row.task_record_id,
+          },
+          row.definition,
+        )!
+      : row,
+  }
 }
 
 export async function returnAndServeWorkflowFlow(
-  row: SelectableCursorRow,
+  previous: SelectableCursorRow,
   slug: string,
   reasonText: string | undefined,
   context: WorkflowCursorContext,
   d: Database,
 ) {
-  const event = await returnWorkflowFlow(row, slug, reasonText, context, d)
+  const { row, round, event } = await returnWorkflowFlow(previous, slug, reasonText, context, d)
+  const createTree = `${PLATFORM_SLUG} tree create --name <text>${workflowCursorNumberOption(row.id)}`
   try {
     const composition = await cursorComposition(row, d)
-    const closed = [...(JSON.parse(row.closed) as CursorTrailEntry[]), event]
+    const trail = JSON.parse(row.closed) as CursorTrailEntry[]
+    const closed = round ? trail : [...trail, event]
     const step = await serveWorkflowAdvanceStep(
       {
         row,
@@ -157,14 +175,22 @@ export async function returnAndServeWorkflowFlow(
         project: row.project,
         mode: row.mode_slug,
         d,
+        client: context.taskFlowClient,
       },
       event.to.n - 1,
     )
     const { from, to, reason } = event
-    const value = { cursor: row.id, from, to, reason, step }
+    const value = { cursor: row.id, from, to, reason, step, ...(round ? { round } : {}) }
     const notice = `Flow ${row.id} returned from ${from.n}. ${from.slug} to ${to.n}. ${to.slug}: ${reason.replace(/\s+/g, ' ')}`
-    return { value, text: `${notice}\n${renderWorkflowStep(step)}` }
+    const roundNotice = round
+      ? `\nOpened round ${round}. Create its worktree with ${createTree}.`
+      : ''
+    return { value, text: `${notice}${roundNotice}\n${renderWorkflowStep(step)}` }
   } catch (error) {
+    if (round)
+      throw new Error(
+        `Flow ${row.id} opened round ${round}. Create its worktree with ${createTree}. ${String(error)}`,
+      )
     throw new Error(
       `flow ${row.id} returned but serving its step failed. Run ${PLATFORM_SLUG} workflow step${workflowCursorReference(row.id, row.project).cli}. ${String(error)}`,
     )

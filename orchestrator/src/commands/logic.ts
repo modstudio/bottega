@@ -551,11 +551,11 @@ function registerTreeCommands(program: Command): void {
     .description(TREE_DESCRIPTIONS.create)
     .requiredOption('--name <text>', 'label the worktree run')
     .option('--key <KEY>', 'create the change and worktree for this task')
-    .option('--cursor <n>', 'use this session’s open flow without a task')
+    .option('--cursor <n>', 'use this session’s open flow')
     .addHelpText(
       'after',
       `
-Use exactly one of --key and --cursor. For an old cursor or a flow with a task, use --key <KEY>. If a recipe step requires the key, run ${PLATFORM_SLUG} workflow task <KEY> first.`,
+Use exactly one of --key and --cursor. For an old cursor, use --key <KEY>. If the flow has no task and a recipe step requires the key, run ${PLATFORM_SLUG} workflow task <KEY> first.`,
     )
     .option('--base <ref>', 'create the worktree from this revision')
     .option('--seed <value>', 'provision the worktree from this project seed')

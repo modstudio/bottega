@@ -104,6 +104,7 @@ export function lifecycleMoveContract(
   replacedQuestion(setup)
   fencing(setup, expire)
   copyOwnership(setup)
+  roundTransitions(setup, fault)
 }
 
 function transitions(setup: Setup) {
@@ -552,5 +553,92 @@ function replacedQuestion(setup: Setup) {
     expect(replaced.attempt?.waitPayload).toEqual(reworded.payload)
     const noted = await move({ texts: { add: [{ ...text(newRecordId()), target: attemptId }] } })
     expect(noted.attempt!.updatedAt > replaced.attempt!.updatedAt).toBe(true)
+  })
+}
+
+async function roundSetup(setup: Setup) {
+  const fixture = await setup()
+  await fixture.assign()
+  const started = await fixture.move({
+    pin: {
+      ...fixture.pin,
+      arguments: { branch: 'merged', worktree: '/fixture/merged', keep: 'yes' },
+    },
+    open: { ...step('update'), stage: 'update' },
+  })
+  const attempt = started.attempt!
+  const body: LifecycleFlowMove = {
+    ...holder,
+    expect: { attemptId: attempt.id, updatedAt: attempt.updatedAt },
+    close: { attemptId: attempt.id, status: 'failed', outputs: [], endedAt: at },
+    open: { ...step('implement'), stage: 'implement', outputs: ['carried trail'] },
+    round: { id: newRecordId() },
+  }
+  const land = () =>
+    fixture.store.writeLifecycleAttempt(
+      fixture.flow.id,
+      { ...holder, stage: 'land', attempt: 1, status: 'done' },
+      destination,
+    )
+  return { ...fixture, body, land }
+}
+
+function roundTransitions(setup: Setup, fault: Fault) {
+  test('round move requires recorded landing and absent resources', async () => {
+    const { store, flow, move, body, land, snapshot } = await roundSetup(setup)
+    const before = await snapshot()
+    await expect(move(body)).rejects.toThrow('workflow next')
+    expect(await snapshot()).toEqual(before)
+    await land()
+    await store.writeLifecycleResourceIntent(
+      flow.id,
+      {
+        ...holder,
+        machine,
+        kind: 'tree',
+        branch: 'merged-branch',
+        desired: 'present',
+        observed: 'present',
+      },
+      destination,
+    )
+    const held = await snapshot()
+    await expect(move(body)).rejects.toThrow('tree ship-cleanup merged-branch')
+    expect(await snapshot()).toEqual(held)
+  })
+
+  test('round move rolls back both halves and repeats the successful result', async () => {
+    const { store, flow, move, body, land, snapshot } = await roundSetup(setup)
+    await land()
+    const before = await snapshot()
+    const restore = fault('lifecycle_change', 'INSERT')
+    try {
+      await expect(move(body)).rejects.toThrow()
+    } finally {
+      restore()
+    }
+    expect(await snapshot()).toEqual(before)
+
+    const moved = await move(body)
+    expect(moved.change).toMatchObject({ number: flow.number, id: body.round!.id, epoch: 1 })
+    expect(moved.attempt).toMatchObject({ outputs: ['carried trail'] })
+    expect(moved.change.arguments).toEqual({ keep: 'yes' })
+    expect(await move(body)).toEqual(moved)
+    expect(await store.getLifecycleChange(flow.id, destination)).toMatchObject({ outcome: 'done' })
+  })
+
+  test('two moves opening a round leave one successor', async () => {
+    const { store, flow, move, body, land } = await roundSetup(setup)
+    await land()
+    const results = await Promise.allSettled([
+      move(body),
+      store.moveLifecycleFlow(flow.id, { ...body, round: { id: newRecordId() } }, destination),
+    ])
+    expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
+    const { items } = await store.listLifecycleChanges(
+      { projectId: flow.projectId, number: flow.number! },
+      destination,
+    )
+    expect(items).toHaveLength(2)
   })
 }

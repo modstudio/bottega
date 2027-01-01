@@ -43,7 +43,10 @@ import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
-import { hostedLifecycleNumberIdentity } from '../identity/lifecycle-flow-identity.ts'
+import {
+  activeRoundSql,
+  hostedLifecycleNumberIdentity,
+} from '../identity/lifecycle-flow-identity.ts'
 import { LifecycleMoveRefusal, lifecycleMoveRefusal } from './record-lifecycle-refusal.ts'
 import {
   attemptRow,
@@ -205,6 +208,7 @@ async function hostedLifecycleFlowRows(
         ORDER BY created_at DESC,id DESC LIMIT 1
       ) latest ON true
       WHERE c.space_id=${spaceId}::uuid
+        AND ${tx.unsafe(activeRoundSql)}
         AND (${projectId ?? null}::uuid IS NULL OR c.project_id=${projectId ?? null}::uuid)
         AND (${session ?? null}::text IS NULL OR c.owner_session=${session ?? null})
         AND (${taskKeys === undefined} OR c.task_key=ANY(${tx.array(taskKeys ?? [], 'text')}))

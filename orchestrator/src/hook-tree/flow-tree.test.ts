@@ -556,6 +556,63 @@ describe('flow review worktree', () => {
     expect(git(repo, 'branch', '--list')).toBe(refs)
   })
 
+  test('a keyed flow provisions and reuses a distinct tree for its next round', async () => {
+    const flow = await open()
+    const assigned = await assign('DEV-315302')
+    expect(assigned.cursor).toBe(flow.flow.number!)
+    const tree = await flow.create()
+    expect(tree).toMatchObject({
+      changeId: flow.flow.id,
+      branch: `DEV-315302-orch-${flow.flow.id}`,
+    })
+    expect(await flow.create()).toEqual(tree)
+
+    await flow.store.writeLifecycleAttempt(
+      flow.flow.id,
+      { ...flow.fence, stage: 'land', attempt: 1, status: 'done' },
+      destination,
+    )
+    await asSession(() =>
+      reconcileMachineChangeTrees({
+        selector: flow.flow.id,
+        readTreeHolders: async () => (path) =>
+          path === tree.path
+            ? [
+                {
+                  kind: 'cursor-names-tree',
+                  flow: true,
+                  cursorId: String(flow.flow.number),
+                  workflow: 'review',
+                  reference: ` --cursor ${flow.flow.number}`,
+                },
+              ]
+            : [],
+      }),
+    )
+    expect(existsSync(tree.path)).toBeFalse()
+    expect(git(repo, 'branch', '--list', tree.branch)).toBe('')
+    expect((await flow.store.getLifecycleChange(flow.flow.id, destination)).outcome).toBeNull()
+
+    const active = (await flow.store.moveLifecycleFlow(flow.flow.id, flow.fence, destination))
+      .attempt!
+    const next = await flow.store.moveLifecycleFlow(
+      flow.flow.id,
+      {
+        ...flow.fence,
+        expect: { attemptId: active.id, updatedAt: active.updatedAt },
+        close: { attemptId: active.id, status: 'failed', outputs: [], endedAt: active.updatedAt },
+        open: { stage: 'implement', step: 'first', idempotencyKey: 'round-2-first' },
+        round: { id: newRecordId() },
+      },
+      destination,
+    )
+    const nextTree = await flow.create()
+    expect(nextTree.changeId).toBe(next.change.id)
+    expect(nextTree.branch).toBe(`DEV-315302-orch-${next.change.id}`)
+    expect(nextTree.path).not.toBe(tree.path)
+    expect(await flow.create()).toEqual(nextTree)
+  })
+
   test('a mismatched session and invalid selectors create no run or tree', async () => {
     const flow = await open('another-holder')
     const before = runCount()
@@ -572,7 +629,6 @@ describe('flow review worktree', () => {
       { ...flow.fence, id: flow.flow.id, taskKey: 'DEV-314708', kind: 'fix' },
       destination,
     )
-    await expect(flow.create()).rejects.toThrow('--key DEV-314708')
     const oldCursor = addOpenCursorWorktree(db(), { project, worktree: repo })
     const legacyNumber = 3147
     db().run(

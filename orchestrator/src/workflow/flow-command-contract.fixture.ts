@@ -787,6 +787,8 @@ function assignmentContract(
   })
 }
 
+const finishedCommandOutcome = (verb: string) => (verb === 'advance' ? 'done' : null)
+
 export function flowCommandContract(
   client: () => RecordLifecycleClient,
   projectId: () => string,
@@ -879,7 +881,7 @@ export function flowCommandContract(
         }
         expect(
           (await record.getLifecycleChange(change.id, { destinationSpaceId: '' })).outcome,
-        ).toBeNull()
+        ).toBe(finishedCommandOutcome(verb))
       } finally {
         if (store === 'hosted') installRecordApiClient(null)
         if (!localDatabase) d.close()

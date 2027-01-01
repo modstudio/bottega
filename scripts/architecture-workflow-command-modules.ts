@@ -13,6 +13,7 @@ const module = (file: string, allowed: string[]): WorkflowCommandModule => ({
 
 export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/flow-back-contract.fixture.ts', [
+    './workflow-cursor-format.ts',
     '../../../shared/lifecycle-contract.ts',
     '../../../shared/record-id.ts',
     '../../test/fixtures/record-api.ts',
@@ -56,7 +57,25 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-floor.ts',
     'bun:sqlite',
   ]),
+  module('orchestrator/src/workflow/workflow-tree-handles.ts', [
+    '../../../shared/lifecycle-contract.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-back-round.ts', [
+    'bun:sqlite',
+    'node:fs',
+    '../../../shared/brand.ts',
+    '../../../shared/lifecycle-contract.ts',
+    '../git/git-environment.ts',
+    '../lifecycle/lifecycle-service.ts',
+    '../lifecycle/tree-liveness.ts',
+    '../lifecycle/tree-identity.ts',
+    '../project/project-worktree-resolution.ts',
+    '../run/run-status.ts',
+    './flow-cursor-row.ts',
+    './flow-cursor-store.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-back.ts', [
+    './workflow-back-round.ts',
     '../../../shared/brand.ts',
     '../../../shared/lifecycle-contract.ts',
     '../../../shared/record-id.ts',

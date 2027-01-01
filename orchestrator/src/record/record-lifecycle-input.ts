@@ -126,12 +126,14 @@ const move = fence
         stepPlan: json,
       })
       .optional(),
+    round: z.object({ id: moveId }).optional(),
     open: z
       .object({
         stage: z.enum(LIFECYCLE_STAGES),
         step: slug,
         idempotencyKey: z.string().min(1),
         resetStage: z.literal(true).optional(),
+        outputs: json.optional(),
       })
       .optional(),
     close: named
@@ -211,6 +213,8 @@ const move = fence
   })
   .refine((value) => !value.wait || !(value.close || value.open || value.resume))
   .refine((value) => !value.record || !(value.close || value.open))
+  .refine((value) => !value.round || Boolean(value.expect && value.close && value.open))
+  .refine((value) => !value.round || !(value.texts || value.copies || value.obligations?.satisfy))
 
 export const lifecycleInput = {
   id,

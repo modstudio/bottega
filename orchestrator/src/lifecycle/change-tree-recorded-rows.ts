@@ -28,6 +28,7 @@ export type ChangeTreeRow = {
   landingBranch: string
   destination: Destination
   children?: LifecycleResourceRecord[]
+  landedFlow?: true
 }
 
 export function worktreeForChangeTree(row: ChangeTreeRow): Worktree {
@@ -84,7 +85,7 @@ function row(input: {
     : null
 }
 
-export async function openTasklessTreeFinish(
+export async function openFlowTreeRelease(
   row: ChangeTreeRow,
   service: LifecycleService,
   lease = row.change,
@@ -95,6 +96,11 @@ export async function openTasklessTreeFinish(
     !isPinnedFlow(await service.get(row.change.id, row.destination))
   )
     return { kind: 'keep' as const, reason: 'the change has no pinned workflow' }
+  if (
+    row.change.taskKey !== null &&
+    attempts.some(({ stage, status }) => stage === 'land' && status === 'done')
+  )
+    return { kind: 'landed' as const }
   return tasklessFlowFinish(attempts, lease, Date.now(), row.change.taskKey !== null)
 }
 
@@ -102,8 +108,8 @@ async function selectRow(row: ChangeTreeRow, input: Parameters<typeof projectCha
   if (!input.selectedOnly || selectedChangeTreeRow({ ...row, machine: input.machine! })) return true
   if (row.change.number === null || row.tree.machine !== input.machine) return false
   try {
-    const finish = await openTasklessTreeFinish(row, input.service)
-    if (finish.kind === 'close') return true
+    const finish = await openFlowTreeRelease(row, input.service)
+    if (finish.kind !== 'keep') return true
     input.onOpenFlow?.(row, 'keep', finish.reason)
   } catch (cause) {
     // One unreadable flow must not stop the pass for every other tree.

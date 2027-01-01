@@ -6,7 +6,11 @@ import { worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { latestAttemptByStage } from '../lifecycle/lifecycle-next.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { adoptDecision, treeIdentity } from '../lifecycle/tree-identity.ts'
-import type { Project, ResolvedWorktreeTool } from '../project/projects.ts'
+import {
+  type Project,
+  type ResolvedWorktreeTool,
+  resolvedWorktreeTool,
+} from '../project/projects.ts'
 import { loadRecipeAtBase } from '../recipe/recipe-loader.ts'
 import { phasedRecipeSteps, stepPlaceholders } from '../recipe/recipe-schema.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -20,12 +24,6 @@ export async function selectHookFlow(project: Project, cursor: number, session: 
     cursor,
     session,
     database: db(),
-    check(row) {
-      if (row.workflow_key)
-        throw new Error(
-          `cursor ${cursor} cannot take a taskless worktree; use ${PLATFORM_SLUG} tree create --name <text> --key ${row.workflow_key}`,
-        )
-    },
   })
   const { client, destination } = await flowProjectClient(project.name, db())
   return { change: held.listed_flow.change, service: lifecycleService(client), destination }
@@ -64,7 +62,10 @@ export async function readyHookFlowTree(
   flow: Awaited<ReturnType<typeof selectHookFlow>>,
   project: Project,
 ) {
-  const identity = treeIdentity(flow.change, project)
+  const identity = treeIdentity(flow.change, {
+    path: project.path,
+    branchTemplate: resolvedWorktreeTool(project)?.branch,
+  })
   const resources = await flow.service.resources({ changeId: flow.change.id }, flow.destination)
   const tree = resources.find(({ kind }) => kind === 'tree')
   if (tree?.desired !== 'present') return null

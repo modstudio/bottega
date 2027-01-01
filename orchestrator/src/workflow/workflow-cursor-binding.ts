@@ -20,6 +20,7 @@ import {
   resolveCursorArguments,
 } from './workflow-cursor-arguments.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
+import { changeBoundCursorArguments } from './workflow-tree-handles.ts'
 
 export type CursorBranchBindingDecision =
   | { action: 'fill' }
@@ -48,19 +49,6 @@ export type TaskKeyWorktreeBindingResult =
   | { action: 'none' | 'bound' }
   | { action: 'ambiguous'; cursors: number[] }
   | { action: 'refused'; cursor: number; warning: string }
-
-/** Replace old path handles when lifecycle has just made a tree. */
-export function changeBoundCursorArguments(
-  stored: Readonly<Record<string, string>>,
-  change: string | null,
-): Record<string, string> {
-  const rebound = { ...stored }
-  if (change === null) delete rebound.change
-  else rebound.change = change
-  delete rebound.branch
-  delete rebound.worktree
-  return rebound
-}
 
 function pullRequestNumberForBranch(
   database: Database,

@@ -10,7 +10,6 @@ import {
   bindCursorArguments,
   bindRecordedRunCursorArguments,
   bindTaskKeyWorktree,
-  changeBoundCursorArguments,
   decideCursorBranchBinding,
 } from './workflow-cursor-binding.ts'
 import { listWorkflowCursors } from './workflow-cursor-list.ts'
@@ -20,6 +19,7 @@ import { closeStep, context, installEvidence, testPorts } from './workflow-curso
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
 import { expandWorkflowSteps } from './workflow-step-sequences.ts'
 import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
+import { changeBoundCursorArguments } from './workflow-tree-handles.ts'
 import {
   getWorkflowStep,
   promoteWorkflowLocal,
