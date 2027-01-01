@@ -31,7 +31,10 @@ export type LifecycleFlowFence = { id: string; session: string; epoch: number }
 export type LifecycleFlowAssign = LifecycleFlowFence & {
   taskKey: string
   kind: LifecycleFlowKind
-  move?: Omit<LifecycleFlowMove, 'session' | 'epoch' | 'round'>
+  move?: Omit<LifecycleFlowMove, 'session' | 'epoch' | 'round' | 'pin'> &
+    Required<Pick<LifecycleFlowMove, 'expect' | 'close' | 'open'>> & {
+      pin: LifecycleFlowPin & { mode: LifecycleFlowKind }
+    }
 }
 export type LifecycleFlowResult = LifecycleChangeOpenResult | { kind: 'fenced' }
 export type LifecycleChangeOpenResult =

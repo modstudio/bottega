@@ -235,8 +235,13 @@ function workflowEndsAtErrors(
   return detailed.flatMap((entry, index) =>
     Object.entries(bySlug.get(entry.slug)?.endsAt ?? {}).flatMap(([outcome, target]) => {
       const source = `mode "${mode}" step "${entry.slug}" endsAt outcome "${outcome}"`
-      if (detailed.findIndex(({ slug }) => slug === target) <= index)
+      const targetIndex = detailed.findIndex(({ slug }) => slug === target)
+      if (targetIndex <= index)
         return [`${source} target "${target}" must be a later step in the expanded mode`]
+      if (detailed[targetIndex]?.when)
+        return [
+          `${source} target "${target}" must always run; remove when from "${target}" or name another step`,
+        ]
       if (bySlug.get(target)?.projectDefault !== undefined)
         return [
           `${source} target "${target}" must always run; remove projectDefault from "${target}" or name another step`,

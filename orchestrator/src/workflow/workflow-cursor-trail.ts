@@ -1,7 +1,7 @@
 // concern: workflows
 /** Owns the durable cursor trail shape and facts derived from it. */
 
-import type { WorkflowStepWhen } from './workflow-definition.ts'
+import { type WorkflowStepWhen, workflowStepConditionText } from './workflow-definition.ts'
 
 export type ClosedStep = {
   n: number
@@ -15,6 +15,17 @@ export type ClosedStep = {
   outcome?: string
   skipped?: WorkflowStepWhen | { because: string }
   reentered?: { to: string; pass: number }
+}
+
+export function skippedClosedStep(
+  slug: string,
+  ordinal: number,
+  at: string,
+  skipped: NonNullable<ClosedStep['skipped']>,
+): ClosedStep {
+  const reason =
+    'because' in skipped ? skipped.because : `only when ${workflowStepConditionText(skipped)}`
+  return { n: ordinal + 1, slug, note: `skipped: ${reason}`, at, skipped }
 }
 
 export type ArgumentReboundEvent = {

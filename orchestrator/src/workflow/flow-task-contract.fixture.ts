@@ -414,7 +414,7 @@ const kindStart = (kind: LifecycleFlowKind) => `plan-${kind}`
 
 function seedKindModes(
   fixture: Fixture,
-  options: { noExplore?: boolean; noOwnStep?: boolean } = {},
+  options: { noExplore?: boolean; noOwnStep?: boolean; noSharedSteps?: boolean } = {},
 ) {
   const modes = [
     ...(options.noExplore
@@ -429,7 +429,10 @@ function seedKindModes(
         ]),
     ...LIFECYCLE_FLOW_KINDS.map((slug) => ({
       slug,
-      steps: [...sharedSteps, ...(options.noOwnStep ? ['optional-plan'] : [kindStart(slug)])],
+      steps: [
+        ...(options.noSharedSteps ? [] : sharedSteps),
+        ...(options.noOwnStep ? ['optional-plan'] : [kindStart(slug)]),
+      ],
     })),
   ]
   const steps = [
@@ -636,6 +639,18 @@ function kindAssignmentCases(project: string, withFixture: WithFixture) {
             epoch: change.epoch,
             move: {
               expect: { attemptId: attempt!.id, updatedAt: '2000-01-01T00:00:00.000Z' },
+              pin: {
+                ...fixture.pin,
+                mode: input.kind,
+                arguments: { key: input.key },
+                stepPlan: null,
+              },
+              close: {
+                attemptId: attempt!.id,
+                status: 'done',
+                outputs: [],
+                endedAt: new Date().toISOString(),
+              },
               open: { step: 'plan-fix', stage: 'plan', idempotencyKey: 'refused' },
             },
           },
@@ -693,6 +708,25 @@ function composeTrial(fixture: Fixture, project: string, session: string, key: s
 }
 
 function kindComposeCases(project: string, withFixture: WithFixture) {
+  test('assignment and keyed compose enter a kind with no shared steps', () =>
+    withFixture(async (fixture) => {
+      seedKindModes(fixture, { noSharedSteps: true })
+      const input = command(project, fixture.database)
+      const before = await openExplore(fixture, input.session, 'frame')
+      const result = await assignFlowTask(input)
+      expect(result).toMatchObject({ cursor: before.change.number, step: 'plan-fix' })
+      const after = (await trialStore(fixture, project, newRecordId()).read(before.change.id))!
+      expect(after).toMatchObject({ mode_slug: 'fix', workflow_key: input.key, ordinal: 0 })
+      expect(JSON.parse(after.closed)).toMatchObject([
+        { slug: 'frame', skipped: { because: `task ${input.key} was given to the flow` } },
+      ])
+
+      const fresh = command(project, fixture.database)
+      const { row } = await composeTrial(fixture, project, fresh.session, fresh.key)
+      expect(row).toMatchObject({ mode_slug: 'feature', step_slug: 'plan-feature', ordinal: 0 })
+      expect(JSON.parse(row.closed)).toEqual([])
+    }))
+
   for (const noExplore of [false, true]) {
     test(
       noExplore

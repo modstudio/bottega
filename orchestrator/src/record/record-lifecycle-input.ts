@@ -259,15 +259,19 @@ export const lifecycleInput = {
   resourceObservation,
   claimTake,
   claimClear,
-  assignment: fence.extend({
-    taskKey: z.string().min(1),
-    kind: z.enum(LIFECYCLE_FLOW_KINDS),
-    move: z
-      .object(move.shape)
-      .omit({ session: true, epoch: true, round: true })
-      .refine(validMove)
-      .optional(),
-  }),
+  assignment: fence
+    .extend({
+      taskKey: z.string().min(1),
+      kind: z.enum(LIFECYCLE_FLOW_KINDS),
+      move: z
+        .object(move.shape)
+        .omit({ session: true, epoch: true, round: true })
+        .required({ expect: true, close: true, open: true, pin: true })
+        .extend({ pin: move.shape.pin.unwrap().extend({ mode: z.enum(LIFECYCLE_FLOW_KINDS) }) })
+        .refine(validMove)
+        .optional(),
+    })
+    .refine(({ kind, move }) => move === undefined || move.pin.mode === kind),
   openFlow: z.object({
     projectId: id,
     session,

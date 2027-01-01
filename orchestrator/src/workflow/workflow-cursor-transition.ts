@@ -2,8 +2,6 @@ import { isClosedStageState, type TaskFlowStageState } from '../record/record-ta
 import { type WorkflowStepWhen, workflowStepConditions } from './workflow-definition.ts'
 import { storedStepPlan } from './workflow-step-plan.ts'
 
-export { workflowStepConditionText } from './workflow-definition.ts'
-
 export type CursorState = TaskFlowStageState
 
 export type CursorValue = {
@@ -141,7 +139,12 @@ type OutcomeTrailEntry = {
 
 export type ConditionalAdvance = {
   ordinal: number | null
-  skipped: Array<{ ordinal: number; step: ConditionalStep; because?: string }>
+  skipped: Array<
+    { ordinal: number } & (
+      | { step: ConditionalStep & { when: WorkflowStepWhen }; because?: never }
+      | { step: ConditionalStep; because: string }
+    )
+  >
   reentered?: { to: string; pass: number }
   requireRuling: boolean
 }
@@ -177,7 +180,7 @@ function forwardAdvance(
       return recorded !== undefined && condition.outcome.includes(recorded)
     })
     if (matches) return { ordinal, skipped }
-    skipped.push({ ordinal, step })
+    skipped.push({ ordinal, step: { ...step, when: step.when } })
     ordinal += 1
   }
   return { ordinal: null, skipped }

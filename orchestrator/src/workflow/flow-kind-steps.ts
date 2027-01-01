@@ -1,9 +1,9 @@
 // concern: decide the entry step of a keyed workflow mode
-import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Project } from '../project/project-read.ts'
-import type { ClosedStep } from './workflow-cursor-trail.ts'
-import { readPinnedStepCatalogue, showPinnedWorkflow } from './workflow-pinned-versions.ts'
+import type { StepCatalogueDefinition } from './step-catalogue-definition.ts'
+import { skippedClosedStep } from './workflow-cursor-trail.ts'
+import type { WorkflowDefinition } from './workflow-definition.ts'
 import { composedStepPlan, recordedStepPlan, type StepPlan } from './workflow-step-plan.ts'
 import { selectProjectSteps } from './workflow-step-selection.ts'
 
@@ -21,19 +21,16 @@ function firstOwnStep<Step extends Slug>(modes: readonly Mode<Step>[], kind: str
 }
 
 export function flowKindEntry(input: {
-  workflowVersionId: string
-  catalogueVersionId: string
+  workflow: { slug: string; definition: WorkflowDefinition }
+  catalogue: StepCatalogueDefinition
   kind: string
   project: Project
-  database: Database
   recorded?: StepPlan | null
 }) {
-  const { workflowVersionId, catalogueVersionId, kind, project, database, recorded } = input
-  const workflow = showPinnedWorkflow(workflowVersionId, database)
+  const { workflow, catalogue, kind, project, recorded } = input
   const explore = workflow.definition.modes.find(({ slug }) => slug === 'explore')
   const keyed = workflow.definition.modes.find(({ slug }) => slug === kind)
   if (!explore || !keyed) return undefined
-  const catalogue = readPinnedStepCatalogue(catalogueVersionId, database).definition
   const effective = (mode: typeof keyed, stepPlan: StepPlan | null | undefined) => {
     const { selected, output } = selectProjectSteps({
       workflow: workflow.slug,
@@ -64,7 +61,7 @@ export function flowKindEntry(input: {
   }
 }
 
-export function skippedForTask(step: Slug, ordinal: number, key: string, at: string): ClosedStep {
+export function skippedForTask(step: Slug, ordinal: number, key: string, at: string) {
   const because = `task ${key} was given to the flow`
-  return { n: ordinal + 1, slug: step.slug, note: `skipped: ${because}`, at, skipped: { because } }
+  return skippedClosedStep(step.slug, ordinal, at, { because })
 }

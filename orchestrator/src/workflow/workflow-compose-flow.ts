@@ -18,6 +18,7 @@ import {
   suppliedCursorTreeArguments,
   type WorkflowChangeTreeResolver,
 } from './workflow-cursor-worktrees.ts'
+import { readPinnedStepCatalogue, showPinnedWorkflow } from './workflow-pinned-versions.ts'
 import { recordedStepPlan } from './workflow-step-plan.ts'
 import { lifecycleChangeTreeHandles } from './workflow-tree-handles.ts'
 import type { composeWorkflow } from './workflows.ts'
@@ -30,11 +31,22 @@ export function projectTrialsFlows(project: string, database: Database): boolean
   return registered !== null && trialsFlows(registered.settings)
 }
 
-function flowKind(workflow: string, mode: string) {
-  return (
-    LIFECYCLE_FLOW_KINDS.find((kind) => kind === mode) ??
-    (fixesDefect({ workflow }) ? 'fix' : 'feature')
-  )
+const modeKind = (mode: string) => LIFECYCLE_FLOW_KINDS.find((kind) => kind === mode)
+
+function composedKindEntry(
+  composition: Composition,
+  kind: ReturnType<typeof modeKind>,
+  key: string,
+  project: Selection['project'],
+  database: Database,
+) {
+  if (!key || !kind) return undefined
+  return flowKindEntry({
+    workflow: showPinnedWorkflow(composition.workflow.record_id, database),
+    catalogue: readPinnedStepCatalogue(composition.catalogue.record_id, database).definition,
+    kind,
+    project,
+  })
 }
 
 async function taskFlow(selection: Selection, key: string) {
@@ -139,16 +151,8 @@ export async function composeNumberedFlow(
     return { row: current, opened: false, explore: key ? explore?.number : null }
   }
   const mode = composition.mode!.slug
-  const entry =
-    key && LIFECYCLE_FLOW_KINDS.some((kind) => kind === mode)
-      ? flowKindEntry({
-          workflowVersionId: composition.workflow.record_id,
-          catalogueVersionId: composition.catalogue.record_id,
-          kind: mode,
-          project: selection.project,
-          database,
-        })
-      : undefined
+  const kind = modeKind(mode)
+  const entry = composedKindEntry(composition, kind, key, selection.project, database)
   await beforeStart()
   change = await saveComposedFlow({
     client,
@@ -158,7 +162,7 @@ export async function composeNumberedFlow(
     machine: machineId(),
     projectId: selection.project.recordId,
     key,
-    kind: flowKind(composition.workflow.slug, mode),
+    kind: kind ?? (fixesDefect({ workflow: composition.workflow.slug }) ? 'fix' : 'feature'),
     start: async (flow) => {
       return store.start(
         flow,
@@ -167,7 +171,7 @@ export async function composeNumberedFlow(
           workflowVersionId: composition.workflow.record_id,
           catalogueVersionId: composition.catalogue.record_id,
           arguments: composition.arguments,
-          stepPlan: recordedStepPlan(composition) ?? null,
+          stepPlan: entry ? entry.stepPlan : (recordedStepPlan(composition) ?? null),
         },
         entry?.step ?? composition.steps[0]!,
         entry?.shared.map((step, ordinal) => skippedForTask(step, ordinal, key, flow.createdAt)),

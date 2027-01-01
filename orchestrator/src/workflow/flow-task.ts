@@ -10,11 +10,12 @@ import { flowCursorRow } from './flow-cursor-row.ts'
 import { flowProjectClient } from './flow-cursor-store.ts'
 import { flowKindEntry, skippedForTask } from './flow-kind-steps.ts'
 import { refusePendingQuestion } from './flow-pending-question.ts'
-import { listedPinnedDefinition } from './flow-read-store.ts'
+import { definePinnedFlow } from './flow-read-store.ts'
 import type { TaskFlowListedStageRow } from './task-flow-store-types.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import { type CursorTrailEntry, effectiveClosedSteps } from './workflow-cursor-trail.ts'
 import { renewOwnedFlow } from './workflow-lease-renewal.ts'
+import { readPinnedStepCatalogue, showPinnedWorkflow } from './workflow-pinned-versions.ts'
 import type { StepPlan } from './workflow-step-plan.ts'
 import { followTaskCursorClaimWithWarning } from './workflow-task-claim.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from './workflow-task-reference.ts'
@@ -164,16 +165,17 @@ async function assignmentMove(
   const { change, attempts } = row.listed_flow
   const { workflowVersionId, catalogueVersionId } = change
   if (!workflowVersionId || !catalogueVersionId) return undefined
+  const workflow = showPinnedWorkflow(workflowVersionId, database)
+  const catalogue = readPinnedStepCatalogue(catalogueVersionId, database)
   const entry = flowKindEntry({
-    workflowVersionId,
-    catalogueVersionId,
+    workflow,
+    catalogue: catalogue.definition,
     kind,
     project,
-    database,
     recorded: change.stepPlan as StepPlan | null,
   })
-  if (!entry?.ordinal) return undefined
-  const definition = listedPinnedDefinition(change, project.name, database)!
+  if (!entry) return undefined
+  const definition = definePinnedFlow(change, project, workflow, catalogue)
   const cursor = flowCursorRow(
     change,
     attempts,

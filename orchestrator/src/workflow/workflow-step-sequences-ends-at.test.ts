@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { validateStepCatalogue } from './step-catalogue.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
-import { parseWorkflowTree, planWorkflowHydration } from './workflow-tree.ts'
+import type { WorkflowModeStep } from './workflow-definition.ts'
 import { validateWorkflowDefinition } from './workflows.ts'
 
 const step = (slug: string): CatalogueStep => ({
@@ -16,7 +16,7 @@ const step = (slug: string): CatalogueStep => ({
 })
 const source = { ...step('choose'), outcomes: ['stop', 'continue'], endsAt: { stop: 'closing' } }
 const target = step('closing')
-const definition = (steps: string[]) => ({
+const definition = (steps: WorkflowModeStep[]) => ({
   title: 'Early end',
   description: 'Choose how to finish.',
   arguments: [],
@@ -58,13 +58,13 @@ test('refuses an endsAt target with a project default', () => {
   )
 })
 
-test('step tree front matter round-trips endsAt', () => {
-  const store = { steps: [source, target], sequences: [], workflows: [] }
-  const result = planWorkflowHydration({ store, tree: [] })
-  expect(parseWorkflowTree(result.writes).steps).toContainEqual(
-    expect.objectContaining({
-      slug: 'choose',
-      endsAt: { stop: 'closing' },
-    }),
+test('refuses an endsAt target with a when condition', () => {
+  const errors = validateWorkflowDefinition(
+    definition(['choose', { step: 'closing', when: { step: 'choose', outcome: ['stop'] } }]),
+    undefined,
+    { steps: [source, target] },
+  )
+  expect(errors).toContain(
+    'mode "fix" step "choose" endsAt outcome "stop" target "closing" must always run; remove when from "closing" or name another step',
   )
 })
