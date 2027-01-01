@@ -13,11 +13,7 @@ import type { RecordQuestionClient } from '../record/record-api-client-question.
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { identity } from '../record/record-api-identity.fixture.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
-import {
-  clearSessionPrompt,
-  markSessionPrompt,
-  sessionPromptMarkerPath,
-} from '../session/session-prompt-marker.ts'
+import * as promptMarker from '../session/session-prompt-marker.ts'
 import { isFlowCursor } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
 import { flowTreeCommandCases, proveShippingFlow } from './flow-shipping-contract.fixture.ts'
@@ -836,8 +832,8 @@ export function flowCommandContract(
         seedDefinitions(d, pin)
         const change = await open(record, projectId(), pin)
         const context = { session, taskFlowClient }
-        markSessionPrompt(session)
-        const marker = sessionPromptMarkerPath(session)
+        promptMarker.markSessionPrompt(session)
+        const marker = promptMarker.sessionPromptMarkerPath(session)
         expect(await Bun.file(marker).exists()).toBeTrue()
         if (verb === 'advance') {
           const children = await addFlowChildren(record, change)
@@ -893,7 +889,7 @@ export function flowCommandContract(
           (await record.getLifecycleChange(change.id, { destinationSpaceId: '' })).outcome,
         ).toBe(finishedCommandOutcome(verb))
       } finally {
-        clearSessionPrompt(session)
+        promptMarker.clearSessionPrompt(session)
         if (store === 'hosted') installRecordApiClient(null)
         if (!localDatabase) d.close()
       }
