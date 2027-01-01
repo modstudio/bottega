@@ -223,13 +223,16 @@ export function decideConditionalAdvance(
   trail: readonly OutcomeTrailEntry[],
   currentOrdinal: number,
   outcome: string | undefined,
+  automaticHistory = trail,
 ): ConditionalAdvance {
   const current = steps[currentOrdinal]
   const reenter = current?.reenter
   if (reenter && outcome === reenter.outcome) {
     const toOrdinal = steps.findIndex((step) => step.slug === reenter.to)
     if (toOrdinal >= 0 && toOrdinal < currentOrdinal) {
-      const taken = trail.filter((entry) => entry.slug === current.slug && entry.reentered).length
+      const taken = automaticHistory.filter(
+        (entry) => entry.slug === current.slug && entry.reentered,
+      ).length
       return {
         ordinal: toOrdinal,
         skipped: [],

@@ -8,6 +8,7 @@ workflows and their cursors
 - [bottega workflow abandon](#bottega-workflow-abandon)
 - [bottega workflow attach](#bottega-workflow-attach)
 - [bottega workflow await](#bottega-workflow-await)
+- [bottega workflow back](#bottega-workflow-back)
 - [bottega workflow catalogue](#bottega-workflow-catalogue)
 - [bottega workflow catalogue fork](#bottega-workflow-catalogue-fork)
 - [bottega workflow catalogue promote](#bottega-workflow-catalogue-promote)
@@ -64,6 +65,7 @@ workflows and their cursors
 - [bottega workflow abandon](./workflow.md#bottega-workflow-abandon)
 - [bottega workflow attach](./workflow.md#bottega-workflow-attach)
 - [bottega workflow await](./workflow.md#bottega-workflow-await)
+- [bottega workflow back](./workflow.md#bottega-workflow-back)
 - [bottega workflow catalogue](./workflow.md#bottega-workflow-catalogue)
 - [bottega workflow class-audit](./workflow.md#bottega-workflow-class-audit)
 - [bottega workflow compose](./workflow.md#bottega-workflow-compose)
@@ -152,6 +154,23 @@ pause a workflow cursor for an external ruling
 - `--question <value>`: state the question that needs a ruling
 - `--arg <value>`: supply a workflow argument as name=value
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
+
+### Related
+
+- [bottega workflow](./workflow.md#bottega-workflow)
+
+## bottega workflow back
+
+**Synopsis:** `bottega workflow back <step> [--cursor <value>] [--project <value>] [--reason <value>] [--space <slug|id>]`
+
+return an open flow to an earlier completed step to redo its work
+
+### Options
+
+- `--cursor <value>`: select the flow by number
+- `--project <value>`: select the registered project
+- `--reason <value>`: record why this change is being made
 - `--space <slug|id>`: select a record space by slug or id
 
 ### Related

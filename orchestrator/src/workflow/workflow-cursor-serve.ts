@@ -34,7 +34,11 @@ import {
   selectUntouchedKeylessWorkflowCursor,
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
-import { type CursorTrailEntry, isClosedStep } from './workflow-cursor-trail.ts'
+import {
+  type CursorTrailEntry,
+  effectiveClosedSteps,
+  isClosedStep,
+} from './workflow-cursor-trail.ts'
 import {
   cursorOwnerAfter,
   cursorValue,
@@ -662,13 +666,20 @@ async function finishStepServe(
     context,
     database,
   )
-  const flow = (JSON.parse(row.closed) as CursorTrailEntry[]).filter(isClosedStep)
+  const flow = JSON.parse(row.closed) as CursorTrailEntry[]
   return {
     ...served,
-    next: workflowCursorStepSuccessor(composition.steps, flow, decision.ordinal),
+    next: workflowCursorStepSuccessor(
+      composition.steps,
+      effectiveClosedSteps(flow),
+      decision.ordinal,
+    ),
     cursor: row.id,
-    flow,
-    pass: stepPass(flow, composition.steps, decision.ordinal),
+    flow: flow.filter(isClosedStep),
+    ...(flow.some((entry) => 'event' in entry && entry.event === 'returned')
+      ? { trail: flow }
+      : {}),
+    pass: stepPass(flow.filter(isClosedStep), composition.steps, decision.ordinal),
     notice: [
       takeoverNotice,
       expanded.treeNotice,

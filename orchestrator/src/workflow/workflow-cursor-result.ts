@@ -16,6 +16,7 @@ import {
 import {
   type CursorTrailEntry,
   completedWorkflowSummary,
+  effectiveClosedSteps,
   isClosedStep,
 } from './workflow-cursor-trail.ts'
 import {
@@ -189,7 +190,7 @@ export async function renderWorkflowAdvanceResult(input: {
     return autonomyLines.length ? `${autonomyLines.join('\n')}\n${result}` : result
   }
   const next = composition.steps[advance.ordinal]!
-  const flow = closed.filter(isClosedStep)
+  const flow = closed
   const rendered = renderWorkflowStep({
     ...(await withWorkflowTextFacts(
       await getWorkflowStep(
@@ -216,9 +217,16 @@ export async function renderWorkflowAdvanceResult(input: {
       isFlowCursor(row) ? row : undefined,
     )),
     cursor: row.id,
-    flow,
-    pass: stepPass(flow, composition.steps, advance.ordinal),
-    next: workflowCursorStepSuccessor(composition.steps, flow, advance.ordinal),
+    flow: flow.filter(isClosedStep),
+    ...(flow.some((entry) => 'event' in entry && entry.event === 'returned')
+      ? { trail: flow }
+      : {}),
+    pass: stepPass(flow.filter(isClosedStep), composition.steps, advance.ordinal),
+    next: workflowCursorStepSuccessor(
+      composition.steps,
+      effectiveClosedSteps(flow),
+      advance.ordinal,
+    ),
   })
   return withSelfRuling(rendered, selfRuling)
 }

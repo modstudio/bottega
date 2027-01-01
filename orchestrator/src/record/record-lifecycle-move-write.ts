@@ -51,7 +51,13 @@ function* writeChange(
   const pin = changedPin(change, input.pin)
   const stage = input.open?.stage
   const oldStage = change.currentStage
-  const currentStage = stage ? furthestLifecycleStage(oldStage, stage) : oldStage
+  // Only a workflow return fails the open attempt and opens its replacement in one move.
+  const currentStage =
+    stage && input.close?.status === 'failed'
+      ? stage
+      : stage
+        ? furthestLifecycleStage(oldStage, stage)
+        : oldStage
   if (pin) {
     const row = yield* one(
       'UPDATE lifecycle_change SET workflow_version_id=?, catalogue_version_id=?, arguments=?::jsonb, step_plan=?::jsonb, mode=?, current_stage=?, updated_at=? WHERE id=? RETURNING *',

@@ -4,6 +4,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_CHANGES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { closeFinishedChange } from '../lifecycle/change-close.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { flowBackContract } from '../workflow/flow-back-contract.fixture.ts'
 import { flowCommandContract } from '../workflow/flow-command-contract.fixture.ts'
 import { flowComposeContract } from '../workflow/flow-compose-contract.fixture.ts'
 import { flowCursorContract } from '../workflow/flow-cursor-contract.fixture.ts'
@@ -83,6 +84,13 @@ export function lifecycleClientContract(
   lifecycleFlowTreeContract(client, project, seed)
   lifecycleMoveContract(client, project, expire, seed, fault)
   flowCursorContract(client, project, seed)
+  flowBackContract({
+    client,
+    projectId: project,
+    seed,
+    local: localDatabase,
+    questions: hostedQuestions,
+  })
   flowCommandContract(
     client,
     project,

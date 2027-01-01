@@ -31,6 +31,7 @@ export function gatherWorkflowRunChains(
   continuationCredit: 'binding' | 'declared-job',
   stepSlug?: string,
   stepActivatedAt?: string,
+  returned = false,
 ): WorkflowRunChainEvidence[] {
   if (!jobs.length) return []
   const jobPlaceholders = jobs.map(() => '?').join(',')
@@ -52,12 +53,13 @@ export function gatherWorkflowRunChains(
     bindingRows
       .filter(
         (row) =>
-          stepSlug === undefined ||
-          dispatchCreditedTurn(
-            { stepSlug: row.step_slug, startedAt: row.started_at },
-            stepSlug,
-            stepActivatedAt,
-          ),
+          (!returned || createdAfterStepActivation(row.started_at, stepActivatedAt!)) &&
+          (stepSlug === undefined ||
+            dispatchCreditedTurn(
+              { stepSlug: row.step_slug, startedAt: row.started_at },
+              stepSlug,
+              stepActivatedAt,
+            )),
       )
       .map((row) => row.root_record_id),
   )

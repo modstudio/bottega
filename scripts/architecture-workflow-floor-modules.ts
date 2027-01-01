@@ -685,9 +685,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../gate/gate-identifier.ts',
     '../project/projects.ts',
     '../project/project-read.ts',
-    '../review/review-group.ts',
     '../review/review-identifier.ts',
-    '../review/review-lineage-store.ts',
     '../review/review-read-remedy.ts',
     '../run/question-open.ts',
     '../run/question-vocabulary.ts',
@@ -716,6 +714,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-obligation-floor.ts',
     './workflow-floor-task-read.ts',
     './workflow-run-binding.ts',
+    './workflow-floor-review-evidence.ts',
     './workflow-floor-text-evidence.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-text-evidence.ts', [

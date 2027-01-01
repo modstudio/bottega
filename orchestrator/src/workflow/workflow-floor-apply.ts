@@ -9,7 +9,11 @@ import { isFlowCursor } from './flow-cursor-row.ts'
 import { latestCursorImplementBranch } from './workflow-cursor-binding.ts'
 import { cursorName, workflowCursorTakeoverRemedy } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
-import { currentStepActivatedAt, reentryBoundFloorInput } from './workflow-cursor-trail.ts'
+import {
+  currentStepActivatedAt,
+  lastReturnAt,
+  reentryBoundFloorInput,
+} from './workflow-cursor-trail.ts'
 import { foreignCursorOwner } from './workflow-cursor-transition.ts'
 import {
   gatherChangeBuiltFact,
@@ -195,6 +199,7 @@ async function decideFloorsForCursor(
     row,
     cursorName(row.workflow_slug, row.mode_slug, row.workflow_key),
   )
+  const returnedAt = isFlowCursor(row) ? lastReturnAt(row.closed) : undefined
   const validated = await gatherValidatedEvidence({
     cursorId: row.record_id,
     flow: isFlowCursor(row) ? row : undefined,
@@ -208,6 +213,7 @@ async function decideFloorsForCursor(
       session: row.session_id,
       createdAt: row.created_at,
       stepActivatedAt,
+      returnedAt,
     },
     stepOrdinal: row.ordinal + 1,
     stepSlug: row.step_slug,
@@ -220,7 +226,14 @@ async function decideFloorsForCursor(
   validated.className = evidence.className
   if (evidenceFloors.some(({ kind }) => kind === 'descendants-closed'))
     validated.descendants = descendantTaskFacts(row.workflow_key, taskRows)
-  attachRunObligationEvidence(validated, row, step, stepActivatedAt, database)
+  attachRunObligationEvidence(
+    validated,
+    row,
+    step,
+    stepActivatedAt,
+    database,
+    returnedAt !== undefined,
+  )
   validated.metDispatchWaiverFacts = [...waiver.facts, ...built.facts]
   if (selfRulingId !== undefined)
     validated.ruling = {
@@ -296,6 +309,7 @@ function attachRunObligationEvidence(
   step: StepRunObligation,
   stepActivatedAt: string,
   database: Database,
+  returned: boolean,
 ): void {
   if (step.dispatch === 'required') {
     evidence.dispatchRuns = gatherWorkflowRunChains(
@@ -305,6 +319,7 @@ function attachRunObligationEvidence(
       'binding',
       row.step_slug,
       stepActivatedAt,
+      returned,
     )
     if (isApplyFindingsStep(step)) {
       evidence.earlierStepRuns = gatherEarlierStepWorkflowRunChains(
@@ -326,5 +341,8 @@ function attachRunObligationEvidence(
       step.judges,
       database,
       'declared-job',
+      undefined,
+      stepActivatedAt,
+      returned,
     )
 }

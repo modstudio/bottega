@@ -4,6 +4,11 @@
 import { createdAfterStepActivation } from './workflow-cursor-trail.ts'
 
 export type MutableArtifactKind =
+  | 'command'
+  | 'gate'
+  | 'review'
+  | 'review read'
+  | 'run'
   | 'doc'
   | 'task'
   | 'task comment'
@@ -66,4 +71,14 @@ export function requireAttachedTextFreshness(
 ): void {
   if (attachment)
     requireMutableArtifactFreshness('attached text', attachment.writtenAt, stepActivatedAt)
+}
+
+export function requireReturnedStepFreshness(
+  identity: { returnedAt?: string; stepActivatedAt: string },
+  kind: MutableArtifactKind,
+  writtenAt: string | null,
+  remedy: string,
+): void {
+  if (identity.returnedAt)
+    requireMutableArtifactFreshness(kind, writtenAt, identity.stepActivatedAt, remedy)
 }

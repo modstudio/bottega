@@ -15,13 +15,7 @@ import {
   questionForWorkflowCursorByNumber,
   questionRuleAuditReasons,
 } from '../question-store/question-store-read.ts'
-import {
-  reviewRoundTriageComplete,
-  reviewsForTriage,
-  type TriageReviewRow,
-} from '../review/review-group.ts'
 import { resolveReviewIdentifier } from '../review/review-identifier.ts'
-import { reviewLineage } from '../review/review-lineage-store.ts'
 import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 import { rulingStatus } from '../run/question-vocabulary.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
@@ -54,7 +48,10 @@ import {
   pullRequestCreateArgv,
   type ValidatedEvidence,
 } from './workflow-floor.ts'
-import { requireMutableArtifactFreshness } from './workflow-floor-artifact-freshness.ts'
+import {
+  requireMutableArtifactFreshness,
+  requireReturnedStepFreshness,
+} from './workflow-floor-artifact-freshness.ts'
 import { gitText, productionResolveCheckout } from './workflow-floor-evidence-checkout.ts'
 import { positiveEvidenceId } from './workflow-floor-evidence-input.ts'
 import { gatherPassingGateForTree } from './workflow-floor-evidence-passing-gate.ts'
@@ -75,6 +72,7 @@ import {
   commandCheckout,
   recordedArgv,
 } from './workflow-floor-recorded-command.ts'
+import { gatherReview } from './workflow-floor-review-evidence.ts'
 import { resolveTaskArtifact } from './workflow-floor-task-artifact-evidence.ts'
 import { readHubTask, readHubTaskDocument } from './workflow-floor-task-read.ts'
 import { resolveAttachedTextArtifact } from './workflow-floor-text-evidence.ts'
@@ -100,6 +98,7 @@ export type CursorIdentity = {
   session: string | null
   createdAt: string
   stepActivatedAt: string
+  returnedAt?: string
 }
 
 export const productionFloorPorts = (): FloorEvidencePorts => ({
@@ -119,6 +118,7 @@ export async function gatherRuling(
   stepOrdinal: number,
   stepSlug: string,
   d: Database,
+  returnedAt?: string,
 ): Promise<ValidatedEvidence['ruling']> {
   const question = await questionForWorkflowCursorByNumber(d, cursorId, id)
   if (!question)
@@ -138,7 +138,8 @@ export async function gatherRuling(
   const facts = questionRowToFacts(row)
   return {
     id,
-    answered: facts.answered,
+    answered:
+      facts.answered && (!returnedAt || Boolean(facts.answeredAt && facts.answeredAt > returnedAt)),
     answeredByOperator: facts.answeredByOperator,
     boundToCursor: true,
     boundToStep: row.workflow_step_ordinal === stepOrdinal && row.workflow_step_slug === stepSlug,
@@ -181,87 +182,6 @@ export function questionRowToFacts(row: QuestionEvidenceRow): {
     answeredAt: row.answered_at,
     replacement: row.replacement,
   }
-}
-
-function gatherReview(
-  recordId: string,
-  identity: CursorIdentity,
-  d: Database,
-): ValidatedEvidence['review'] {
-  const review = d
-    .query<
-      {
-        record_id: string
-        number: number
-        project_name: string | null
-        patch_id: string | null
-        zero_context_patch_id: string | null
-        path_set: string | null
-      },
-      [string]
-    >(
-      `SELECT r.record_id,r.number, p.name AS project_name, r.patch_id,r.zero_context_patch_id,r.path_set
-         FROM review r LEFT JOIN project p ON p.record_id=r.project_record_id
-        WHERE r.record_id=?`,
-    )
-    .get(recordId)
-  if (!review) throw new Error(`--review ${recordId} does not exist`)
-  if (review.project_name !== identity.project)
-    throw new Error(
-      `--review ${review.number} project is ${review.project_name ?? 'unset'}, not this cursor's ${identity.project}`,
-    )
-  const lineage = identity.branch ? reviewLineage(d, identity.project, identity.branch) : []
-  const branchMatch = identity.branch ? `ru.branch IN (${lineage.map(() => '?').join(',')})` : '0'
-  const bound = d
-    .query<{ branch: string | null }, (string | null)[]>(
-      `SELECT ru.branch
-         FROM review_lens rl JOIN run ru ON ru.record_id=rl.run_record_id
-        WHERE rl.review_record_id=?
-          AND (${branchMatch} OR ru.task_record_id=?)
-        ORDER BY CASE WHEN ${branchMatch} THEN 0 ELSE 1 END, ru.started_at,rl.record_id LIMIT 1`,
-    )
-    .get(recordId, ...lineage, identity.workflowTaskRecordId ?? null, ...lineage)
-  if (!bound)
-    throw new Error(
-      `--review ${review.number} has no lens run on branch ${identity.branch ?? 'unset'} or task ${identity.workflowKey || 'unset'}`,
-    )
-  const branch = identity.branch ?? bound.branch
-  const grouped = reviewsForTriage(
-    d,
-    {
-      project: identity.project,
-      branch: branch ?? '',
-      patchId: review.patch_id ?? '',
-      zeroContextPatchId: review.zero_context_patch_id,
-      pathSet: review.path_set === null ? [] : (JSON.parse(review.path_set) as string[]),
-    },
-    recordId,
-  )
-  const reviews =
-    review.patch_id === null || review.path_set === null
-      ? grouped.branchReviews.filter(({ reviewRecordId }) => reviewRecordId === recordId)
-      : grouped.reviews
-  const unfinishedReviewIds = reviews
-    .filter((review) => !reviewRoundTriageComplete(review))
-    .map(({ reviewNumber }) => reviewNumber)
-  return {
-    recordId,
-    number: review.number,
-    allFindingsDisposed: reviews.every(({ findings }) =>
-      findings.every(({ disposition }) => disposition !== null),
-    ),
-    allLensesGraded: reviewRoundsHaveTriageEvidence(reviews),
-    ...(unfinishedReviewIds.length ? { unfinishedReviewIds } : {}),
-  }
-}
-
-/** Whether settled review rounds include at least one evidence-bearing lens result. */
-export function reviewRoundsHaveTriageEvidence(reviews: readonly TriageReviewRow[]): boolean {
-  return (
-    reviews.length > 0 &&
-    reviews.every(reviewRoundTriageComplete) &&
-    reviews.some((review) => review.lenses.some((lens) => lens.graded))
-  )
 }
 
 function loadRunBinding(runId: string, d: Database): BoundRun | null {
@@ -324,6 +244,12 @@ async function requireRunBinding(
   cursorId: string,
   d: Database,
 ): Promise<void> {
+  requireReturnedStepFreshness(
+    identity,
+    'run',
+    run.createdAt,
+    'dispatch a fresh run during this step, then cite it',
+  )
   const session = await sessionOrAdopterFor(cursorId, identity.session, run.sessionId, d)
   const refusal = decideRunBinding({ flag, run, identity, ...session })
   if (refusal) throw new Error(refusal)
@@ -385,6 +311,7 @@ async function gatherGate(
       {
         record_id: string
         number: number
+        started_at: string | null
         finished_at: string | null
         exit_code: number | null
         run_record_id: string | null
@@ -393,12 +320,18 @@ async function gatherGate(
       },
       [string]
     >(
-      `SELECT record_id,number,finished_at,exit_code,run_record_id,cwd,head_commit
+      `SELECT record_id,number,started_at,finished_at,exit_code,run_record_id,cwd,head_commit
          FROM gate_execution
         WHERE record_id=? AND purpose='gate'`,
     )
     .get(recordId)
   if (!row) throw new Error(landingGatePurposeRefusal(recordId, d, `${PLATFORM_SLUG} gate run`))
+  requireReturnedStepFreshness(
+    identity,
+    'gate',
+    row.started_at,
+    `run ${PLATFORM_SLUG} gate run during this step, then cite it with --gate`,
+  )
   const flag = `--gate ${row.number}`
   let project: string | null
   if (row.run_record_id !== null) {
@@ -526,13 +459,21 @@ async function resolveStoredArtifact(
   if (ref.kind === 'doc')
     return { ref: `doc:${await resolveDocArtifact(ref.address, identity, d)}`, exists: true }
   const row = d
-    .query<{ tip: string }, [string]>('SELECT tip FROM review_read WHERE record_id=?')
+    .query<{ tip: string; recorded_at: string }, [string]>(
+      'SELECT tip,recorded_at FROM review_read WHERE record_id=?',
+    )
     .get(ref.recordId)
   const flag = `--artifact review-read:${ref.recordId}`
   if (!row)
     throw new Error(
       `${flag} does not exist; record a fresh read with \`${reviewReadRemedy({})}\` and pass its id as \`--artifact review-read:<UUID>\``,
     )
+  requireReturnedStepFreshness(
+    identity,
+    'review read',
+    row.recorded_at,
+    `record a fresh read with ${reviewReadRemedy({})}, then cite it`,
+  )
   const decision = decideReviewReadArtifact({ reviewedCommit: row.tip, branchTip })
   if (!decision.accepted) throw new Error(`${flag} ${decision.message}`)
   return { ref: `review-read:${ref.recordId}`, exists: true }
@@ -586,6 +527,12 @@ async function resolveArtifact(
     const unresolvedFlag = `--artifact ${ref.kind}:${ref.recordId}`
     if (!row) throw new Error(`${unresolvedFlag} does not exist`)
     const flag = `--artifact ${ref.kind}:${row.number}`
+    requireReturnedStepFreshness(
+      identity,
+      'command',
+      row.created_at,
+      `record a fresh command with workflow ${ref.kind}, then cite it`,
+    )
     if (row.kind !== ref.kind) throw new Error(`${flag} is recorded as ${row.kind}:${row.number}`)
     requireCommandArtifactCheckout(
       requireCommandCheckout,
@@ -894,7 +841,7 @@ async function gatherArtifactEntry(
           input.identity.project,
           input.identity.stepActivatedAt,
           input.identity.workflowKey,
-          floorsIncludeTaskOpenWithNotes(input.floors),
+          !input.identity.returnedAt && floorsIncludeTaskOpenWithNotes(input.floors),
           ports,
         )
       : undefined
@@ -949,16 +896,17 @@ async function gatherArtifactEvidence(
 export async function gatherValidatedEvidenceBase(
   input: GatherValidatedEvidenceInput,
 ): Promise<ValidatedEvidence> {
-  const { d = db(), ports = {} } = input
-  const resolveCheckout = evidenceCheckoutResolver(input.identity, ports, d)
-  const gathered: ValidatedEvidence = {}
-  gathered.tree = gatherTreeEvidence(input.identity, ports)
-  const ruling = positiveEvidenceId(input.evidence.ruling, '--ruling')
-  const review = input.evidence.review
-  const gateRecordId = resolveOfferedGate(d, input.evidence.gate)
-  const { run, satisfies } = input.evidence
-  const n = hasGateFloor(input.floors) && gatherPassingGateForTree(gathered.tree, d)
-  if (n !== false) gathered.passingGateForTree = n == null ? n : { number: n }
+  const { d = db(), ports = {}, identity, floors, evidence } = input
+  const resolveCheckout = evidenceCheckoutResolver(identity, ports, d)
+  const tree = gatherTreeEvidence(identity, ports)
+  const gathered: ValidatedEvidence = { tree }
+  const { review, run, satisfies } = evidence
+  const ruling = positiveEvidenceId(evidence.ruling, '--ruling')
+  const gateRecordId = resolveOfferedGate(d, evidence.gate)
+  if (hasGateFloor(floors) && !identity.returnedAt) {
+    const n = gatherPassingGateForTree(tree, d)
+    gathered.passingGateForTree = n == null ? n : { number: n }
+  }
   if (ruling)
     gathered.ruling = await gatherRuling(
       ruling,
@@ -966,6 +914,7 @@ export async function gatherValidatedEvidenceBase(
       input.stepOrdinal,
       input.stepSlug,
       d,
+      input.identity.returnedAt,
     )
   if (review) gathered.review = gatherReview(resolveReviewIdentifier(d, review), input.identity, d)
   if (gateRecordId)

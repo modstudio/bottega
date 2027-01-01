@@ -10,6 +10,7 @@ import { db, writableDb } from '../database/db.ts'
 import { applyContextMoment, workflowNextGatherFailure } from '../doc/context-moment-adapter.ts'
 import { resolvedRulingPersonName } from '../run/ruling-attribution.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
+import { workflowBackCommand } from '../workflow/workflow-back-command.ts'
 import { forkCatalogueCommand } from '../workflow/workflow-catalogue-commands.ts'
 import { classAuditCommand } from '../workflow/workflow-class-audit-command.ts'
 import type { WorkflowCommandOptions, WorkflowPresentation } from '../workflow/workflow-commands.ts'
@@ -621,6 +622,8 @@ function registerWorkflowCursorAdmin({
       ),
     )
 
+  registerWorkflowBack(workflow.command('back <step>'), output({}))
+
   jsonOption(
     workflow
       .command('cursors')
@@ -642,6 +645,36 @@ function registerWorkflowCursorAdmin({
     .action((options) =>
       classAuditCommand(workflowArgv('class-audit', [], options), output(options)),
     )
+}
+
+function registerWorkflowBack(
+  command: Command,
+  print: ReturnType<WorkflowRegistration['output']>,
+): void {
+  reasonOption(
+    command
+      .description('return an open flow to an earlier completed step to redo its work')
+      .option('--cursor <value>', 'select the flow by number')
+      .option('--project <value>', 'select the registered project'),
+  )
+    .allowExcessArguments(false)
+    .addHelpText(
+      'after',
+      `
+Example
+  ${PLATFORM_SLUG} workflow back plan --cursor 42 --reason "New requirements"
+
+Supply a nonblank --reason. Run from a registered project or pass --project.
+Find a flow with workflow cursors and pass --cursor when several match.
+For an old cursor, use workflow abandon and compose again.
+For a finished or abandoned flow, use workflow compose to start a flow.
+For a pending question, use workflow rule. For a current or later step,
+use workflow next. If a step is outside the plan, skipped or never closed,
+choose an earlier completed step from the refusal. Once this flow has landed,
+finish it with workflow next. More work is a new round, which is unavailable.
+If another session holds the flow, use that session or wait for its lease to end.`,
+    )
+    .action((step, options) => workflowBackCommand(step, options, print))
 }
 
 function registerWorkflowRepin({ workflow, output }: WorkflowRegistration): void {
