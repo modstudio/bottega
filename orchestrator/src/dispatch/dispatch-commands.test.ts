@@ -7,6 +7,7 @@ import { job } from '../jobs/jobs.ts'
 import { resolveLens } from '../lens/lenses.ts'
 import { upsertProject } from '../project/projects.ts'
 import { detach as detachRun } from '../run/run-dispatch.ts'
+import { seedCurrentWorkflowTreeFixture } from '../workflow/workflow-store.fixture.ts'
 import {
   composeDispatchPrompt,
   dispatchCommand,
@@ -182,116 +183,145 @@ test('an unbound keyed harness dispatch refuses before detach', async () => {
   expect(detached).toBe(false)
 })
 
+function seedTrialProject() {
+  const database = db()
+  seedCurrentWorkflowTreeFixture(database, ['work'], 'dispatch opens work fixture', import.meta.dir)
+  database.run(
+    `UPDATE project SET settings=json_set(settings,'$.flowTrial',json('true'),'$.trunk','main') WHERE name='fixture'`,
+  )
+}
+
+function seedLegacyCursor(project: string, session: string) {
+  const projectId = newRecordId()
+  upsertProject({ recordId: projectId, name: project, path: import.meta.dir })
+  const cursorRecordId = newRecordId()
+  const database = db()
+  database.exec('PRAGMA foreign_keys=OFF')
+  database.run(
+    `INSERT INTO workflow_cursor
+      (record_id,number,project,project_record_id,workflow_slug,mode_slug,workflow_key,instance_id,
+       session_id,workflow_version_record_id,catalogue_version_record_id,args,ordinal,step_slug,state,
+       closed,total_steps,created_at,updated_at,revision)
+     VALUES (?,77124,?,?,'explore','default','','',?,?,?,'{}',1,'explore',
+             'running','[]',1,'2026-11-21','2026-11-21',1)`,
+    [cursorRecordId, project, projectId, session, newRecordId(), newRecordId()],
+  )
+  database.exec('PRAGMA foreign_keys=ON')
+  return cursorRecordId
+}
+
 describe('an unkeyed dispatch carries cursor binding separately from spec provenance', () => {
   const harness = harnessSessionHooks('keyless-cursor-session')
-  test('an unkeyed dispatch carries cursor binding separately from spec provenance', async () => {
-    const project = `keyless-cursor-admission-${newRecordId()}`
-    const projectId = newRecordId()
-    const harnessSession = harness.session
-    upsertProject({ recordId: projectId, name: project, path: import.meta.dir })
-    const cursorRecordId = newRecordId()
-    db().exec('PRAGMA foreign_keys=OFF')
-    db()
-      .query(
-        `INSERT INTO workflow_cursor
-        (record_id,number,project,project_record_id,workflow_slug,mode_slug,workflow_key,instance_id,
-         session_id,workflow_version_record_id,catalogue_version_record_id,args,ordinal,step_slug,state,
-         closed,total_steps,created_at,updated_at,revision)
-       VALUES (?,77124,?,?,'explore','default','','',?, ?,?,'{}',1,'explore',
-               'running','[]',1,'2026-11-21','2026-11-21',1)`,
+  test.each([false, true])(
+    'unkeyed dispatch binds its workflow step with flow trial %s',
+    async (trial) => {
+      const project = trial ? 'fixture' : `keyless-cursor-admission-${newRecordId()}`
+      const cursorRecordId = trial ? seedTrialProject() : seedLegacyCursor(project, harness.session)
+      const detached: Array<{
+        jobName: string
+        binding: unknown
+        specFromWorkflowStep: boolean | undefined
+      }> = []
+      const flags = {
+        has: (name: string) => name === 'porcelain',
+        flag: (name: string) => (name === 'repo' ? project : undefined),
+        values: () => [],
+      }
+      const presentation = {
+        usage: () => {
+          throw new Error('unexpected usage')
+        },
+        doUsage: () => {
+          throw new Error('unexpected do usage')
+        },
+        error: () => {},
+        readPrompt: async () => 'Inspect the current implementation.',
+        validateSchema: () => {},
+        warnCallerDrift: () => {},
+        warnTaskBranchBypass: () => {},
+        resolveTaskBranchForDispatch: async () => null,
+        checkoutHasUncommittedWork: () => false,
+        resolveBase: (_cwd: string, base: string) => base,
+        isWorktreeRelativeRef: () => false,
+        implicitReviewWarning: () => 'unused',
+        resolveReviewTarget: () => null,
+        resolveCallerCheckout: () => ({
+          callerCwd: import.meta.dir,
+          launchCwd: import.meta.dir,
+          notice: null,
+        }),
+        resolveDispatchOptions: async () => ({
+          agent: 'harness',
+          agentExplicit: true,
+          transport: 'cli' as const,
+          transportExplicit: false,
+          avoid: [],
+          distinctModels: [],
+          mcp: undefined,
+          agentHarness: null,
+        }),
+        harnessCursorAdapter,
+        lookupTaskKey: async () => ({ state: 'found' as const }),
+        lookupChangeTaskKey: async () => 'DEV-unused',
+        conflictingChangeTaskKeyRefusal: () => 'unused',
+        recordRunWarning: () => {},
+        earlierReviewRejections: noEarlierReviewRejections,
+        reviewLensInputs: noLensInputs,
+        detach: async (
+          jobName: string,
+          _prompt: string,
+          _wait: boolean,
+          spec: { binding?: unknown; specFromWorkflowStep?: boolean },
+        ) => {
+          detached.push({
+            jobName,
+            binding: spec.binding,
+            specFromWorkflowStep: spec.specFromWorkflowStep,
+          })
+          return newRecordId()
+        },
+        follow: async () => {},
+        runNumber: () => 1,
+        detachedResult: () => {},
+      }
+
+      await expect(
+        dispatchCommand(['do', 'implement'], flags, presentation as never),
+      ).rejects.toThrow(
+        trial
+          ? 'workflow compose work --project fixture --mode feature'
+          : 'has no task key and this job writes the repository',
       )
-      .run(cursorRecordId, project, projectId, harnessSession, newRecordId(), newRecordId())
-    db().exec('PRAGMA foreign_keys=ON')
-    const detached: Array<{
-      jobName: string
-      binding: unknown
-      specFromWorkflowStep: boolean | undefined
-    }> = []
-    const flags = {
-      has: (name: string) => name === 'porcelain',
-      flag: (name: string) => (name === 'repo' ? project : undefined),
-      values: () => [],
-    }
-    const presentation = {
-      usage: () => {
-        throw new Error('unexpected usage')
-      },
-      doUsage: () => {
-        throw new Error('unexpected do usage')
-      },
-      error: () => {},
-      readPrompt: async () => 'Inspect the current implementation.',
-      validateSchema: () => {},
-      warnCallerDrift: () => {},
-      warnTaskBranchBypass: () => {},
-      resolveTaskBranchForDispatch: async () => null,
-      checkoutHasUncommittedWork: () => false,
-      resolveBase: (_cwd: string, base: string) => base,
-      isWorktreeRelativeRef: () => false,
-      implicitReviewWarning: () => 'unused',
-      resolveReviewTarget: () => null,
-      resolveCallerCheckout: () => ({
-        callerCwd: import.meta.dir,
-        launchCwd: import.meta.dir,
-        notice: null,
-      }),
-      resolveDispatchOptions: async () => ({
-        agent: 'harness',
-        agentExplicit: true,
-        transport: 'cli' as const,
-        transportExplicit: false,
-        avoid: [],
-        distinctModels: [],
-        mcp: undefined,
-        agentHarness: null,
-      }),
-      harnessCursorAdapter,
-      lookupTaskKey: async () => ({ state: 'found' as const }),
-      lookupChangeTaskKey: async () => 'DEV-unused',
-      conflictingChangeTaskKeyRefusal: () => 'unused',
-      recordRunWarning: () => {},
-      earlierReviewRejections: noEarlierReviewRejections,
-      reviewLensInputs: noLensInputs,
-      detach: async (
-        jobName: string,
-        _prompt: string,
-        _wait: boolean,
-        spec: { binding?: unknown; specFromWorkflowStep?: boolean },
-      ) => {
-        detached.push({
-          jobName,
-          binding: spec.binding,
-          specFromWorkflowStep: spec.specFromWorkflowStep,
-        })
-        return newRecordId()
-      },
-      follow: async () => {},
-      runNumber: () => 1,
-      detachedResult: () => {},
-    }
+      expect(detached).toEqual([])
 
-    await expect(
-      dispatchCommand(['do', 'implement'], flags, presentation as never),
-    ).rejects.toThrow('has no task key and this job writes the repository')
-    expect(detached).toEqual([])
+      await dispatchCommand(['do', 'understand'], flags, presentation as never)
+      const opened = trial
+        ? db()
+            .query<{ id: string }, [string]>(
+              'SELECT id FROM lifecycle_change WHERE owner_session=? AND outcome IS NULL',
+            )
+            .get(harness.session)
+        : null
+      expect(detached).toEqual([
+        {
+          jobName: 'understand',
+          binding: {
+            cursorRecordId: trial ? opened!.id : cursorRecordId,
+            stepSlug: trial ? 'frame' : 'explore',
+          },
+          specFromWorkflowStep: false,
+        },
+      ])
 
-    await dispatchCommand(['do', 'understand'], flags, presentation as never)
-    expect(detached).toEqual([
-      {
+      const callerBinding = { cursorRecordId: newRecordId(), stepSlug: 'compose-spec' }
+      await dispatchCommand(['do', 'understand'], flags, presentation as never, callerBinding)
+      expect(detached.at(-1)).toEqual({
         jobName: 'understand',
-        binding: { cursorRecordId, stepSlug: 'explore' },
-        specFromWorkflowStep: false,
-      },
-    ])
-
-    const callerBinding = { cursorRecordId: newRecordId(), stepSlug: 'compose-spec' }
-    await dispatchCommand(['do', 'understand'], flags, presentation as never, callerBinding)
-    expect(detached.at(-1)).toEqual({
-      jobName: 'understand',
-      binding: callerBinding,
-      specFromWorkflowStep: true,
-    })
-  })
+        binding: callerBinding,
+        specFromWorkflowStep: true,
+      })
+    },
+  )
 })
 
 test('a keyed refusal passed through the entry detaches and records its warning on the run', async () => {

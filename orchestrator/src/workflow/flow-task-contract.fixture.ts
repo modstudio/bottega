@@ -8,6 +8,11 @@ import {
 import { machineId } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
+import {
+  clearSessionPrompt,
+  markSessionPrompt,
+  sessionPromptMarkerPath,
+} from '../session/session-prompt-marker.ts'
 import { isFlowCursor } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
 import { listedPinnedDefinition } from './flow-read-store.ts'
@@ -554,7 +559,13 @@ async function checkKindAssignment(
   const taskId = newRecordId()
   const input = { ...command(project, fixture.database, taskId), kind }
   const before = await openExplore(fixture, input.session, from)
+  markSessionPrompt(input.session)
   const result = await assignFlowTask(input)
+    .then(async (assigned) => {
+      expect(await Bun.file(sessionPromptMarkerPath(input.session)).exists()).toBeTrue()
+      return assigned
+    })
+    .finally(() => clearSessionPrompt(input.session))
   expect(result).toMatchObject({
     cursor: before.change.number,
     key: input.key,

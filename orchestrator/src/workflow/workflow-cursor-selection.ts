@@ -55,6 +55,7 @@ export type WorkflowCursorContext = {
   taskRecordId?: string | null
   adoptionTaskRecordId?: string | null
   taskStatusCategory?: string | null
+  taskHasChildren?: boolean
   taskFlowRead?: TaskFlowReadStatus
   taskFlowClient?: RecordTaskFlowClient
   lifecycleClient?: RecordLifecycleClient
@@ -118,6 +119,7 @@ export async function resolveWorkflowCursorContext(
     taskKey: task?.key,
     taskRecordId: task?.record_id ?? null,
     taskStatusCategory: task?.status_category ?? null,
+    taskHasChildren: task?.has_children,
   }
 }
 

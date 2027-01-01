@@ -208,6 +208,7 @@ test('every owner command refuses a different space before writing or filters it
     'workflow attach': cursor,
     'workflow await': [...cursor, '--question', 'Fixture?'],
     'workflow compose': [workflow, ...owner],
+    'workflow convert': owner,
     'workflow dispatch': ['implement', ...cursor],
     'workflow epic': [homeKey],
     'workflow exec': ['--', 'true'],

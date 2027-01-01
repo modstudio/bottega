@@ -8,6 +8,7 @@ import {
 } from '../../../shared/lifecycle-contract.ts'
 import { projectByName } from '../project/project-read.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
+import { isClosedStageState } from '../record/record-task-flow-contract.ts'
 import { type FlowCursorRow, isFlowCursor } from './flow-cursor-row.ts'
 import { flowCursorStore, flowProjectClient, readFlowChange } from './flow-cursor-store.ts'
 import { flowListReads } from './flow-list-reads.ts'
@@ -105,7 +106,7 @@ async function taskId(scope: FlowReadScope, key: string): Promise<string> {
 
 async function readFlow(
   scope: FlowReadScope,
-  selector: { id: string } | { number: number },
+  selector: { id: string } | { number: number; open?: true },
   database: Database,
   overrides?: RecordTaskFlowClient,
 ) {
@@ -122,7 +123,7 @@ async function readFlow(
       : selectLifecycleRound(
           await allPages((after) =>
             client.listLifecycleChanges(
-              { projectId: project.recordId, number: selector.number, after },
+              { projectId: project.recordId, number: selector.number, open: selector.open, after },
               destination,
             ),
           ),
@@ -245,7 +246,14 @@ export function flowReadStore<T extends CursorReads & Parameters<typeof flowList
       const stored = await cursor.stageByHandle(project, number)
       const target =
         scope && (!project || scope.project === project) ? scope : project ? { project } : undefined
-      return stored ?? (target ? readFlow(target, { number }, database, client) : null)
+      if (!target || (stored && !isClosedStageState(stored.state))) return stored
+      const flow = await readFlow(
+        target,
+        { number, open: stored ? true : undefined },
+        database,
+        client,
+      )
+      return flow ?? stored
     },
     async stageByRecordId(id: string) {
       const stored = await cursor.stageByRecordId(id)

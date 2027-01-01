@@ -7,6 +7,8 @@ import {
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
 import { pageRecordItems } from './record-cursor.ts'
+import { convertPlanStatements } from './record-lifecycle-conversion.ts'
+import { lifecycleConversionInput } from './record-lifecycle-conversion-input.ts'
 import { lifecycleInput as schema } from './record-lifecycle-input.ts'
 import {
   localLifecycleId,
@@ -43,9 +45,20 @@ export function localLifecycleMoves(
   database: Database,
 ): Pick<
   RecordLifecycleClient,
-  'moveLifecycleFlow' | 'listLifecycleObligations' | 'listLifecycleStepTexts'
+  | 'convertLifecyclePlan'
+  | 'moveLifecycleFlow'
+  | 'listLifecycleObligations'
+  | 'listLifecycleStepTexts'
 > {
   return {
+    async convertLifecyclePlan(body) {
+      const input = lifecycleConversionInput.parse(body)
+      const statements = (now: string) =>
+        convertPlanStatements(input, { sqlite: true, spaceId: '' }, now)
+      return input.apply
+        ? writeLocalLifecycle(database, (now) => run(database, statements(now)))
+        : run(database, statements(new Date().toISOString()))
+    },
     async moveLifecycleFlow(id, body) {
       const changeId = localLifecycleId(id, invalid.move)
       const input = parseLifecycleInput(schema.move, body, invalid.move)

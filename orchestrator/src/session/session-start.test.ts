@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -7,6 +8,7 @@ import { db } from '../database/db.ts'
 import { readHarnessSession } from '../harness-session/harness-session.ts'
 import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
 import { seedCurrentWorkflowTreeFixture } from '../workflow/workflow-store.fixture.ts'
+import { clearSessionPrompt, sessionPromptMarkerPath } from './session-prompt-marker.ts'
 import { startSession } from './session-start.ts'
 
 const repositoryRoot = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
@@ -216,4 +218,45 @@ test('names the open task-bound cursor when composing no explore cursor', async 
     cursor: null,
     line: `cursor ${opened.cursor} plan-task DEV-2323 is open; session start composed no explore cursor`,
   })
+})
+
+test('trial SessionStart waits for the prompt and the prompt reuses its flow', async () => {
+  const session = newRecordId()
+  const database = db()
+  seedCurrentWorkflowTreeFixture(database, ['work'], 'prompt workflow fixture', repositoryRoot)
+  database.run(
+    `UPDATE project SET settings=json_set(settings,'$.flowTrial',json('true'),'$.trunk','main') WHERE name='fixture'`,
+  )
+  const dependencies = { database, cwd: repositoryRoot, session }
+  expect(await startSession(dependencies)).toMatchObject({ cursor: null })
+  const selector = { project: 'fixture', sessionId: session }
+  expect(await taskFlowReadStore(database).listOpenStages(selector)).toEqual([])
+  try {
+    const first = await startSession({ ...dependencies, source: 'user-prompt' })
+    expect(first.line).toContain(`${PLATFORM_SLUG} workflow step work`)
+    expect(await startSession({ ...dependencies, source: 'user-prompt' })).toEqual({
+      cursor: first.cursor,
+      line: '',
+    })
+    expect(await taskFlowReadStore(database).listOpenStages(selector)).toMatchObject([
+      { id: first.cursor, workflow_slug: 'work', mode_slug: 'explore' },
+    ])
+  } finally {
+    clearSessionPrompt(session)
+  }
+})
+
+test('a prompt without flows is marked, so later prompts start nothing', async () => {
+  const session = newRecordId()
+  db().run("UPDATE project SET settings=json_remove(settings,'$.flowTrial') WHERE name='fixture'")
+  const selector = { project: 'fixture', sessionId: session }
+  try {
+    expect(
+      await startSession({ database: db(), cwd: repositoryRoot, session, source: 'user-prompt' }),
+    ).toEqual({ cursor: null, line: '' })
+    expect(existsSync(sessionPromptMarkerPath(session))).toBe(true)
+    expect(await taskFlowReadStore(db()).listOpenStages(selector)).toEqual([])
+  } finally {
+    clearSessionPrompt(session)
+  }
 })

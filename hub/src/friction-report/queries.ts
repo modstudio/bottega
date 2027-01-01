@@ -118,13 +118,38 @@ export function frictionQueries(
       ${run} AND r.turn IN (0, 1)) ${grouped}`,
     tx`
       WITH measure_key(measure) AS (VALUES ('unlinked'::text)), events${eventColumns} AS (
-      SELECT s.created_at AS at, p.name AS project, s.opened_machine_id AS machine,
+      SELECT s.created_at AS at, p.name AS project, s.opened_machine_id::text AS machine,
         s.handed_off_from_record_id IS NULL AND EXISTS (
           SELECT 1 FROM task_flow_stage earlier
           WHERE earlier.space_id = s.space_id AND earlier.flow_record_id = s.flow_record_id
             AND (earlier.created_at, earlier.number) < (s.created_at, s.number)
         ) AS hit, true AS work, NULL::text[] AS incident, false AS unattributed
-      ${stage} AND s.created_at >= ${start} AND s.created_at < ${end}::timestamptz) ${grouped}`,
+      ${stage} AND s.created_at >= ${start} AND s.created_at < ${end}::timestamptz
+      UNION ALL
+      SELECT c.created_at, p.name, NULLIF(c.owner_machine, ''),
+        c.task_key IS NOT NULL AND (EXISTS (
+          SELECT 1 FROM lifecycle_change earlier
+          WHERE earlier.space_id = c.space_id AND earlier.project_id = c.project_id
+            AND earlier.task_key = c.task_key AND earlier.number <> c.number
+            AND (earlier.created_at, earlier.id) < (c.created_at, c.id)
+        ) OR EXISTS (
+          SELECT 1 FROM hub_task task
+          JOIN task_flow legacy ON legacy.space_id=task.space_id AND legacy.task_id=task.id
+          JOIN task_flow_stage earlier ON earlier.space_id=legacy.space_id AND earlier.flow_record_id=legacy.id
+          WHERE task.space_id=c.space_id AND task.project_id=c.project_id AND task.key=c.task_key
+            AND earlier.project_id=c.project_id AND earlier.created_at <= c.created_at
+        )) AND NOT EXISTS (
+          SELECT 1 FROM task_flow_stage converted
+          WHERE (converted.space_id, converted.project_id, converted.number) = (c.space_id, c.project_id, c.number)
+        ),
+        true, NULL::text[], false
+      ${flow}
+        AND c.number IS NOT NULL AND c.created_at >= ${start} AND c.created_at < ${end}::timestamptz
+        AND NOT EXISTS (
+          SELECT 1 FROM lifecycle_change prior_round
+          WHERE (prior_round.space_id, prior_round.project_id, prior_round.number) = (c.space_id, c.project_id, c.number)
+            AND prior_round.attempt < c.attempt
+        )) ${grouped}`,
     tx`
       WITH measure_key(measure) AS (VALUES ('stuck'::text)), events${eventColumns} AS (
       SELECT ${current}::date::timestamp AT TIME ZONE ${timeZone}::text AS at,

@@ -524,6 +524,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'workflow catalogue versions',
   'workflow class-audit',
   'workflow compose',
+  'workflow convert',
   'workflow cursor',
   'workflow cursor help',
   'workflow cursor identity-map',

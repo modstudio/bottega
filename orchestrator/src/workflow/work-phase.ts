@@ -1,4 +1,5 @@
 // concern: phase questions for workflows and numbered lifecycle flows
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
@@ -20,6 +21,8 @@ type Work = {
 const shipStages = new Set<LifecycleStage>(
   LIFECYCLE_STAGES.slice(LIFECYCLE_STAGES.indexOf('review')),
 )
+export const exploreFlowMode = 'explore'
+const legacyPlanWorkflow = 'plan-task'
 const afterLegacyCleanup = new Set(['finish-ship-cleanup', 'promote-release', 'close-task'])
 
 /** The step a flow is at now, which a return can move before its furthest step. */
@@ -61,14 +64,14 @@ export function epicWaitsForChildren({ workflow, step, flow }: Work): boolean {
 export function atPlannedStart({ workflow, step, flow }: Work): boolean {
   return flow
     ? activeWorkAttempt(flow)?.step === 'start'
-    : workflow === 'plan-task' && step === 'start'
+    : workflow === legacyPlanWorkflow && step === 'start'
 }
 
 /** Whether this work is planned as a task, at any step and after it has ended. */
 export function plansTask({ workflow, flow }: Work): boolean {
   return flow
     ? flow.change.kind === 'feature' || flow.change.kind === 'fix'
-    : workflow === 'plan-task'
+    : workflow === legacyPlanWorkflow
 }
 
 export function explores({ workflow, flow }: Work): boolean {
@@ -89,4 +92,43 @@ export function listedWork(row: {
       attempts: position.attempt ? [position.attempt] : [],
     })
   return { workflow: row.workflow_slug, step: row.step_slug, flow }
+}
+
+export function workComposeCommand(
+  project: string,
+  mode: 'explore' | 'feature' | 'epic' | 'fix',
+  key = '<KEY>',
+) {
+  const command = `${PLATFORM_SLUG} workflow compose work --project ${project} --mode ${mode}`
+  return mode === 'explore' ? command : `${command} --arg key=${key}`
+}
+
+// Remove these compose remedies with the legacy workflows.
+function legacyComposeRemedy(workflow: string, project: string, hasChildren = false) {
+  switch (workflow) {
+    case 'explore':
+      return workComposeCommand(project, 'explore')
+    case legacyPlanWorkflow: {
+      const feature = workComposeCommand(project, 'feature')
+      return hasChildren ? `${feature} or ${workComposeCommand(project, 'epic')}` : feature
+    }
+    case 'fix-defect':
+      return workComposeCommand(project, 'fix')
+    case 'ship-task':
+      return `${workComposeCommand(project, 'feature')} or ${workComposeCommand(project, 'fix')}`
+    default:
+      return undefined
+  }
+}
+
+export function refuseFreshLegacyCompose(
+  trial: boolean,
+  workflow: string,
+  project: string,
+  hasChildren?: boolean,
+): void {
+  if (!trial) return
+  const remedy = legacyComposeRemedy(workflow, project, hasChildren)
+  if (remedy)
+    throw new Error(`new ${workflow} cursors are unavailable in ${project}; run ${remedy}`)
 }

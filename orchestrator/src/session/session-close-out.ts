@@ -76,6 +76,7 @@ import {
   closeOutSessionContext,
   type SessionContextLifecycleReport,
 } from './session-context-lifecycle.ts'
+import { clearSessionPrompt } from './session-prompt-marker.ts'
 import { type SessionRunResidueCount, sessionRunResidueCounts } from './session-run-residue.ts'
 
 type ShipCleanupKeptItem = Awaited<ReturnType<typeof shipCleanup>>['kept'][number]
@@ -1019,6 +1020,7 @@ export async function closeOutSession(
     report = await releaseSessionResources(options)
     database = writableDb()
   }
+  clearSessionPrompt(session)
   const row = sessionCloseOutRecord(report)
   writeTransaction(() => insertSessionCloseOutRecord(row, database), database)
   return report

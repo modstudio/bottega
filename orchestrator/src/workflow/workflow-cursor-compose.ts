@@ -37,7 +37,7 @@ import {
   type WorkflowCursorInsert,
   workflowStageInsert,
 } from './task-flow-store-types.ts'
-import { plansTask } from './work-phase.ts'
+import { plansTask, refuseFreshLegacyCompose } from './work-phase.ts'
 import {
   type CommitCountPort,
   readCommitsPastLanding,
@@ -548,7 +548,14 @@ export async function insertWorkflowCursor(
   listNotes: ListWorkflowNotesPort = listPromotedNotesForWorkflow,
   resolveChange?: WorkflowChangeTreeResolver,
 ): Promise<SelectableCursorRow> {
-  refuseLegacyFlowDefinition(composition, projectTrialsFlows(composition.project, database))
+  const trial = projectTrialsFlows(composition.project, database)
+  refuseLegacyFlowDefinition(composition, trial)
+  refuseFreshLegacyCompose(
+    trial,
+    composition.workflow.slug,
+    composition.project,
+    context.taskHasChildren,
+  )
   const refusal = workflowComposeBranchRefusal({
     workflow: composition.workflow.slug,
     project: composition.project,

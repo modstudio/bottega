@@ -35,9 +35,12 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/refusal.ts',
     '../refusal-override/refusal-override-policy.ts',
+    '../workflow/work-phase.ts',
     '../workflow/workflow-cursor-format.ts',
   ]),
   module('orchestrator/src/dispatch/keyed-run-cursor-admission-adapter.ts', [
+    '../session/session-start.ts',
+    '../workflow/workflow-compose-flow.ts',
     '../caller-classification.ts',
     '../database/db.ts',
     '../events.ts',

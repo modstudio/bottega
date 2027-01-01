@@ -146,6 +146,7 @@ import {
   writeLifecycleResourceObservation,
 } from './record-lifecycle.ts'
 import {
+  convertLifecyclePlan,
   listLifecycleObligations,
   listLifecycleStepTexts,
   moveLifecycleFlow,
@@ -652,6 +653,7 @@ async function serveRecordApiWithAuth(
     listLifecycleAttempts,
     listLifecycleObligations,
     listLifecycleStepTexts,
+    convertLifecyclePlan,
     moveLifecycleFlow,
     listLifecycleResources,
     listLifecycleClaims,

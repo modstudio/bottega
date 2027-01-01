@@ -13,6 +13,7 @@ import {
   flowTextContract,
   type HostedFlowTextFixture,
 } from '../workflow/flow-text-contract.fixture.ts'
+import { lifecycleConversionContract } from './lifecycle-conversion-contract.fixture.ts'
 import { lifecycleFlowListContract } from './lifecycle-flow-list-contract.fixture.ts'
 import { lifecycleFlowTreeContract } from './lifecycle-flow-tree-contract.fixture.ts'
 import { lifecycleMoveContract } from './lifecycle-move-contract.fixture.ts'
@@ -46,6 +47,7 @@ export function lifecycleClientContract(
   localDatabase?: () => Database,
   hostedQuestions?: RecordQuestionClient,
   hostedText?: HostedFlowTextFixture,
+  seedConversion?: Parameters<typeof lifecycleConversionContract>[3],
 ) {
   const open = () => client().openLifecycleFlow({ projectId: project(), session, machine }, target)
 
@@ -81,6 +83,7 @@ export function lifecycleClientContract(
     )
   })
 
+  if (seedConversion) lifecycleConversionContract(client, project, seed, seedConversion, fault)
   lifecycleInputContract(client, project, open, setFailureTime)
   lifecycleFenceContract(client, open, expire)
   tasklessFlowCloseContract(client, open, expire)
@@ -107,7 +110,13 @@ export function lifecycleClientContract(
     localDatabase ? 'local' : 'hosted',
     localDatabase,
   )
-  flowComposeContract(client, project, seed, expire, localDatabase)
+  flowComposeContract(
+    () => ({ ...client(), ...hostedText, ...hostedQuestions }),
+    project,
+    seed,
+    expire,
+    localDatabase,
+  )
   flowTextContract({ client, projectId: project, seed, local: localDatabase, hosted: hostedText })
   flowQuestionContract({
     client,

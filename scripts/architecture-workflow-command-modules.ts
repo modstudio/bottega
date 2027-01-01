@@ -179,6 +179,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../question-store/question-store-mutation.ts',
   ]),
   module('orchestrator/src/workflow/flow-command-contract.fixture.ts', [
+    '../session/session-prompt-marker.ts',
     '../record/record-api-client-task-flow.ts',
     './flow-shipping-contract.fixture.ts',
     './flow-task-contract.fixture.ts',
@@ -229,10 +230,12 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-definition.ts',
   ]),
   module('orchestrator/src/workflow/work-phase.ts', [
+    '../../../shared/brand.ts',
     '../../../shared/lifecycle-contract.ts',
     '../../../shared/lifecycle-stages.ts',
   ]),
   module('orchestrator/src/workflow/flow-read-store.ts', [
+    '../record/record-task-flow-contract.ts',
     './workflow-tree-handles.ts',
     './flow-list-reads.ts',
     '../../../shared/lifecycle-contract.ts',
@@ -300,6 +303,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     'bun:sqlite',
   ]),
   module('orchestrator/src/workflow/workflow-compose-with-cursor.ts', [
+    './work-phase.ts',
     './flow-kind-steps.ts',
     '../database/db.ts',
     './autonomy.ts',
@@ -325,6 +329,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     'bun:sqlite',
   ]),
   module('orchestrator/src/workflow/flow-cursor-store.ts', [
+    '../session/session-prompt-marker.ts',
     '../project/declared-record-space.ts',
     '../../../shared/record-remedies.ts',
     'bun:sqlite',
@@ -829,6 +834,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../../../shared/lifecycle-contract.ts',
   ]),
   module('orchestrator/src/workflow/workflow-lease-renewal.ts', [
+    '../session/session-prompt-marker.ts',
     './workflow-cursor-worktrees.ts',
     '../lifecycle/change-label.ts',
     '../project/project-read.ts',

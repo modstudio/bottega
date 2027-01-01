@@ -15,6 +15,7 @@ import { forkCatalogueCommand } from '../workflow/workflow-catalogue-commands.ts
 import { classAuditCommand } from '../workflow/workflow-class-audit-command.ts'
 import type { WorkflowCommandOptions, WorkflowPresentation } from '../workflow/workflow-commands.ts'
 import { workflowNextContextMoment } from '../workflow/workflow-context-moment.ts'
+import { convertWorkflowPlans } from '../workflow/workflow-convert.ts'
 import { workflowCursorIdentityMap } from '../workflow/workflow-cursor-identity.ts'
 import { cursorsCommand } from '../workflow/workflow-cursor-report.ts'
 import {
@@ -351,6 +352,20 @@ function registerWorkflowRendering({
     .allowExcessArguments(false)
     .action((options) =>
       startChildCommand(workflowArgv('start-child', [], options), output(options)),
+    )
+
+  jsonOption(
+    workflow
+      .command('convert')
+      .description(
+        'list waiting plans in a flow project and optionally convert them after draining dispatch',
+      )
+      .requiredOption('--project <value>', 'registered project')
+      .option('--apply', 'perform the listed conversions'),
+  )
+    .allowExcessArguments(false)
+    .action((options) =>
+      convertWorkflowPlans({ project: options.project, apply: options.apply, json: options.json }),
     )
 
   jsonOption(

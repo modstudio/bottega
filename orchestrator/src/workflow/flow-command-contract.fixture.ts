@@ -13,6 +13,7 @@ import type { RecordQuestionClient } from '../record/record-api-client-question.
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { identity } from '../record/record-api-identity.fixture.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import * as promptMarker from '../session/session-prompt-marker.ts'
 import { isFlowCursor } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
 import { flowTreeCommandCases, proveShippingFlow } from './flow-shipping-contract.fixture.ts'
@@ -789,6 +790,17 @@ function assignmentContract(
 
 const finishedCommandOutcome = (verb: string) => (verb === 'advance' ? 'done' : null)
 
+const verbs = [
+  'advance',
+  'abandon',
+  'refuse',
+  'save',
+  'take attach',
+  'take next',
+  'take abandon',
+  'take released',
+] as const
+
 export function flowCommandContract(
   client: () => RecordLifecycleClient,
   projectId: () => string,
@@ -800,16 +812,6 @@ export function flowCommandContract(
   if (localDatabase) cursorRequestContract(client, localDatabase, seed)
   assignmentContract(client, projectId, seed, expire, store, localDatabase)
   namedShippingFlowContract(client, projectId, seed, store, localDatabase)
-  const verbs = [
-    'advance',
-    'abandon',
-    'refuse',
-    'save',
-    'take attach',
-    'take next',
-    'take abandon',
-    'take released',
-  ] as const
   test.each(localDatabase ? [...verbs, 'race' as const] : verbs)(
     'workflow services %s a lifecycle flow',
     async (verb) => {
@@ -830,6 +832,9 @@ export function flowCommandContract(
         seedDefinitions(d, pin)
         const change = await open(record, projectId(), pin)
         const context = { session, taskFlowClient }
+        promptMarker.markSessionPrompt(session)
+        const marker = promptMarker.sessionPromptMarkerPath(session)
+        expect(await Bun.file(marker).exists()).toBeTrue()
         if (verb === 'advance') {
           const children = await addFlowChildren(record, change)
           const row = await taskFlowReadStore(d, taskFlowClient, { project }).stageByRecordId(
@@ -879,15 +884,22 @@ export function flowCommandContract(
             )?.state,
           ).toBe('abandoned')
         }
+        await expectMarkerAfterCommand(verb, marker)
         expect(
           (await record.getLifecycleChange(change.id, { destinationSpaceId: '' })).outcome,
         ).toBe(finishedCommandOutcome(verb))
       } finally {
+        promptMarker.clearSessionPrompt(session)
         if (store === 'hosted') installRecordApiClient(null)
         if (!localDatabase) d.close()
       }
     },
   )
+}
+
+async function expectMarkerAfterCommand(verb: string, marker: string) {
+  if (['advance', 'abandon', 'take attach', 'take next', 'take abandon'].includes(verb))
+    expect(await Bun.file(marker).exists()).toBeFalse()
 }
 
 async function takeoverCommand({

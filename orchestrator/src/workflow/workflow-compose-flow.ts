@@ -34,7 +34,7 @@ export function projectTrialsFlows(project: string, database: Database): boolean
 
 const modeKind = (mode: string) => LIFECYCLE_FLOW_KINDS.find((kind) => kind === mode)
 
-function composedKindEntry(
+export function composedKindEntry(
   composition: Composition,
   kind: ReturnType<typeof modeKind>,
   key: string,
@@ -50,21 +50,31 @@ function composedKindEntry(
   })
 }
 
-function entryFromEpic(
+type InheritedPlanning = {
+  number: number
+  closed: readonly ClosedStep[]
+  legacy?: 'plan' | 'epic'
+}
+
+export function entryFromEpic(
   entry: ReturnType<typeof composedKindEntry>,
-  epic: { number: number; closed: readonly ClosedStep[] } | undefined,
+  epic: InheritedPlanning | undefined,
 ) {
   if (!entry) return undefined
   const start = epic ? entry.mode.steps.findIndex(({ slug }) => slug === 'start') : -1
   const closed = new Set(epic?.closed.map(({ slug }) => slug))
   const beforeStart = entry.mode.steps.slice(0, start)
-  if (!epic || start < entry.ordinal || !beforeStart.every(({ slug }) => closed.has(slug)))
+  if (
+    !epic ||
+    start < entry.ordinal ||
+    (!epic.legacy && !beforeStart.every(({ slug }) => closed.has(slug)))
+  )
     return { ...entry, inheritedFrom: undefined }
   return {
     ...entry,
     ordinal: start,
     shared: beforeStart,
-    inheritedFrom: `planned in epic flow ${epic.number}`,
+    inheritedFrom: `planned in ${epic.legacy === 'plan' ? 'plan-task cursor' : epic.legacy === 'epic' ? 'epic cursor' : 'epic flow'} ${epic.number}`,
   }
 }
 
@@ -148,7 +158,7 @@ export async function composeNumberedFlow(
   context: WorkflowCursorContext,
   database: Database,
   beforeStart: () => Promise<void>,
-  epic?: { number: number; closed: readonly ClosedStep[] },
+  epic?: InheritedPlanning,
 ) {
   const session = context.session
   if (!session) throw new Error('flow compose requires an active session identity')

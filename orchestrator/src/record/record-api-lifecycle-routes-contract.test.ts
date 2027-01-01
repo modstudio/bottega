@@ -22,6 +22,7 @@ const contractRoutes = [
   'GET /v1/lifecycle/resources/:id/claims',
   'POST /v1/lifecycle/changes',
   'POST /v1/lifecycle/flows',
+  'POST /v1/lifecycle/plans/convert',
   'POST /v1/lifecycle/flows/:id/current',
   'POST /v1/lifecycle/flows/:id/task',
   'POST /v1/lifecycle/changes/:id/attempts',
@@ -103,6 +104,7 @@ function app(
       listLifecycleAttempts: async () => [],
       listLifecycleObligations: async () => [],
       listLifecycleStepTexts: async () => [],
+      convertLifecyclePlan: async () => ({ action: 'skip', reason: 'fixture' }),
       moveLifecycleFlow: async () => ({
         change: {
           ...change,

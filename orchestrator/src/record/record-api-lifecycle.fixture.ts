@@ -16,6 +16,7 @@ export const idleLifecycle = () => ({
   listLifecycleAttempts: unused,
   listLifecycleObligations: unused,
   listLifecycleStepTexts: unused,
+  convertLifecyclePlan: unused,
   moveLifecycleFlow: unused,
   listLifecycleResources: unused,
   listLifecycleClaims: unused,
@@ -43,6 +44,7 @@ export const unusedLifecycle = (): Pick<
   | 'listLifecycleAttempts'
   | 'listLifecycleObligations'
   | 'listLifecycleStepTexts'
+  | 'convertLifecyclePlan'
   | 'moveLifecycleFlow'
   | 'listLifecycleResources'
   | 'listLifecycleClaims'

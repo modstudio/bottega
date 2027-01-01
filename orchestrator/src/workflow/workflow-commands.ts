@@ -31,6 +31,7 @@ import { workflowCommandProject } from './workflow-command-project.ts'
 import * as recordShape from './workflow-command-record-shape.ts'
 import { workflowWriteSpace } from './workflow-command-write-space.ts'
 import type { CommitCountPort } from './workflow-compose-branch.ts'
+import { composeWorkflowPreview } from './workflow-compose-with-cursor.ts'
 import {
   type WorkflowContextMoment,
   type WorkflowNextCommandMoment,
@@ -952,7 +953,7 @@ export async function composeCommand(
         cursor,
         options.listNotes,
       )
-    : composeWorkflow(argv[2]!, project, mode, args, undefined, selection, live.resolution)
+    : composeWorkflowPreview(argv[2]!, project, mode, args, context, selection, live)
   print(result, json ? undefined : renderWorkflowComposition(result))
   if (Object.keys(result.needs).length) presentation.setExitCode(2)
 }

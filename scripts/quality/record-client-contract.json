@@ -733,6 +733,43 @@
     "status": 200
   },
   {
+    "sample": "record.convertLifecyclePlan",
+    "method": "POST",
+    "path": "/v1/lifecycle/plans/convert",
+    "query": [],
+    "body": {
+      "projectId": "01990000-0000-7000-8000-000000000001",
+      "cursorId": "01990000-0000-7000-8000-000000000001",
+      "revision": 1,
+      "workflow": "sample-workflow",
+      "cursorTaskKey": "DEV-1",
+      "taskKey": "DEV-1",
+      "state": "active",
+      "kind": "feature",
+      "localRun": false,
+      "apply": false,
+      "pin": {
+        "workflowVersionId": "01990000-0000-7000-8000-000000000001",
+        "catalogueVersionId": "01990000-0000-7000-8000-000000000001",
+        "arguments": {
+          "key": "DEV-1"
+        },
+        "stepPlan": null,
+        "stage": "plan",
+        "trail": [
+          {
+            "n": 1,
+            "slug": "frame",
+            "note": "sample",
+            "at": "2027-01-01T00:00:00.000Z"
+          }
+        ]
+      }
+    },
+    "recordSpace": true,
+    "status": 500
+  },
+  {
     "sample": "record.copyTaskFlowText",
     "method": "POST",
     "path": "/v1/task-flow/copy-text",

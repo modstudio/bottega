@@ -109,9 +109,7 @@ function registerReport(session: Command): void {
 function registerStart(session: Command): void {
   session
     .command('start')
-    .description(
-      'open explore for a session that holds no open cursor, name the explore it holds, or name its open task cursor and open none',
-    )
+    .description('publish the harness session and name its open workflow or start legacy explore')
     .addOption(
       new Option('--harness-pid <pid>', 'publish the harness process session').argParser(
         positivePid,

@@ -25,6 +25,7 @@ import {
   writeLifecycleResourceObservation,
 } from '../record/record-lifecycle.ts'
 import { lifecycleClientContract } from './lifecycle-client-contract.fixture.ts'
+import { machineId } from './machine-identity.ts'
 import { recordApiError } from './record-api-client-error.ts'
 import { recordLifecycleClient } from './record-api-client-lifecycle.ts'
 import type { RecordClientRequest } from './record-api-client-paths.ts'
@@ -919,6 +920,36 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     undefined,
     postgresFlowQuestions(tenant),
     postgresFlowText(tenant, PROJECT_A, (...args) => succeeds(...args)),
+    (input, number, pin, withQuestion) => {
+      const flow = newRecordId()
+      succeeds(
+        'postgres',
+        'postgres',
+        `
+        INSERT INTO task_flow
+          (id,space_id,project_id,state,opening_machine_id,updated_machine_id,revision,created_at,updated_at)
+        VALUES ('${flow}','${SPACE_A}','${PROJECT_A}','open','${machineId()}','${machineId()}',1,now(),now());
+        INSERT INTO task_flow_stage
+          (id,space_id,flow_record_id,project_id,number,workflow,mode,workflow_key,session_id,
+           workflow_version_id,catalogue_version_id,arguments,active_ordinal,active_slug,state,
+           closed_step_notes,total_steps,opened_machine_id,last_advanced_machine_id,revision,created_at,updated_at)
+        VALUES ('${input.cursorId}','${SPACE_A}','${flow}','${PROJECT_A}',${number},'plan-task','feature',
+          '${input.taskKey}','conversion-owner','${pin.workflowVersionId}','${pin.catalogueVersionId}','{}',
+          0,'start','running','[]',1,'${machineId()}','${machineId()}',1,now(),now());
+      `,
+      )
+      if (withQuestion)
+        succeeds(
+          'postgres',
+          'postgres',
+          `
+        INSERT INTO question
+          (id,space_id,project_id,machine_id,revision,asked_at,question,workflow_cursor_record_id,withheld_fields,created_at,updated_at)
+        VALUES ('${newRecordId()}','${SPACE_A}','${PROJECT_A}','${machineId()}',1,now(),'Continue this plan?',
+          '${input.cursorId}','[]',now(),now());
+      `,
+        )
+    },
   )
 
   test('schema constrains unkeyed flows, kinds, round identity, and open numbered changes', () => {
