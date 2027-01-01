@@ -78,9 +78,13 @@ describe('parseChangeTreeLockReason', () => {
   })
 })
 
-test('a taskless flow tree refusal names the flow and gives its id as the selector', () => {
+test('a taskless flow has its own temporary branch', () => {
   const id = '01990000-0000-7000-8000-000000002908'
-  expect(() => treeIdentity({ id, taskKey: null, number: 7, epoch: 3 }, { path: '/repo' })).toThrow(
-    `flow 7 has no task; run ${PLATFORM_SLUG} change show ${id}`,
-  )
+  expect(treeIdentity({ id, taskKey: null, number: 7, epoch: 3 }, { path: '/repo' })).toEqual({
+    path: `/repo/.claude/worktrees/orch-${id}`,
+    branch: `flow-7-orch-${id}`,
+    lockReason: `${PLATFORM_SLUG} ${id} e3`,
+    changeId: id,
+    taskKey: null,
+  })
 })

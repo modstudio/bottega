@@ -168,6 +168,8 @@ describe('keyed run cursor admission', () => {
     expect(decision.kind).toBe('refuse')
     if (decision.kind !== 'refuse') return
     expect(decision.message).toContain('has no task key and this job writes the repository')
+    expect(decision.message).toContain(`${PLATFORM_SLUG} workflow task <KEY>`)
+    expect(decision.unbound).toBeUndefined()
     expect(decision.message).toContain(
       `${PLATFORM_SLUG} workflow step explore --cursor 17 --project ${PLATFORM_SLUG} --arg key=<KEY>`,
     )

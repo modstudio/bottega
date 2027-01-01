@@ -167,6 +167,7 @@ export type LifecycleResourceObservationWrite = {
   observed: LifecycleResourceObserved
   desired?: LifecycleResourceDesired
   undo?: unknown
+  renameBranch?: { from: string; to: string }
 }
 
 export type LifecycleClaimRecord = {
@@ -219,6 +220,41 @@ export function lifecycleStepNeedsMove(
 
 export function lifecycleAttemptHasRequiredTask(taskKey: string | null, stage: LifecycleStage) {
   return taskKey !== null || stage === 'explore'
+}
+
+export function numberedFlowBranch(number: number, changeId: string): string {
+  return `flow-${number}-orch-${changeId}`
+}
+
+export function isTasklessFlowProvision(
+  change: Pick<LifecycleFlowPosition['change'], 'number' | 'taskKey' | 'workflowVersionId'>,
+  input: Pick<LifecycleAttemptWrite, 'stage' | 'step'>,
+): boolean {
+  return (
+    change.taskKey === null &&
+    change.number !== null &&
+    change.workflowVersionId !== null &&
+    input.stage === 'provision' &&
+    input.step == null
+  )
+}
+
+export function flowTreeBranchRename(
+  change: Pick<LifecycleFlowPosition['change'], 'id' | 'number' | 'taskKey' | 'workflowVersionId'>,
+  resource: Pick<LifecycleResourceRecord, 'kind' | 'branch'>,
+  rename: NonNullable<LifecycleResourceObservationWrite['renameBranch']>,
+): 'rename' | 'already-renamed' | 'conflict' {
+  if (
+    resource.kind !== 'tree' ||
+    change.taskKey === null ||
+    change.number === null ||
+    change.workflowVersionId === null ||
+    rename.from !== numberedFlowBranch(change.number, change.id) ||
+    rename.from === rename.to
+  )
+    return 'conflict'
+  if (resource.branch === rename.from) return 'rename'
+  return resource.branch === rename.to ? 'already-renamed' : 'conflict'
 }
 
 export const LIFECYCLE_LEASE_MAX_SECONDS = 900

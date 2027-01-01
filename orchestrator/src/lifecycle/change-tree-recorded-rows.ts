@@ -89,12 +89,17 @@ export async function openTasklessTreeFinish(
   lease = row.change,
 ) {
   const attempts = await service.attempts({ changeId: row.change.id }, row.destination)
-  return tasklessFlowFinish(attempts, lease, Date.now())
+  if (
+    row.change.taskKey !== null &&
+    (await service.get(row.change.id, row.destination)).workflowVersionId === null
+  )
+    return { kind: 'keep' as const, reason: 'the change has no pinned workflow' }
+  return tasklessFlowFinish(attempts, lease, Date.now(), row.change.taskKey !== null)
 }
 
 async function selectRow(row: ChangeTreeRow, input: Parameters<typeof projectChangeRows>[0]) {
   if (!input.selectedOnly || selectedChangeTreeRow({ ...row, machine: input.machine! })) return true
-  if (row.change.taskKey !== null || row.tree.machine !== input.machine) return false
+  if (row.change.number === null || row.tree.machine !== input.machine) return false
   try {
     const finish = await openTasklessTreeFinish(row, input.service)
     if (finish.kind === 'close') return true

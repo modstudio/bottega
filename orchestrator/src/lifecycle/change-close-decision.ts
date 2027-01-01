@@ -17,6 +17,7 @@ export type ChangeCloseFacts = {
   attempts: ReadonlyMap<LifecycleStage, LifecycleAttemptRecord>
   /** Every attempt, because a flow without a task has many in one stage. */
   flowAttempts: readonly LifecycleAttemptRecord[]
+  pinnedFlow?: boolean
   resources: readonly LifecycleResourceRecord[]
   liveRuns: readonly string[]
   openCursors: readonly string[]
@@ -80,7 +81,9 @@ export function decideChangeClose(
   if (tree && tree.machine !== machine) return keep(`tree belongs to machine ${tree.machine}`)
   if (branch?.state === 'present') return keep(`branch ${branch.name} still exists`)
   if (branch?.state === 'unreadable') return keep(`branch ${branch.name} could not be read`)
-  return change.taskKey === null
-    ? tasklessFlowFinish(facts.flowAttempts, flowLease, now)
-    : finishedEvidence(facts)
+  if (change.taskKey === null) return tasklessFlowFinish(facts.flowAttempts, flowLease, now)
+  const decision = finishedEvidence(facts)
+  if (decision.kind === 'close' || !facts.pinnedFlow) return decision
+  const flow = tasklessFlowFinish(facts.flowAttempts, flowLease, now, true)
+  return flow.kind === 'close' ? flow : decision
 }

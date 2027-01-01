@@ -9,9 +9,9 @@ import type {
   LifecycleClaimRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
-import { sessionId, tryWriteContention } from '../database/db.ts'
+import { db, sessionId, tryWriteContention } from '../database/db.ts'
 import { git, worktreeListPorcelainZ } from '../git/git-environment.ts'
-import { type Project, projectsIncludingRetired } from '../project/project-read.ts'
+import { type Project, projectByName, projectsIncludingRetired } from '../project/project-read.ts'
 import {
   lifecycleProjectClient,
   selectLifecycleClient,
@@ -39,6 +39,7 @@ import {
   teardownChangeTree,
 } from './change-tree-teardown.ts'
 import { undoChangeTree } from './change-tree-undo.ts'
+import { finishFlowTreeRename } from './flow-tree-rename.ts'
 import { leasedChangeTreeReleaseResult } from './leased-change-tree-release-result.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, runTreeHolderDecision } from './may-release.ts'
@@ -367,6 +368,30 @@ async function acquireRowLease(input: {
       throw cause
     }
   }
+  const change = {
+    ...input.row.change,
+    ownerSession: input.session,
+    ownerMachine: input.machine,
+    epoch,
+    leaseUntil,
+  }
+  if (
+    change.taskKey !== null &&
+    change.number !== null &&
+    input.row.tree.path &&
+    existsSync(input.row.tree.path)
+  ) {
+    const project = projectByName(input.row.projectName)
+    if (project)
+      await finishFlowTreeRename({
+        change,
+        project,
+        service: input.service,
+        destination: input.row.destination,
+        database: db(),
+        recordsOnly: true,
+      })
+  }
   const tree = await input.service.writeResourceObservation(
     input.row.tree.id,
     {
@@ -381,13 +406,7 @@ async function acquireRowLease(input: {
     taken: !alreadyOwned,
     row: {
       ...input.row,
-      change: {
-        ...input.row.change,
-        ownerSession: input.session,
-        ownerMachine: input.machine,
-        epoch,
-        leaseUntil,
-      },
+      change,
       tree,
     },
   }
@@ -629,7 +648,7 @@ async function prepareSweepRelease(
   const { row, service, reports } = input
   if (row.change.outcome !== null) return prepareRequestedRelease(input)
   // A release already asked for is finished even while the flow is open.
-  if (row.change.taskKey !== null || row.tree.desired === 'released') return row
+  if (row.change.number === null || row.tree.desired === 'released') return row
 
   const change = await service.get(row.change.id, row.destination)
   if (
@@ -638,15 +657,13 @@ async function prepareSweepRelease(
   )
     throw new Error(`${changeLabel(change)} lost its release lease`)
   const fresh = { ...row, change }
-  if (change.taskKey === null && change.outcome === null) {
+  if (change.outcome === null) {
     const finish = await openTasklessTreeFinish(fresh, service, beforeLease)
     if (finish.kind === 'keep') {
       reportOpenFlow(reports, fresh, 'keep', finish.reason)
       return
     }
   }
-  if (change.taskKey !== null && change.outcome === null)
-    return fresh.tree.desired === 'released' ? fresh : undefined
   return prepareRequestedRelease({ ...input, row: fresh })
 }
 

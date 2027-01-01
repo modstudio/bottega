@@ -7,6 +7,7 @@ import type {
   KeyedLifecycleChangeRecord,
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { numberedFlowBranch } from '../../../shared/lifecycle-contract.ts'
 import { changeLabel } from './change-label.ts'
 
 export type ChangeTreeIdentity = {
@@ -14,7 +15,7 @@ export type ChangeTreeIdentity = {
   branch: string
   lockReason: string
   changeId: string
-  taskKey: string
+  taskKey: string | null
 }
 
 export type ChangeTreeProject = {
@@ -35,13 +36,16 @@ export function treeIdentity(
     | Pick<LifecycleChangeRecord, 'id' | 'taskKey' | 'epoch' | 'number'>,
   project: ChangeTreeProject,
 ): ChangeTreeIdentity {
-  if (change.taskKey === null)
+  if (change.taskKey === null && change.number == null)
     throw new Error(
       `${changeLabel({ taskKey: change.taskKey, number: change.number ?? null })} has no task; run ${PLATFORM_SLUG} change show ${change.id}`,
     )
-  const branch = (project.branchTemplate ?? 'orch/{id}')
-    .replaceAll('{id}', change.id)
-    .replaceAll('{key}', change.taskKey)
+  const branch =
+    change.taskKey === null
+      ? numberedFlowBranch(change.number!, change.id)
+      : (project.branchTemplate ?? 'orch/{id}')
+          .replaceAll('{id}', change.id)
+          .replaceAll('{key}', change.taskKey)
   return {
     path: join(project.path, '.claude', 'worktrees', `orch-${change.id}`),
     branch,

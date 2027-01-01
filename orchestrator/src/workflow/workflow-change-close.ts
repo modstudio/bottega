@@ -160,7 +160,7 @@ function closeFactsReader(input: {
     const initial = first
     first = false
     const [current, attempts, resources] = await Promise.all([
-      initial ? change : service.get(change.id, destination),
+      initial && change.number === null ? change : service.get(change.id, destination),
       service.attempts(selector, destination),
       initial ? input.resources : service.resources(selector, destination),
     ])
@@ -176,6 +176,10 @@ function closeFactsReader(input: {
       change: current,
       attempts: latestAttemptByStage(attempts),
       flowAttempts: attempts,
+      pinnedFlow:
+        current.number !== null &&
+        'workflowVersionId' in current &&
+        current.workflowVersionId !== null,
       resources,
       liveRuns: [
         ...runs

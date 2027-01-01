@@ -157,7 +157,7 @@ async function lookupChangeTaskKey(project: string, change: string): Promise<str
     })
     if (lifecycleChange.taskKey === null)
       throw new Error(
-        `${changeLabel(lifecycleChange)} has no task; run ${PLATFORM_SLUG} change show ${change}`,
+        `${changeLabel(lifecycleChange)} has no task; run ${PLATFORM_SLUG} workflow task <KEY>`,
       )
     return lifecycleChange.taskKey
   } catch (error) {

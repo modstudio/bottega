@@ -299,8 +299,7 @@ type LogicDependencies = {
 }
 
 const TREE_DESCRIPTIONS = {
-  create:
-    'create a worktree for a task and print its path; the branch and folder names are generated',
+  create: 'create a worktree for a task or flow and print its path',
   open: 'open an architect-owned worktree on a finished run branch',
   remove: 'release an architect-owned worktree',
   refresh: 'fast-forward a clean worktree and refresh its provisions',
@@ -551,23 +550,22 @@ function registerTreeCommands(program: Command): void {
     .command('create')
     .description(TREE_DESCRIPTIONS.create)
     .requiredOption('--name <text>', 'label the worktree run')
-    .requiredOption('--key <KEY>', 'create the change and worktree for this task')
-    .showHelpAfterError(`Run ${PLATFORM_SLUG} tree create --name <text> --key <KEY>`)
+    .option('--key <KEY>', 'create the change and worktree for this task')
+    .option('--cursor <n>', 'use this session’s open flow without a task')
+    .addHelpText(
+      'after',
+      `
+Use exactly one of --key and --cursor. For an old cursor or a flow with a task, use --key <KEY>. If a recipe step requires the key, run ${PLATFORM_SLUG} workflow task <KEY> first.`,
+    )
     .option('--base <ref>', 'create the worktree from this revision')
     .option('--seed <value>', 'provision the worktree from this project seed')
     .option('--cwd <path>', 'select the project from this working directory', process.cwd())
     .allowExcessArguments(false)
     .action(async (options) =>
-      treeCreateCommand(
-        {
-          cwd: options.cwd,
-          name: options.name,
-          key: options.key,
-          base: options.base,
-          seed: options.seed,
-        },
-        { writePath: (path) => write(`${path}\n`), error: presentation.error },
-      ),
+      treeCreateCommand(options, {
+        writePath: (path) => write(`${path}\n`),
+        error: presentation.error,
+      }),
     )
   tree
     .command('open <run>')

@@ -14,6 +14,8 @@ import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
 import { changeLabel } from './change-label.ts'
+import { changeLeaseHeld } from './change-lease.ts'
+import { finishFlowTreeRename } from './flow-tree-rename.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { createTreeServiceConfinement } from './tree-service-confinement.ts'
 import {
@@ -235,19 +237,31 @@ async function startResolvedRunTree(
         ),
       ),
     )
-  if (matched.change.taskKey === null)
-    throw new Error(
-      `${changeLabel(matched.change)} has no task; run ${PLATFORM_SLUG} change show ${matched.change.id}`,
-    )
-  const lease = await takeTreeServiceLease({
-    lifecycle,
-    change: { id: matched.change.id, taskKey: matched.change.taskKey },
-    ownerSession,
-    machine,
-    destination,
-  })
+  const flow = matched.change.number !== null
+  const ownsFlowLease =
+    flow &&
+    matched.change.ownerMachine === machine &&
+    changeLeaseHeld(matched.change, ownerSession, Date.now())
+  const lease = ownsFlowLease
+    ? matched.change
+    : await takeTreeServiceLease({
+        lifecycle,
+        change: { id: matched.change.id, taskKey: changeLabel(matched.change) },
+        ownerSession,
+        machine,
+        destination,
+      })
   try {
-    const treeName = row.branch ?? row.record_id
+    const renamed = await finishFlowTreeRename({
+      project,
+      change: { ...matched.change, ownerSession, epoch: lease.epoch },
+      service: lifecycle,
+      destination,
+      database: db(),
+    })
+    if (renamed) row = { ...row, branch: renamed.branch }
+    const treeName =
+      matched.change.taskKey === null ? changeLabel(matched.change) : (row.branch ?? row.record_id)
     const logDirectory = treeServiceLogDirectory(treeName)
     const serviceAddresses = Object.values(snapshot.allocations.ports).map(
       (port) => `127.0.0.1:${port}`,
@@ -258,7 +272,7 @@ async function startResolvedRunTree(
       services,
       selected,
       allocations: snapshot.allocations,
-      vars: runTreeVars(row, snapshot, project.path),
+      vars: runTreeVars({ ...row, launch_key: matched.change.taskKey }, snapshot, project.path),
       environment: recipeAllocationEnvironment(snapshot.allocations, row.record_id),
       confinement: createTreeServiceConfinement({
         runId: row.record_id,
@@ -276,11 +290,12 @@ async function startResolvedRunTree(
       lifecycle,
     })
   } finally {
-    await lifecycle.releaseLease(
-      matched.change.id,
-      { session: ownerSession, epoch: lease.epoch },
-      destination,
-    )
+    if (!flow)
+      await lifecycle.releaseLease(
+        matched.change.id,
+        { session: ownerSession, epoch: lease.epoch },
+        destination,
+      )
   }
 }
 

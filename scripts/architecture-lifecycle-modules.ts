@@ -1,6 +1,41 @@
 import type { ArchitectureModule } from './architecture.ts'
 
 export const lifecycleModules: ArchitectureModule[] = [
+  {
+    file: 'orchestrator/src/lifecycle/flow-tree-rename.ts',
+    allowed: [
+      'orchestrator/src/branch/branch-ref-guard.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/tree-identity.ts',
+      'orchestrator/src/project/project-lock.ts',
+      'orchestrator/src/project/project-read.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/record/machine-identity.ts',
+      'shared/brand.ts',
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/worktree/worktree-inventory.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/hook-tree/flow-tree.ts',
+    allowed: [
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/tree-identity.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/recipe/recipe-loader.ts',
+      'orchestrator/src/recipe/recipe-schema.ts',
+      'orchestrator/src/record/machine-identity.ts',
+      'shared/brand.ts',
+      'orchestrator/src/workflow/current-flow.ts',
+      'orchestrator/src/workflow/flow-cursor-store.ts',
+      'orchestrator/src/workflow/workflow-lease-renewal.ts',
+      'orchestrator/src/worktree/worktree-inventory.ts',
+    ],
+  },
   { file: 'orchestrator/src/lifecycle/change-lease.ts', allowed: [] },
   {
     file: 'orchestrator/src/lifecycle/tree-creation-admission.ts',
@@ -85,6 +120,10 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/hook-tree/tree.ts',
     allowed: [
+      'orchestrator/src/hook-tree/flow-tree.ts',
+      'orchestrator/src/lifecycle/change-tree-base.ts',
+      'orchestrator/src/lifecycle/tree-service-adapter.ts',
+      'orchestrator/src/worktree/worktree-caller.ts',
       'shared/brand.ts',
       'shared/record-id.ts',
       'node:crypto',
@@ -361,6 +400,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/reconciler-adapter.ts',
     allowed: [
+      'orchestrator/src/lifecycle/flow-tree-rename.ts',
       'orchestrator/src/lifecycle/reconciler-child-inventory.ts',
       'orchestrator/src/lifecycle/change-label.ts',
       'node:fs',
@@ -601,6 +641,8 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/tree-service-adapter.ts',
     allowed: [
+      'orchestrator/src/lifecycle/change-lease.ts',
+      'orchestrator/src/lifecycle/flow-tree-rename.ts',
       'orchestrator/src/lifecycle/change-label.ts',
       'node:fs',
       'shared/brand.ts',
