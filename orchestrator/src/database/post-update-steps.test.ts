@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { CHECKOUT_CLI_BINARY_ENV } from '../../../shared/install-root.ts'
+import { UPDATE_SYNC_EXIT_CODE } from './machine-update-sync.ts'
 import {
   handoffPostUpdateSteps,
   postUpdateSteps,
@@ -34,6 +35,17 @@ test('post-update paths have one exact ordered step list', () => {
     'ssh-host-publish',
     'verify-sync',
   ])
+})
+
+test('a handoff whose sync is incomplete keeps its own exit code', () => {
+  expect(() =>
+    handoffPostUpdateSteps({
+      binary: checkoutBinary,
+      path: { path: 'checkout', checkout: '/checkout', branch: 'main', beforePull: 'abc123' },
+      presentation: { log: () => {} },
+      spawn: () => ({ exitCode: UPDATE_SYNC_EXIT_CODE }),
+    }),
+  ).toThrow(expect.objectContaining({ exitCode: UPDATE_SYNC_EXIT_CODE }))
 })
 
 test('post-update handoff failures name the exact checkout and distribution rerun commands', () => {

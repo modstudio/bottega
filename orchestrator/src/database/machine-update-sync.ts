@@ -43,7 +43,8 @@ function fresh(leg: CollectorLeg | undefined, since: number): boolean {
 function collectorOutcome(leg: CollectorLeg | undefined, source: string, checked: boolean) {
   if (!leg) return { failed: true, message: `${source}: could not read collector state` }
   const failed = leg.status === 'failing' || leg.status === 'unreadable'
-  const count = leg.source === 'hosted changes' ? leg.quarantinedRows! : 0
+  // The schema requires the count on the one collector that sets rows aside.
+  const count = leg.quarantinedRows ?? 0
   const reason = failed ? leg.lastError : leg.oldestQuarantinedRow?.constraintError
   const status = checked ? '' : 'not checked yet'
   const detail = [status, reason].filter(Boolean).join(', ')
