@@ -360,7 +360,7 @@ export const ROUTES = (
       'machine update',
       'orch',
       'update',
-      'update the installed release, or update a checkout after draining runs',
+      'update the installed release, or update a checkout after draining runs; then check that task sync works. Exit 78 means the code is updated and sync is incomplete: run record collector-legs, then update again',
     ),
     route('machine gate-facts', 'orch', 'gate-facts', 'write branch-stable gate facts'),
     route('machine reconcile', 'hub', 'reconcile'),

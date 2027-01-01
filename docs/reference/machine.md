@@ -1199,7 +1199,7 @@ release terminal runs and reclaim safe stale resources
 
 **Synopsis:** `bottega machine update [version]`
 
-update the installed release, or update a checkout after draining runs
+update the installed release, or update a checkout after draining runs; then check that task sync works. Exit 78 means the code is updated and sync is incomplete: run record collector-legs, then update again
 
 ### Related
 
