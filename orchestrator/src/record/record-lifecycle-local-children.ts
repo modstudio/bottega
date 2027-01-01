@@ -3,6 +3,8 @@
 import type { Database, SQLQueryBindings } from 'bun:sqlite'
 import {
   attemptTransitionAllowed,
+  flowTreeBranchRename,
+  isTasklessFlowProvision,
   lifecycleAttemptHasRequiredTask,
   lifecycleStepNeedsMove,
 } from '../../../shared/lifecycle-contract.ts'
@@ -13,6 +15,7 @@ import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
 import { missingChildResourceName, lifecycleInput as schema } from './record-lifecycle-input.ts'
 import {
   localLifecycleChange,
+  localLifecycleFlowChange,
   localLifecycleId,
   localLifecycleRefusal,
   parseLifecycleInput as parse,
@@ -66,7 +69,7 @@ export function localLifecycleChildWrites(database: Database): ChildWrites {
 }
 
 function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecycleAttempt'> {
-  const change = (id: string) => localLifecycleChange(database, id)
+  const change = (id: string) => localLifecycleFlowChange(database, id)
   const write = <T extends object>(operation: (now: string) => T) =>
     writeLocalLifecycle(database, operation)
   return {
@@ -83,7 +86,8 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
           parent.leaseUntil < now
         )
           return localLifecycleRefusal(refusal.fenced(parent))
-        if (!lifecycleAttemptHasRequiredTask(parent.taskKey, input.stage))
+        const flowProvision = isTasklessFlowProvision(parent, input)
+        if (!flowProvision && !lifecycleAttemptHasRequiredTask(parent.taskKey, input.stage))
           return localLifecycleRefusal(refusal.taskRequired(rawId))
         const existing = database
           .query<Record<string, unknown>, SQLQueryBindings[]>(
@@ -142,7 +146,7 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
             now,
           )
         const stage = furthestLifecycleStage(parent.currentStage, input.stage)
-        if (stage !== parent.currentStage)
+        if (!flowProvision && stage !== parent.currentStage)
           database
             .query('UPDATE lifecycle_change SET current_stage=?,updated_at=? WHERE id=?')
             .run(stage, now, id)
@@ -247,7 +251,7 @@ function localResourceObservationWrites(
           .get(id)
         if (!raw) return localLifecycleRefusal(refusal.resource('not-found'))
         const current = resourceRow(raw, true)
-        const parent = localLifecycleChange(database, current.changeId)
+        const parent = localLifecycleFlowChange(database, current.changeId)
         if (current.machine !== input.machine)
           return localLifecycleRefusal(refusal.resource('wrong-machine'))
         if (
@@ -258,15 +262,21 @@ function localResourceObservationWrites(
           parent.leaseUntil < now
         )
           return localLifecycleRefusal(refusal.resource('fenced'))
+        if (input.renameBranch) {
+          const decision = flowTreeBranchRename(parent, current, input.renameBranch)
+          if (decision === 'conflict') return localLifecycleRefusal(refusal.resource('conflict'))
+          if (decision === 'already-renamed') return current
+        }
         return resourceRow(
           database
             .query<Record<string, unknown>, SQLQueryBindings[]>(`
-          UPDATE lifecycle_resource SET observed=?,desired=?,undo=?,observed_at=?,epoch=?,updated_at=? WHERE id=? RETURNING *
+          UPDATE lifecycle_resource SET observed=?,desired=?,undo=?,branch=?,observed_at=?,epoch=?,updated_at=? WHERE id=? RETURNING *
         `)
             .get(
               input.observed,
               input.desired ?? current.desired,
               dbJson(defined(input.undo, current.undo)),
+              input.renameBranch?.to ?? current.branch,
               now,
               input.epoch,
               now,

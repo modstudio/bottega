@@ -22,6 +22,7 @@ import {
 } from '../lifecycle/change-tree-attempt-claim.ts'
 import { createChangeTreeForRun } from '../lifecycle/change-tree-ports.ts'
 import { requireChangeTreeSession } from '../lifecycle/change-tree-session.ts'
+import { finishFlowTreeRename } from '../lifecycle/flow-tree-rename.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import {
   admitTreeCreation,
@@ -446,7 +447,7 @@ async function createChangeOwnedLandingTree(
   const hosted = recordApiClient()
   const { destination } = input
   const service = lifecycleService(hosted)
-  const { change, identity } = await selectLandingChange({
+  const { change, identity: selected } = await selectLandingChange({
     projectPath: input.project.path,
     branchTemplate: input.tool?.branch,
     projectId: input.project.recordId,
@@ -457,6 +458,14 @@ async function createChangeOwnedLandingTree(
     ownerSession,
     ownerMachine,
   })
+  const renamed = await finishFlowTreeRename({
+    change,
+    project: input.project,
+    service,
+    destination,
+    database: db(),
+  })
+  const identity = renamed ? { ...selected, branch: renamed.branch } : selected
   const state = { worktree: null as Worktree | null }
   withWorktreeCreateLock(input.project.path, () =>
     prepareResumeBranchIfNeeded(input.project.path, input.plan),

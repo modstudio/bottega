@@ -235,7 +235,11 @@ async function claimProvision(input: ChangeTreeCreateInput) {
   const attempts = await ports.readAttempts()
   const observed = await ports.inspect(identity.path)
   const registeredFolder = observed !== null && ports.pathExists(identity.path)
-  if (!input.existingBranch && (registeredFolder || otherRunSetupUnfinished(attempts, input.runId)))
+  if (
+    identity.taskKey !== null &&
+    !input.existingBranch &&
+    (registeredFolder || otherRunSetupUnfinished(attempts, input.runId))
+  )
     throw new ProvisionClaimTaken(`change tree ${identity.path} is already claimed`)
   const staleRegistration =
     observed !== null && !registeredFolder && ownsChangeTreeLock(identity, observed)
@@ -255,7 +259,7 @@ async function claimProvision(input: ChangeTreeCreateInput) {
       decision.kind === 'unknown' ? decision.reason : setup.kind === 'hold' ? setup.reason : ''
     throw Object.assign(
       new Error(
-        `change tree ${identity.path} kept: ${reason}; ${await ambiguousSetupRemedy(ports, identity.path)}; ${PLATFORM_SLUG} change show ${change.taskKey} shows the change`,
+        `change tree ${identity.path} kept: ${reason}; ${await ambiguousSetupRemedy(ports, identity.path)}; ${PLATFORM_SLUG} change show ${change.taskKey ?? change.id} shows the change`,
       ),
       { treeCreated: false },
     )
@@ -433,7 +437,7 @@ async function settleProvisionFailure(
         attempt,
         status: 'failed',
         error: message,
-        remedy: provisionRemedy(identity.taskKey),
+        remedy: provisionRemedy(identity.taskKey ?? identity.changeId),
       })
     } catch (recordError) {
       message += `; could not mark the provision attempt failed: ${String(recordError)}`
@@ -455,7 +459,7 @@ async function confirmTree(
   const confirmed = adoptDecision(identity, await ports.inspect(identity.path))
   if (confirmed.kind !== 'adopt')
     throw new Error(
-      `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; ${provisionRemedy(identity.taskKey)}`,
+      `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; ${provisionRemedy(identity.taskKey ?? identity.changeId)}`,
     )
   return ports.recordObservation({
     id: resource.id,

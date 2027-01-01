@@ -12,6 +12,7 @@ import { PORT_BLOCK_SIZE } from '../recipe/recipe-schema.ts'
 import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
 import { SYNTHETIC_LIFECYCLE_JOBS } from '../run/synthetic-lifecycle-job.ts'
 import {
+  branchClaimKey,
   type ClaimOwner,
   insertClaim,
   RESOURCE_CLAIM_KINDS,
@@ -902,7 +903,7 @@ export function recordCreatedWorktreeClaims(
         : {
             ...input,
             kind,
-            allocationKey: `refs/heads/${branch}`,
+            allocationKey: branchClaimKey(branch),
             identity: input.head,
           },
     )

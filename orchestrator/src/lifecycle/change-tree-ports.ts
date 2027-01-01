@@ -329,7 +329,7 @@ export function changeTreeCreatePorts(input: CreatePortsInput): ChangeTreeCreate
       input.state.worktree = await provisionTrackedChangeTree({
         seed: input.seed,
         compensate: false,
-        key: input.identity.taskKey,
+        key: input.identity.taskKey ?? '',
         worktree,
         tree: treeResource,
         tool: input.tool,

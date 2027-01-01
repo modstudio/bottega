@@ -2,6 +2,8 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleFlowAssign } from '../../../shared/lifecycle-contract.ts'
+import { finishFlowTreeRename, precheckFlowTreeBranch } from '../lifecycle/flow-tree-rename.ts'
+import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { openProjectFlowRows } from './current-flow.ts'
 import { flowProjectClient } from './flow-cursor-store.ts'
 import type { TaskFlowListedStageRow } from './task-flow-store-types.ts'
@@ -30,14 +32,20 @@ function isFlow(row: TaskFlowListedStageRow): row is Flow {
   return row.listed_flow !== undefined
 }
 
-function flowAtNumber(rows: readonly TaskFlowListedStageRow[], input: Selection): Flow {
-  const { project, key, cursor } = input
+function flowAtNumber(
+  rows: readonly TaskFlowListedStageRow[],
+  { project, key, cursor }: Pick<Selection, 'project' | 'cursor'> & { key?: string },
+): Flow {
   const row = rows.find(({ id }) => id === cursor)
   if (!row)
     throw new Error(
       `no open flow ${cursor} in ${project}; list flows with ${PLATFORM_SLUG} workflow cursors --project ${project}`,
     )
   if (!isFlow(row)) {
+    if (key === undefined)
+      throw new Error(
+        `cursor ${cursor} is a legacy cursor; use ${PLATFORM_SLUG} tree create --name <text> --key ${row.workflow_key || '<KEY>'}`,
+      )
     if (row.workflow_key)
       throw new Error(
         `cursor ${cursor} already has task ${row.workflow_key}; choose a flow without a task`,
@@ -48,6 +56,24 @@ function flowAtNumber(rows: readonly TaskFlowListedStageRow[], input: Selection)
     )
   }
   return row
+}
+
+export async function renewFlowAtNumber(input: {
+  project: string
+  cursor: number
+  session: string
+  database: Database
+  changeId?: string
+  check?: (row: Flow) => void
+}): Promise<Flow> {
+  const { project, cursor, session, database, changeId, check } = input
+  const rows = await openProjectFlowRows(database, project)
+  const row = flowAtNumber(
+    changeId === undefined ? rows : rows.filter(({ record_id }) => record_id === changeId),
+    { project, cursor },
+  )
+  check?.(row)
+  return renewOwnedFlow({ ...row, project }, session, database)
 }
 
 function onlyTasklessFlow(rows: readonly TaskFlowListedStageRow[], input: Selection): Flow {
@@ -127,11 +153,13 @@ export async function assignFlowTask(input: Assignment) {
     throw new Error('workflow task needs a session; run it in the session that holds the flow')
   const rows = await openProjectFlowRows(database, project)
   const selection = { project, session, key: input.key, cursor: input.cursor }
-  const row =
-    input.cursor === undefined ? onlyTasklessFlow(rows, selection) : flowAtNumber(rows, selection)
-  // The lookup accepts a key in any case; every check and write uses the task's own.
+  const explicit = input.cursor === undefined ? undefined : flowAtNumber(rows, selection)
   const task = await requireActiveTask(input)
   const { key } = task
+  const row =
+    explicit ??
+    rows.filter(isFlow).find((row) => row.session_id === session && row.workflow_key === key) ??
+    onlyTasklessFlow(rows, selection)
   const alreadyAssigned = row.workflow_key === key
   if (row.workflow_key && !alreadyAssigned)
     throw new Error(
@@ -141,13 +169,22 @@ export async function assignFlowTask(input: Assignment) {
   const target = await flowProjectClient(project, database)
   await refuseUnlistedFlow(target, key, row)
   const { client, destination } = target
+  const tree = {
+    project: target.project,
+    change: row.listed_flow.change,
+    service: lifecycleService(client),
+    destination,
+  }
+  if (!alreadyAssigned) await precheckFlowTreeBranch(tree, key)
   let notice: string | undefined
   // The listed row carries the hosted project name; this machine may register another.
   const held = await renewOwnedFlow({ ...row, project }, session, database, undefined, (line) => {
     notice = line
   })
+  let change: typeof tree.change | Awaited<ReturnType<typeof client.assignLifecycleFlow>> =
+    held.listed_flow.change
   if (!alreadyAssigned) {
-    await client.assignLifecycleFlow(
+    change = await client.assignLifecycleFlow(
       {
         id: row.record_id,
         session,
@@ -158,7 +195,9 @@ export async function assignFlowTask(input: Assignment) {
       destination,
     )
   }
+  const renamed = await finishFlowTreeRename({ ...tree, change, database })
   return {
+    rename: renamed?.line,
     cursor: row.id,
     key,
     alreadyAssigned,

@@ -93,6 +93,7 @@ const resourceObservation = z.object({
   observed: z.enum(LIFECYCLE_RESOURCE_OBSERVATIONS),
   desired: z.enum(LIFECYCLE_RESOURCE_DESIRES).optional(),
   undo: z.unknown().optional(),
+  renameBranch: z.object({ from: z.string().min(1), to: z.string().min(1) }).optional(),
 })
 const claimTake = z.object({
   holder_kind: z.literal('attempt'),

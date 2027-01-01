@@ -17,6 +17,7 @@ const ready: ChangeCloseFacts = {
     mode: 'default',
     outcome: null,
     number: null,
+    workflowVersionId: null,
     kind: null,
     currentAt: null,
     currentStage: null,
@@ -177,4 +178,40 @@ test('a lease expiring at the decision time is no longer live', () => {
       change: { ...ready.change, ownerSession: 'other', leaseUntil: at },
     }),
   ).toEqual({ kind: 'close', outcome: 'done', reason: 'task is done' })
+})
+
+test('a pinned keyed flow can close based on its finished workflow step', () => {
+  const facts: ChangeCloseFacts = {
+    ...ready,
+    change: { ...ready.change, number: 7, workflowVersionId: 'workflow' },
+    taskCategory: 'active',
+  }
+  const provision = {
+    stage: 'provision',
+    step: null,
+    status: 'done',
+    endedAt: at,
+  } as LifecycleAttemptRecord
+  expect(decideChangeClose({ ...facts, flowAttempts: [provision] })).toEqual({
+    kind: 'keep',
+    reason: 'no finish evidence',
+  })
+  const finished = {
+    stage: 'explore',
+    step: 'explore',
+    status: 'done',
+    endedAt: at,
+  } as LifecycleAttemptRecord
+  expect(decideChangeClose({ ...facts, flowAttempts: [provision, finished] })).toEqual({
+    kind: 'close',
+    outcome: 'done',
+    reason: 'last step is done',
+  })
+  expect(
+    decideChangeClose({
+      ...facts,
+      flowAttempts: [finished],
+      attempts: attempts(['land', 'done'], ['release', 'failed']),
+    }),
+  ).toEqual({ kind: 'keep', reason: 'release stage is failed' })
 })

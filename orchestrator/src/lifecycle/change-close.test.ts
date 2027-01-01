@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import { closeFinishedChange } from './change-close.ts'
 import type { ChangeCloseFacts } from './change-close-decision.ts'
 
@@ -10,7 +9,8 @@ const initial = {
   ownerSession: null,
   epoch: 1,
   leaseUntil: null,
-} as LifecycleChangeRecord
+  workflowVersionId: null,
+} as ChangeCloseFacts['change']
 const leased = {
   ...initial,
   ownerSession: 'caller',
@@ -72,7 +72,7 @@ test('a dry run reads the decision without changing lease or outcome', async () 
 })
 
 test('a current lease is reused and the outcome is written at its epoch', async () => {
-  let change: LifecycleChangeRecord = leased
+  let change: ChangeCloseFacts['change'] = leased
   const unexpectedLease = async () => {
     throw new Error('closure touched a lease it did not take')
   }

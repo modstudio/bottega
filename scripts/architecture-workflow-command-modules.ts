@@ -13,6 +13,8 @@ const module = (file: string, allowed: string[]): WorkflowCommandModule => ({
 
 export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/flow-task.ts', [
+    '../lifecycle/flow-tree-rename.ts',
+    '../lifecycle/lifecycle-service.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../../../shared/lifecycle-contract.ts',

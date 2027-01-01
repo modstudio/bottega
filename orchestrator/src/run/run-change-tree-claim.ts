@@ -2,6 +2,7 @@
 /** Creates one writing run tree through its hosted lifecycle change. */
 
 import { existsSync } from 'node:fs'
+import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import { observeBranchRef } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
@@ -18,6 +19,7 @@ import { otherRunSetupUnfinished } from '../lifecycle/change-tree-create.ts'
 import { createChangeTreeForRun } from '../lifecycle/change-tree-ports.ts'
 import { requireChangeTreeSession } from '../lifecycle/change-tree-session.ts'
 import { ProvisionClaimTaken } from '../lifecycle/change-tree-write-fence.ts'
+import { finishFlowTreeRename } from '../lifecycle/flow-tree-rename.ts'
 import { latestAttemptByStage } from '../lifecycle/lifecycle-next.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
@@ -301,7 +303,14 @@ async function selectRunChange(input: ClaimRunChangeTreeInput, context: RunChang
       return binding.change
     },
   )
-  const identity = boundTreeIdentity(change, projectTree, boundBranch)
+  const renamed = await finishFlowTreeRename({
+    change,
+    project: input.project,
+    service,
+    destination,
+    database: db(),
+  })
+  const identity = boundTreeIdentity(change, projectTree, renamed?.branch ?? boundBranch)
   return { change, identity }
 }
 
@@ -309,8 +318,39 @@ async function claimSelectedRunTree(
   input: ClaimRunChangeTreeInput,
   context: RunChangeClaimContext,
 ) {
+  return claimBoundRunTree(input, context, await selectRunChange(input, context))
+}
+
+export function claimFlowChangeTree(
+  input: Omit<ClaimRunChangeTreeInput, 'launchKey'>,
+  change: LifecycleChangeRecord,
+  target: Pick<RunChangeClaimContext, 'service' | 'destination'>,
+) {
+  return claimBoundRunTree(
+    input,
+    {
+      ...target,
+      ownerSession: requireChangeTreeSession('worktree'),
+      ownerMachine: machineId(),
+      excluded: new Set<string>(),
+    },
+    {
+      change,
+      identity: boundTreeIdentity(
+        change,
+        { path: input.project.path, branchTemplate: input.tool?.branch },
+        null,
+      ),
+    },
+  )
+}
+
+async function claimBoundRunTree(
+  input: Omit<ClaimRunChangeTreeInput, 'launchKey'>,
+  context: RunChangeClaimContext,
+  { change, identity }: Awaited<ReturnType<typeof selectRunChange>>,
+) {
   const { service, destination, ownerSession, ownerMachine, excluded } = context
-  const { change, identity } = await selectRunChange(input, context)
   const decision = changeTreeBaseDecision({
     explicitBase: input.explicitBase,
     callerIsRegisteredMain:
@@ -327,7 +367,7 @@ async function claimSelectedRunTree(
       service,
       changeId: change.id,
       holderId: input.runId,
-      fresh: !input.existingBranch,
+      fresh: change.taskKey !== null && !input.existingBranch,
       machine: ownerMachine,
       destination,
       createTree: (claim) =>

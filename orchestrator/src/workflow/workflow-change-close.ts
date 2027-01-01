@@ -160,7 +160,9 @@ function closeFactsReader(input: {
     const initial = first
     first = false
     const [current, attempts, resources] = await Promise.all([
-      initial ? change : service.get(change.id, destination),
+      initial && change.number === null
+        ? { ...change, workflowVersionId: null }
+        : service.get(change.id, destination),
       service.attempts(selector, destination),
       initial ? input.resources : service.resources(selector, destination),
     ])

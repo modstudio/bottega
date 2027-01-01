@@ -4,6 +4,8 @@
 import type { SQL } from 'bun'
 import {
   attemptTransitionAllowed,
+  flowTreeBranchRename,
+  isTasklessFlowProvision,
   LIFECYCLE_LEASE_MAX_SECONDS,
   type LifecycleAttemptRecord,
   type LifecycleAttemptWrite,
@@ -509,16 +511,40 @@ export async function writeLifecycleResourceObservation(
 ): Promise<LifecycleResourceWriteResult> {
   return tenant(input, async (tx) => {
     const current = await tx`
-      SELECT r.* FROM lifecycle_resource r
+      SELECT r.*,c.number flow_number,c.task_key flow_key,c.workflow_version_id flow_workflow,
+        c.epoch owner_epoch,c.owner_session,c.lease_until >= now() AS lease_live
+      FROM lifecycle_resource r
       JOIN lifecycle_change c ON c.id=r.change_id
       WHERE r.id=${input.id}::uuid AND c.space_id=${input.spaceId}::uuid
-      FOR SHARE OF c
+      FOR SHARE OF c FOR UPDATE OF r
     `
-    if (!current[0]) return { kind: 'not-found' }
-    if (String(current[0].machine) !== input.machine) return { kind: 'wrong-machine' }
+    const [row] = current
+    if (!row) return { kind: 'not-found' }
+    if (String(row.machine) !== input.machine) return { kind: 'wrong-machine' }
+    if (input.renameBranch) {
+      if (
+        Number(row.owner_epoch) !== input.epoch ||
+        row.owner_session !== input.session ||
+        !row.lease_live
+      )
+        return { kind: 'fenced' }
+      const decision = flowTreeBranchRename(
+        {
+          id: String(row.change_id),
+          number: row.flow_number == null ? null : Number(row.flow_number),
+          taskKey: row.flow_key,
+          workflowVersionId: row.flow_workflow,
+        },
+        resourceRow(row),
+        input.renameBranch,
+      )
+      if (decision === 'conflict') return { kind: 'conflict' }
+      if (decision === 'already-renamed') return { kind: 'ok', resource: resourceRow(row) }
+    }
     const rows = await tx`
       UPDATE lifecycle_resource r
-      SET observed=${input.observed},desired=COALESCE(${input.desired ?? null},r.desired),
+      SET branch=COALESCE(${input.renameBranch?.to ?? null},r.branch),
+        observed=${input.observed},desired=COALESCE(${input.desired ?? null},r.desired),
         undo=CASE WHEN ${input.undo === undefined} THEN r.undo ELSE ${bindJsonb(tx, input.undo ?? null)} END,
         observed_at=now(),epoch=${input.epoch},updated_at=now()
       FROM lifecycle_change c
@@ -592,8 +618,9 @@ export class LifecycleIdempotencyKeyUsedError extends Error {
 async function advanceLifecycleStage(
   tx: SQL,
   input: LifecycleAttemptWrite,
-  current: LifecycleStage | null,
+  current: LifecycleStage | null | undefined,
 ) {
+  if (current === undefined) return
   const stage = furthestLifecycleStage(current, input.stage)
   if (stage === current) return
   await tx`
@@ -604,7 +631,7 @@ async function advanceLifecycleStage(
 
 async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite) {
   const changes = await tx`
-      SELECT task_key,workflow_version_id,current_stage FROM lifecycle_change WHERE id=${input.changeId}::uuid
+      SELECT number,task_key,workflow_version_id,current_stage FROM lifecycle_change WHERE id=${input.changeId}::uuid
         AND epoch=${input.epoch} AND owner_session=${input.session}
       FOR UPDATE
     `
@@ -613,11 +640,20 @@ async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite) {
       SELECT lease_until >= clock_timestamp() AS live FROM lifecycle_change WHERE id=${input.changeId}::uuid
     `
   if (!live) return false
-  if (!lifecycleAttemptHasRequiredTask(changes[0].task_key, input.stage))
+  const [change] = changes
+  const flowProvision = isTasklessFlowProvision(
+    {
+      number: change.number == null ? null : Number(change.number),
+      taskKey: change.task_key,
+      workflowVersionId: change.workflow_version_id,
+    },
+    input,
+  )
+  if (!flowProvision && !lifecycleAttemptHasRequiredTask(change.task_key, input.stage))
     throw new LifecycleAttemptTaskRequiredError()
   return {
     pinned: changes[0].workflow_version_id !== null,
-    stage: changes[0].current_stage as LifecycleStage | null,
+    stage: flowProvision ? undefined : (change.current_stage as LifecycleStage | null),
   }
 }
 

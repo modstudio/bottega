@@ -7,27 +7,46 @@ import { projectAt } from '../project/projects.ts'
 import { bindTaskKeyWorktree } from '../workflow/workflow-cursor-binding.ts'
 import { createHookTree, removeHookTree } from './tree.ts'
 export async function treeCreateCommand(
-  options: { cwd: string; name: string; key?: string; base?: string; seed?: string },
+  options: {
+    cwd: string
+    name: string
+    key?: string
+    cursor?: string
+    base?: string
+    seed?: string
+  },
   presentation: { writePath(path: string): void; error(message: string): void },
 ): Promise<void> {
   const key = options.key
-  if (!key)
+  if ((key !== undefined) === (options.cursor !== undefined) || key === '')
     throw new Error(
-      `a task key is required; run ${PLATFORM_SLUG} tree create --name <text> --key <KEY>`,
+      `use exactly one of --key and --cursor; run ${PLATFORM_SLUG} tree create --name <text> --key <KEY> or pass --cursor <n>`,
     )
+  if (options.cursor !== undefined) {
+    const cursor = Number(options.cursor)
+    if (!/^\d+$/.test(options.cursor) || !Number.isSafeInteger(cursor) || cursor < 1)
+      throw new Error('--cursor must be a positive flow number')
+    const { path } = await createHookTree({
+      ...options,
+      cursor,
+      reportServices: presentation.error,
+    })
+    presentation.writePath(path)
+    return
+  }
   const project = projectAt(options.cwd)
   if (!project) {
     throw new Error(
       `cwd ${options.cwd} is not inside a registered project; run ${PLATFORM_SLUG} project list and retry with --cwd inside one of its paths`,
     )
   }
-  const { path, branch, changeId } = await createHookTree({ ...options, key })
+  const { path, branch, changeId } = await createHookTree({ ...options, key: key! })
   presentation.writePath(path)
   let result: Awaited<ReturnType<typeof bindTaskKeyWorktree>>
   try {
     result = await bindTaskKeyWorktree({
       project: project.name,
-      key,
+      key: key!,
       worktree: path,
       branch,
       change: changeId,
@@ -60,7 +79,9 @@ export async function treeStartCommand(
 ): Promise<void> {
   const { startTreeServicesAtPath } = await import('../lifecycle/tree-service-adapter.ts')
   for (const result of await startTreeServicesAtPath(path, services))
-    presentation.log(`${result.name}: ${result.status}`)
+    presentation.log(
+      `${result.flow === undefined ? '' : `flow ${result.flow} `}${result.name}: ${result.status}`,
+    )
 }
 
 export async function treeOpenCommand(

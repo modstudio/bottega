@@ -9,6 +9,7 @@ import { flowComposeContract } from '../workflow/flow-compose-contract.fixture.t
 import { flowCursorContract } from '../workflow/flow-cursor-contract.fixture.ts'
 import { flowQuestionContract } from '../workflow/flow-question-contract.fixture.ts'
 import { lifecycleFlowListContract } from './lifecycle-flow-list-contract.fixture.ts'
+import { lifecycleFlowTreeContract } from './lifecycle-flow-tree-contract.fixture.ts'
 import { lifecycleMoveContract } from './lifecycle-move-contract.fixture.ts'
 import {
   LifecycleLeaseHeldError,
@@ -79,6 +80,7 @@ export function lifecycleClientContract(
   lifecycleChildrenContract(client, project, open, expire)
   lifecycleConflictContract(client, open)
   lifecycleFlowListContract(client, project, seed)
+  lifecycleFlowTreeContract(client, project, seed)
   lifecycleMoveContract(client, project, expire, seed, fault)
   flowCursorContract(client, project, seed)
   flowCommandContract(

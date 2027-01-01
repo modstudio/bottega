@@ -1,11 +1,13 @@
 // concern: finished change close decision
 /** Chooses whether a change can close using observed ownership and recorded finish evidence. */
 
-import type {
-  LifecycleAttemptRecord,
-  LifecycleChangeRecord,
-  LifecycleCloseOutcome,
-  LifecycleResourceRecord,
+import {
+  isPinnedFlow,
+  type LifecycleAttemptRecord,
+  type LifecycleChangeRecord,
+  type LifecycleCloseOutcome,
+  type LifecycleFlowPosition,
+  type LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import type { StatusCategory } from '../../../shared/tracker-status-category.ts'
@@ -13,7 +15,7 @@ import { foreignChangeLeaseHeld } from './change-lease.ts'
 import { tasklessFlowFinish } from './taskless-flow-finish.ts'
 
 export type ChangeCloseFacts = {
-  change: LifecycleChangeRecord
+  change: LifecycleChangeRecord & Pick<LifecycleFlowPosition['change'], 'workflowVersionId'>
   attempts: ReadonlyMap<LifecycleStage, LifecycleAttemptRecord>
   /** Every attempt, because a flow without a task has many in one stage. */
   flowAttempts: readonly LifecycleAttemptRecord[]
@@ -58,7 +60,7 @@ function finishedEvidence(facts: ChangeCloseFacts): ChangeCloseDecision {
 
 export function decideChangeClose(
   facts: ChangeCloseFacts,
-  flowLease = facts.change,
+  flowLease: LifecycleChangeRecord = facts.change,
 ): ChangeCloseDecision {
   const { change, resources, liveRuns, openCursors, machine, session, now, branch } = facts
   if (change.outcome !== null) return keep(`already closed as ${change.outcome}`)
@@ -80,7 +82,14 @@ export function decideChangeClose(
   if (tree && tree.machine !== machine) return keep(`tree belongs to machine ${tree.machine}`)
   if (branch?.state === 'present') return keep(`branch ${branch.name} still exists`)
   if (branch?.state === 'unreadable') return keep(`branch ${branch.name} could not be read`)
-  return change.taskKey === null
-    ? tasklessFlowFinish(facts.flowAttempts, flowLease, now)
-    : finishedEvidence(facts)
+  if (change.taskKey === null) return tasklessFlowFinish(facts.flowAttempts, flowLease, now)
+  const decision = finishedEvidence(facts)
+  if (
+    decision.kind === 'close' ||
+    decision.reason !== 'no finish evidence' ||
+    !isPinnedFlow(change)
+  )
+    return decision
+  const flow = tasklessFlowFinish(facts.flowAttempts, flowLease, now, true)
+  return flow.kind === 'close' ? flow : decision
 }

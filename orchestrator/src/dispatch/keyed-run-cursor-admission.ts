@@ -172,15 +172,22 @@ function decideKeylessCursor(
   )
   if (selection.kind === 'refuse') return selection
   const admitted = selection.cursor
-  if (input.writesRepo) {
-    return keyedRefusal(
-      input,
+  if (input.writesRepo)
+    return refuseTasklessWriter(
       `refusing unkeyed run turn because workflow ${admitted.workflowSlug} cursor ${admitted.number} has no task key and this job writes the repository`,
-      `adopt the task key in place with ${PLATFORM_SLUG} workflow step ${admitted.workflowSlug}${workflowCursorReference(admitted.number, admitted.project).cli} --arg key=<KEY>; ` +
+      `run ${PLATFORM_SLUG} workflow task <KEY>; or adopt the task key in place with ${PLATFORM_SLUG} workflow step ${admitted.workflowSlug}${workflowCursorReference(admitted.number, admitted.project).cli} --arg key=<KEY>; ` +
         composeRemedy(input.project, '<key>'),
     )
-  }
   return selection.admission
+}
+
+function refuseTasklessWriter(condition: string, remedy: string): KeyedRunCursorAdmission {
+  return {
+    kind: 'refuse',
+    message: renderRefusal(
+      refusal('dispatch.flow-task-required', condition, { kind: 'edit', text: remedy }),
+    ),
+  }
 }
 
 function decideBoundRootCursor(
@@ -189,6 +196,11 @@ function decideBoundRootCursor(
   if (!input.rootCursorRecordId) return null
   const heldRoot = input.heldCursors.find(({ recordId }) => recordId === input.rootCursorRecordId)
   if (!heldRoot) return { kind: 'allow' }
+  if (input.writesRepo && !heldRoot.workflowKey)
+    return refuseTasklessWriter(
+      'the bound flow has no task and this job writes the repository',
+      `run ${PLATFORM_SLUG} workflow task <KEY>`,
+    )
   return {
     kind: 'allow',
     binding: { cursorRecordId: heldRoot.recordId, stepSlug: heldRoot.stepSlug },
@@ -243,6 +255,11 @@ export function decideKeyedRunCursorAdmission(
 
 function decideCursorOwnership(input: KeyedRunCursorAdmissionInput): KeyedRunCursorAdmission {
   if (input.bindingPresent && !input.rootCursorRecordId) {
+    if (input.writesRepo && !input.key)
+      return refuseTasklessWriter(
+        'the bound flow has no task and this job writes the repository',
+        `run ${PLATFORM_SLUG} workflow task <KEY>`,
+      )
     return { kind: 'allow' }
   }
 

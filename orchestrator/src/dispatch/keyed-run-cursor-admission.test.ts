@@ -54,6 +54,42 @@ describe('keyed run cursor admission', () => {
     })
   })
 
+  test('a writing job refuses a taskless bound root', () => {
+    const held = keylessCursor(17)
+    expect(
+      decideKeyedRunCursorAdmission({
+        ...base,
+        turn: 'continue',
+        key: undefined,
+        bindingPresent: true,
+        rootCursorRecordId: held.recordId,
+        heldCursors: [held],
+        writesRepo: true,
+      }),
+    ).toEqual({
+      kind: 'refuse',
+      message: expect.stringContaining(
+        `refusal: dispatch.flow-task-required\ncleared by: run ${PLATFORM_SLUG} workflow task <KEY>`,
+      ),
+    })
+  })
+
+  test('a writing job refuses a taskless binding without a root', () => {
+    expect(
+      decideKeyedRunCursorAdmission({
+        ...base,
+        key: undefined,
+        bindingPresent: true,
+        writesRepo: true,
+      }),
+    ).toEqual({
+      kind: 'refuse',
+      message: expect.stringContaining(
+        `refusal: dispatch.flow-task-required\ncleared by: run ${PLATFORM_SLUG} workflow task <KEY>`,
+      ),
+    })
+  })
+
   test('an unkeyed start with a held keyless cursor is allowed and bound to it', () => {
     expect(
       decideKeyedRunCursorAdmission({
@@ -168,6 +204,8 @@ describe('keyed run cursor admission', () => {
     expect(decision.kind).toBe('refuse')
     if (decision.kind !== 'refuse') return
     expect(decision.message).toContain('has no task key and this job writes the repository')
+    expect(decision.message).toContain(`${PLATFORM_SLUG} workflow task <KEY>`)
+    expect(decision.unbound).toBeUndefined()
     expect(decision.message).toContain(
       `${PLATFORM_SLUG} workflow step explore --cursor 17 --project ${PLATFORM_SLUG} --arg key=<KEY>`,
     )

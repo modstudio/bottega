@@ -13,7 +13,9 @@ import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
 import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
+import { renewFlowAtNumber } from '../workflow/flow-task.ts'
 import { changeLabel } from './change-label.ts'
+import { finishFlowTreeRename } from './flow-tree-rename.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { createTreeServiceConfinement } from './tree-service-confinement.ts'
 import {
@@ -92,13 +94,14 @@ async function takeTreeServiceLease(input: {
   ownerSession: string
   machine: string
   destination: Parameters<LifecycleService['resources']>[1]
-}): Promise<Awaited<ReturnType<LifecycleService['takeLease']>>> {
+}): Promise<number> {
   try {
-    return await input.lifecycle.takeLease(
+    const lease = await input.lifecycle.takeLease(
       input.change.id,
       { session: input.ownerSession, machine: input.machine, ttlSeconds: 900 },
       input.destination,
     )
+    return lease.epoch
   } catch (cause) {
     if (!(cause instanceof RecordApiRequestError && cause.code === 'lifecycle_write_fenced'))
       throw cause
@@ -135,7 +138,7 @@ export function treeServiceUnregisteredProjectError(projectName: string): Error 
   )
 }
 
-function serviceSnapshot(row: RunTreeRow): ReadyServiceSnapshot {
+function serviceSnapshot(row: RunTreeRow, allowNoServices: boolean): ReadyServiceSnapshot | null {
   if (!row.worktree || !row.project_name || !row.recipe_snapshot)
     throw new Error(
       renderRefusalLine(
@@ -146,7 +149,8 @@ function serviceSnapshot(row: RunTreeRow): ReadyServiceSnapshot {
       ),
     )
   const snapshot = JSON.parse(row.recipe_snapshot) as RecipeSnapshot
-  if (!snapshot.recipe.services?.length)
+  if (!snapshot.recipe.services?.length) {
+    if (allowNoServices) return null
     throw new Error(
       renderRefusalLine(
         refusal('tree.service-none-declared', 'tree declares no start-phase services', {
@@ -155,6 +159,7 @@ function serviceSnapshot(row: RunTreeRow): ReadyServiceSnapshot {
         }),
       ),
     )
+  }
   if (!snapshot.allocations)
     throw new Error(
       renderRefusalLine(
@@ -205,13 +210,45 @@ async function activeRecordedTree(input: {
   )
 }
 
+function requireTreeServiceMachine(treeMachine: string, machine: string): void {
+  if (treeMachine !== machine)
+    throw new Error(
+      renderRefusalLine(
+        refusal(
+          'tree.service-wrong-machine',
+          `tree belongs to machine ${treeMachine}, not ${machine}`,
+          { kind: 'edit', text: `run the service start on machine ${treeMachine}` },
+        ),
+      ),
+    )
+}
+
+async function renewFlowTreeLease(
+  project: string,
+  flowNumber: number,
+  changeId: string,
+  ownerSession: string,
+) {
+  const held = await renewFlowAtNumber({
+    project,
+    cursor: flowNumber,
+    changeId,
+    session: ownerSession,
+    database: db(),
+  })
+  return held.listed_flow.change
+}
+
+type LabeledTreeServiceResult = StartTreeServiceResult & { flow?: number }
+
 async function startResolvedRunTree(
   row: RunTreeRow,
   selected: readonly string[] | undefined,
   ownerSession: string,
-): Promise<StartTreeServiceResult[]> {
-  const snapshot = serviceSnapshot(row)
-  const services = snapshot.recipe.services
+  allowNoServices = false,
+): Promise<LabeledTreeServiceResult[]> {
+  const snapshot = serviceSnapshot(row, allowNoServices)
+  if (!snapshot) return []
   const worktree = row.worktree!
   const projectName = row.project_name!
   const project = projectByName(projectName)
@@ -225,40 +262,44 @@ async function startResolvedRunTree(
     destination,
   })
   const machine = machineId()
-  if (matched.tree.machine !== machine)
-    throw new Error(
-      renderRefusalLine(
-        refusal(
-          'tree.service-wrong-machine',
-          `tree belongs to machine ${matched.tree.machine}, not ${machine}`,
-          { kind: 'edit', text: `run the service start on machine ${matched.tree.machine}` },
-        ),
-      ),
-    )
-  if (matched.change.taskKey === null)
-    throw new Error(
-      `${changeLabel(matched.change)} has no task; run ${PLATFORM_SLUG} change show ${matched.change.id}`,
-    )
-  const lease = await takeTreeServiceLease({
-    lifecycle,
-    change: { id: matched.change.id, taskKey: matched.change.taskKey },
-    ownerSession,
-    machine,
-    destination,
-  })
+  requireTreeServiceMachine(matched.tree.machine, machine)
+  const flowNumber = matched.change.number
+  if (flowNumber === null) requireTreeServiceCliOwner(row.session_id, ownerSession)
+  const change =
+    flowNumber === null
+      ? matched.change
+      : await renewFlowTreeLease(projectName, flowNumber, matched.change.id, ownerSession)
+  const epoch =
+    flowNumber === null
+      ? await takeTreeServiceLease({
+          lifecycle,
+          change: { id: change.id, taskKey: changeLabel(change) },
+          ownerSession,
+          machine,
+          destination,
+        })
+      : change.epoch
   try {
-    const treeName = row.branch ?? row.record_id
+    const renamed = await finishFlowTreeRename({
+      project,
+      change: { ...change, ownerSession, epoch },
+      service: lifecycle,
+      destination,
+      database: db(),
+    })
+    if (renamed) row = { ...row, branch: renamed.branch }
+    const treeName = flowNumber === null ? (row.branch ?? row.record_id) : `flow ${flowNumber}`
     const logDirectory = treeServiceLogDirectory(treeName)
     const serviceAddresses = Object.values(snapshot.allocations.ports).map(
       (port) => `127.0.0.1:${port}`,
     )
-    return await startTreeServices({
+    const results = await startTreeServices({
       treeRoot: worktree,
       treeName,
-      services,
+      services: snapshot.recipe.services,
       selected,
       allocations: snapshot.allocations,
-      vars: runTreeVars(row, snapshot, project.path),
+      vars: runTreeVars({ ...row, launch_key: change.taskKey }, snapshot, project.path),
       environment: recipeAllocationEnvironment(snapshot.allocations, row.record_id),
       confinement: createTreeServiceConfinement({
         runId: row.record_id,
@@ -268,19 +309,18 @@ async function startResolvedRunTree(
         serviceAddresses,
         logDirectory,
       }),
-      changeId: matched.change.id,
+      changeId: change.id,
       tree: matched.tree,
       ownerSession,
-      epoch: lease.epoch,
+      epoch,
       destination,
       lifecycle,
     })
+    if (flowNumber === null) return results
+    return results.map((result) => ({ ...result, flow: flowNumber }))
   } finally {
-    await lifecycle.releaseLease(
-      matched.change.id,
-      { session: ownerSession, epoch: lease.epoch },
-      destination,
-    )
+    if (flowNumber === null)
+      await lifecycle.releaseLease(change.id, { session: ownerSession, epoch }, destination)
   }
 }
 
@@ -331,7 +371,8 @@ export function requireTreeServiceCliOwner(
 export async function startTreeServicesAtPath(
   path: string,
   selected?: readonly string[],
-): Promise<StartTreeServiceResult[]> {
+  options?: { session: string; allowNoServices: boolean },
+): Promise<LabeledTreeServiceResult[]> {
   const row = runForTree(path)
   if (!row)
     throw new Error(
@@ -342,7 +383,7 @@ export async function startTreeServicesAtPath(
         }),
       ),
     )
-  const owner = sessionId()
+  const owner = options?.session ?? sessionId()
   if (!owner)
     throw new Error(
       renderRefusalLine(
@@ -353,6 +394,5 @@ export async function startTreeServicesAtPath(
         ),
       ),
     )
-  requireTreeServiceCliOwner(row.session_id, owner)
-  return startResolvedRunTree(row, selected, owner)
+  return startResolvedRunTree(row, selected, owner, options?.allowNoServices)
 }

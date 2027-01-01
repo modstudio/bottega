@@ -50,6 +50,7 @@ export const landingTreeModules = [
       '../lifecycle/change-tree-attempt-claim.ts',
       '../lifecycle/change-tree-ports.ts',
       '../lifecycle/change-tree-session.ts',
+      '../lifecycle/flow-tree-rename.ts',
       '../lifecycle/lifecycle-service.ts',
       '../close/change-tree-release.ts',
       '../project/project-lock.ts',

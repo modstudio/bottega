@@ -10,6 +10,7 @@ import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
 import { closeOutRun } from '../close/close-out.ts'
 import { ownedTreeKeepText } from '../close/tree-keep.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
+import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
 import { requireChangeTreeSession } from '../lifecycle/change-tree-session.ts'
 import { DEFAULT_TASK_KEY_PATTERN } from '../project/project-settings.ts'
 import { projectAt, projects, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
@@ -18,7 +19,7 @@ import {
   recordCreatedWorktreeClaims,
   runsClaimingWorktreePath,
 } from '../resources/resource-claims.ts'
-import { claimRunChangeTree } from '../run/run-change-tree-claim.ts'
+import { claimFlowChangeTree, claimRunChangeTree } from '../run/run-change-tree-claim.ts'
 import { acquireRunLease } from '../run/run-lease.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { terminalLifecycleWrite } from '../run/run-terminal-lifecycle-store.ts'
@@ -28,6 +29,7 @@ import {
   openCursorWorktrees,
 } from '../workflow/workflow-cursor-worktrees.ts'
 import { unownedProjectTreeRemovalRemedy } from '../worktree/snapshotless-tracked-recipe.ts'
+import { resolveBase } from '../worktree/worktree-caller.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { projectSeedPreflight, validateProjectSeed } from '../worktree/worktree-seed.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
@@ -36,6 +38,7 @@ import {
   claimedTreeRelease,
   clearOtherClaims,
 } from './claimed-tree-release.ts'
+import { readyHookFlowTree, refuseFlowRecipeUsingKey, selectHookFlow } from './flow-tree.ts'
 import { HOOK_TREE_AGENT, hookTreeEvidenceDecision } from './hook-tree.ts'
 
 function canonicalPath(path: string): string {
@@ -222,11 +225,58 @@ function startHookTreeRun(
   return { runId: inserted.record_id, startedAt, record }
 }
 
-export async function createHookTree(input: HookTreeOptions & { key: string }) {
-  const prepared = prepareHookTree(input, input.key)
+type HookTreeRequest = HookTreeOptions &
+  ({ key: string } | { cursor: number; reportServices?: (line: string) => void })
+
+export async function createHookTree(input: HookTreeRequest) {
+  const key = 'key' in input ? input.key : undefined
+  const prepared = prepareHookTree(input, key)
+  const session = requireChangeTreeSession('worktree')
+  if (!('cursor' in input)) return provisionHookTree(input, prepared, key)
+  const { project } = prepared
+  const flow = await selectHookFlow(project, input.cursor, session)
+  const ready = await readyHookFlowTree(flow, project)
+  const tree = ready ?? (await provisionNewHookFlow(input, prepared, flow))
+  const { startTreeServicesAtPath } = await import('../lifecycle/tree-service-adapter.ts')
+  const services = await startTreeServicesAtPath(tree.path, undefined, {
+    session,
+    allowNoServices: true,
+  })
+  input.reportServices?.(
+    services.length
+      ? `flow ${input.cursor} services: ${services.map(({ name, status }) => `${name} (${status})`).join(', ')}`
+      : `flow ${input.cursor}: project ${project.name} declares no services`,
+  )
+  return tree
+}
+
+async function provisionNewHookFlow(
+  input: HookTreeOptions,
+  prepared: ReturnType<typeof prepareHookTree>,
+  flow: Awaited<ReturnType<typeof selectHookFlow>>,
+) {
+  const { project, tool, callerCwd } = prepared
+  const { base } = await resolveChangeTreeBase({
+    repoRoot: project.path,
+    decision: changeTreeBaseDecision({
+      explicitBase: input.base,
+      callerIsRegisteredMain: canonicalPath(callerCwd) === canonicalPath(project.path),
+      landingBranch: project.settings.trunk ?? 'main',
+    }),
+    resolve: (ref) => resolveBase(project.path, ref),
+  })
+  refuseFlowRecipeUsingKey(project, tool, base)
+  return provisionHookTree({ ...input, base }, prepared, undefined, flow)
+}
+
+async function provisionHookTree(
+  input: HookTreeOptions,
+  prepared: ReturnType<typeof prepareHookTree>,
+  key?: string,
+  flow?: Awaited<ReturnType<typeof selectHookFlow>>,
+) {
   const { project, tool, callerCwd, seed } = prepared
-  requireChangeTreeSession('worktree')
-  const { runId, startedAt, record } = startHookTreeRun(input, prepared, input.key)
+  const { runId, startedAt, record } = startHookTreeRun(input, prepared, key)
   const { recordRecipeResource, claimRecipeServePort } = recipeClaimRecorders({
     rootRunId: runId,
     runId,
@@ -236,10 +286,9 @@ export async function createHookTree(input: HookTreeOptions & { key: string }) {
   let runLease: ReturnType<typeof acquireRunLease> | null = null
   try {
     runLease = acquireRunLease(runId)
-    const { worktree, changeId } = await claimRunChangeTree({
+    const request = {
       seed,
       project,
-      launchKey: input.key,
       callerCwd,
       repoRoot: project.path,
       tool,
@@ -252,7 +301,11 @@ export async function createHookTree(input: HookTreeOptions & { key: string }) {
       record,
       recordRecipeResource,
       claimRecipePort: claimRecipeServePort,
-    })
+    }
+    const { worktree, changeId, clearClaim } = flow
+      ? await claimFlowChangeTree(request, flow.change, flow)
+      : await claimRunChangeTree({ ...request, launchKey: key! })
+    if (flow) await clearClaim()
     recordHookTreeSuccess(runId, startedAt)
     return { path: worktree.path, branch: worktree.branch, changeId }
   } catch (error) {
