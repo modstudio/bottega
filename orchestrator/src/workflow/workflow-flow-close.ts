@@ -52,7 +52,7 @@ export function cursorClosingStep<Step extends CatalogueStep>(
   }
   if (outcome === 'partial')
     throw new Error(
-      'this flow has no merged pull request; close the task with the done or recorded outcome',
+      'This flow has no merged pull request. Close the task with the done or recorded outcome',
     )
   return {
     ...step,

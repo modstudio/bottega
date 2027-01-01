@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { gitAt } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { gatherReviewOwedFloor } from './workflow-review-owed-floor.ts'
@@ -12,12 +13,10 @@ const root = fileURLToPath(new URL('../../..', import.meta.url))
 
 function createShippingCheckout(path: string, branch: string) {
   function git(...args: string[]) {
-    const result = Bun.spawnSync(['git', '-C', path, ...args], { stderr: 'pipe' })
-    if (result.exitCode !== 0)
-      throw new Error(
-        `fixture git ${args[0]} failed with exit ${result.exitCode}; check Git and the fixture checkout`,
-      )
-    return result.stdout.toString().trim()
+    const result = gitAt(path, args)
+    if (result.code !== 0)
+      throw new Error(`fixture git ${args[0]} failed with exit ${result.code}.`)
+    return result.stdout.trim()
   }
   git('init', '-b', 'main')
   git('config', 'user.name', 'Workflow Fixture')

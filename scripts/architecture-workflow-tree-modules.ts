@@ -65,6 +65,7 @@ export const workflowTreeModules: WorkflowTreeModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/flow-work-shipping.fixture.ts', [
+    '../../../shared/git.ts',
     'bun:sqlite',
     'node:fs',
     'node:path',

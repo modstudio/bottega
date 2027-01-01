@@ -40,33 +40,36 @@ function dispatchProofErrors(steps: WorkflowTreeStore['steps']): string[] {
   })
 }
 
+const openingMarkers = new Set(['flow', 'legacy', 'merged', 'unmerged'])
+
+function cursorMarkerIsOnOwnLine(body: string, offset: number, end: number) {
+  return (offset === 0 || body[offset - 1] === '\n') && (end === body.length || body[end] === '\n')
+}
+
+type OpenMarker = { marker: string; end: number }
+
+function closingMarkerError(open: OpenMarker | undefined, offset: number) {
+  if (!open) return 'unexpected cursor end marker'
+  if (offset === open.end + 1) return `empty cursor marker ${open.marker}`
+}
+
 function stepMarkerError(body: string): string | undefined {
-  let open: { marker: string; end: number } | undefined
+  let open: OpenMarker | undefined
   for (const match of body.matchAll(/<!--([\s\S]*?)(?:-->|$)/g)) {
-    const marker = match[1]?.trim()
+    const marker = match[1]!.trim()
     const offset = match.index
     const end = offset + match[0].length
-    if (
-      (offset > 0 && body[offset - 1] !== '\n') ||
-      (end < body.length && body[end] !== '\n') ||
-      match[0] !== `<!-- ${marker} -->`
-    )
+    if (!cursorMarkerIsOnOwnLine(body, offset, end) || match[0] !== `<!-- ${marker} -->`)
       return 'malformed cursor marker'
     if (marker === 'end') {
-      if (!open) return 'unexpected cursor end marker'
-      if (offset === open.end + 1) return `empty cursor marker ${open.marker}`
+      const error = closingMarkerError(open, offset)
+      if (error) return error
       open = undefined
-    } else if (
-      marker === 'flow' ||
-      marker === 'legacy' ||
-      marker === 'merged' ||
-      marker === 'unmerged'
-    ) {
-      if (open) return `nested cursor marker ${marker}`
-      open = { marker, end }
-    } else {
-      return `unknown cursor marker ${marker}`
+      continue
     }
+    if (!openingMarkers.has(marker)) return `unknown cursor marker ${marker}`
+    if (open) return `nested cursor marker ${marker}`
+    open = { marker, end }
   }
   if (open) return `unclosed cursor marker ${open.marker}`
 }
