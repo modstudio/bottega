@@ -148,6 +148,7 @@ import {
 import {
   listLifecycleObligations,
   listLifecycleStepTexts,
+  convertLifecyclePlan,
   moveLifecycleFlow,
 } from './record-lifecycle-move.ts'
 import {
@@ -652,6 +653,7 @@ async function serveRecordApiWithAuth(
     listLifecycleAttempts,
     listLifecycleObligations,
     listLifecycleStepTexts,
+    convertLifecyclePlan,
     moveLifecycleFlow,
     listLifecycleResources,
     listLifecycleClaims,

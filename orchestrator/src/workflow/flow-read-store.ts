@@ -245,7 +245,10 @@ export function flowReadStore<T extends CursorReads & Parameters<typeof flowList
       const stored = await cursor.stageByHandle(project, number)
       const target =
         scope && (!project || scope.project === project) ? scope : project ? { project } : undefined
-      return stored ?? (target ? readFlow(target, { number }, database, client) : null)
+      if (!target || (stored && stored.state !== 'done' && stored.state !== 'abandoned'))
+        return stored
+      const flow = await readFlow(target, { number }, database, client)
+      return flow ? (flow.position.change.outcome === null || !stored ? flow : stored) : stored
     },
     async stageByRecordId(id: string) {
       const stored = await cursor.stageByRecordId(id)

@@ -61,6 +61,7 @@ import {
 import { formatSessionCloseOutReport } from './session-close-out-format.ts'
 import { sessionCloseOutObligationItems } from './session-close-out-obligation-adapter.ts'
 import { closeOutSessionOutbox } from './session-close-out-outbox.ts'
+import { clearSessionPrompt } from './session-prompt-marker.ts'
 import type {
   SessionErrorLine,
   SessionProcessLine,
@@ -1019,6 +1020,7 @@ export async function closeOutSession(
     report = await releaseSessionResources(options)
     database = writableDb()
   }
+  clearSessionPrompt(session)
   const row = sessionCloseOutRecord(report)
   writeTransaction(() => insertSessionCloseOutRecord(row, database), database)
   return report

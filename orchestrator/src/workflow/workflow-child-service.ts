@@ -268,7 +268,7 @@ async function composeChild(
     ...cliWorkflowCursorContext(),
     session,
   })
-  if (isFlowCursor(epic)) {
+  if (isFlowCursor(epic) || projectTrialsFlows(project, database)) {
     const parent = await nearestOpenEpicCursor(
       database,
       project,
@@ -277,7 +277,7 @@ async function composeChild(
     )
     if (!parent) throw new Error(`${child.key} has no open ancestor epic cursor`)
     const kind = tasks.some(({ parent_key }) => parent_key === child.key) ? 'epic' : 'feature'
-    const slug = epic.workflow_slug
+    const slug = isFlowCursor(epic) ? epic.workflow_slug : 'work'
     const live = await resolveCompositionLiveAutonomy(
       { slug, project, mode: kind, args, context },
       database,

@@ -75,6 +75,7 @@ const profileHooks = {
       ],
     },
   ],
+  UserPromptSubmit: [{ hooks: [handler('session-prompt.py')] }],
   PreCompact: [{ hooks: [handler('context-precompact.py')] }],
 }
 

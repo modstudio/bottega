@@ -5,6 +5,8 @@ import type {
   LifecycleFlowMove,
   LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
+import type { LifecycleConversion } from './record-lifecycle-conversion-input.ts'
+import { convertPlanStatements } from './record-lifecycle-conversion.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import {
   type LifecycleMovePage,
@@ -29,6 +31,10 @@ async function tenant<T>(input: LifecycleTenant, statements: MoveStatements<T>) 
     await bindTenant(tx, input)
     return run(tx, statements)
   })
+}
+
+export function convertLifecyclePlan(input: LifecycleTenant & LifecycleConversion) {
+  return tenant(input, convertPlanStatements(input, { sqlite: false, spaceId: input.spaceId }, new Date().toISOString()))
 }
 
 export function moveLifecycleFlow(input: LifecycleTenant & LifecycleFlowMove & { id: string }) {

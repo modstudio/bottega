@@ -10,6 +10,8 @@ import { hasRefusalOverride } from '../refusal-override/refusal-override.ts'
 import { overrideRequestFacts, passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { inheritedRunFacts } from '../run/run-claim-inheritance.ts'
 import { rootRunRecordId } from '../run/run-root-record.ts'
+import { openSessionExploreFlow } from '../session/session-start.ts'
+import { projectTrialsFlows } from '../workflow/workflow-compose-flow.ts'
 import { openSessionFlowsInMemberSpaces } from '../workflow/current-flow.ts'
 import {
   checkKeyedRunCursorAdmission,
@@ -41,6 +43,18 @@ function carriedUnboundPass(subject: UnboundPassSubject, session: string | null)
   )
 }
 
+async function readHeldCursors(session: string) {
+  return (await openSessionFlowsInMemberSpaces(db(), session)).map((cursor) => ({
+    recordId: cursor.record_id,
+    number: cursor.number,
+    project: cursor.project,
+    workflowSlug: cursor.workflow_slug,
+    workflowKey: cursor.workflow_key,
+    stepSlug: cursor.step_slug,
+    updatedAt: cursor.updated_at,
+  }))
+}
+
 /** Read the calling harness identity and its open keyed workflow cursors. */
 export function harnessCursorAdapter() {
   const caller = classifyCaller(process.env)
@@ -48,16 +62,12 @@ export function harnessCursorAdapter() {
   return {
     harnessSession: identity?.kind === 'identity' ? identity.session : null,
     passUnbound: passUnboundRun,
-    readOpenCursors: async (session: string) =>
-      (await openSessionFlowsInMemberSpaces(db(), session)).map((cursor) => ({
-        recordId: cursor.record_id,
-        number: cursor.number,
-        project: cursor.project,
-        workflowSlug: cursor.workflow_slug,
-        workflowKey: cursor.workflow_key,
-        stepSlug: cursor.step_slug,
-        updatedAt: cursor.updated_at,
-      })),
+    readOpenCursors: readHeldCursors,
+    flowsOn: (project: string) => projectTrialsFlows(project, db()),
+    openExplore: async (project: string, session: string) => {
+      await openSessionExploreFlow(project, session, db())
+      return readHeldCursors(session)
+    },
   }
 }
 
@@ -83,6 +93,7 @@ export async function admitKeyedTurn(input: AdmitKeyedTurnInput): Promise<{
       turn: input.turn,
       key,
       project: project?.name ?? null,
+      flowsOn: project ? adapter.flowsOn(project.name) : false,
       bindingPresent: facts.cursor_record_id !== null,
       writesRepo: JOBS[facts.job]?.needs.writesRepo === true,
       rootCursorRecordId: facts.cursor_record_id,

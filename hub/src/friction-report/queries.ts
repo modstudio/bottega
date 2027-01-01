@@ -124,7 +124,31 @@ export function frictionQueries(
           WHERE earlier.space_id = s.space_id AND earlier.flow_record_id = s.flow_record_id
             AND (earlier.created_at, earlier.number) < (s.created_at, s.number)
         ) AS hit, true AS work, NULL::text[] AS incident, false AS unattributed
-      ${stage} AND s.created_at >= ${start} AND s.created_at < ${end}::timestamptz) ${grouped}`,
+      ${stage} AND s.created_at >= ${start} AND s.created_at < ${end}::timestamptz
+      UNION ALL
+      SELECT c.created_at, p.name, NULLIF(c.owner_machine, ''),
+        c.task_key IS NOT NULL AND (EXISTS (
+          SELECT 1 FROM lifecycle_change earlier
+          WHERE earlier.space_id = c.space_id AND earlier.project_id = c.project_id
+            AND earlier.task_key = c.task_key AND earlier.number <> c.number
+            AND (earlier.created_at, earlier.id) < (c.created_at, c.id)
+        ) OR EXISTS (
+          SELECT 1 FROM task_flow_stage earlier
+          WHERE earlier.space_id = c.space_id AND earlier.project_id = c.project_id
+            AND earlier.workflow_key = c.task_key AND earlier.created_at <= c.created_at
+        )) AND NOT EXISTS (
+          SELECT 1 FROM task_flow_stage converted
+          WHERE converted.space_id = c.space_id AND converted.project_id = c.project_id
+            AND converted.number = c.number AND converted.workflow_key = c.task_key
+        ),
+        true, NULL::text[], false
+      ${flow}
+        AND c.number IS NOT NULL AND c.created_at >= ${start} AND c.created_at < ${end}::timestamptz
+        AND NOT EXISTS (
+          SELECT 1 FROM lifecycle_change prior_round
+          WHERE prior_round.space_id = c.space_id AND prior_round.project_id = c.project_id
+            AND prior_round.number = c.number AND prior_round.attempt < c.attempt
+        )) ${grouped}`,
     tx`
       WITH measure_key(measure) AS (VALUES ('stuck'::text)), events${eventColumns} AS (
       SELECT ${current}::date::timestamp AT TIME ZONE ${timeZone}::text AS at,

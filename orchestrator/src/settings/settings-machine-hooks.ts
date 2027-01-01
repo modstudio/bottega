@@ -39,6 +39,7 @@ export const SCRIPT_FILES = [
   'board-ack-guard.py',
   'session-brief.py',
   'session-start.py',
+  'session-prompt.py',
   'context-precompact.py',
   'context-review.py',
   'board-head-guard.py',
@@ -56,6 +57,7 @@ type HookEvent =
   | 'PostToolUse'
   | 'Stop'
   | 'SessionStart'
+  | 'UserPromptSubmit'
   | 'PreCompact'
 type HookCondition = string | { absoluteBottega: 'run start' | 'board ask' | 'board post' }
 export type MachineHookRuntime = {
@@ -205,6 +207,7 @@ export const PRODUCT_HOOKS: readonly ProductHookDeclaration[] = [
   { event: 'SessionStart', script: 'session-brief.py' },
   { event: 'SessionStart', script: 'session-start.py' },
   { event: 'SessionStart', script: 'workflow-cursor-reminder.py', boardEnvironment: true },
+  { event: 'UserPromptSubmit', script: 'session-prompt.py', timeout: 6 },
   { event: 'PreCompact', script: 'context-precompact.py' },
 ]
 

@@ -255,6 +255,7 @@ const runtimeHookFiles = [
   'session-brief.py',
   'session-start-context.json',
   'session-start.py',
+  'session-prompt.py',
   'stop-summary.py',
   'test-substance-guard.py',
   'workflow-cursor-reminder.py',

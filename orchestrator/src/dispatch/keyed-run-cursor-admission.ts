@@ -26,6 +26,7 @@ export type KeyedRunCursorAdmissionInput = {
   project: string | null
   bindingPresent: boolean
   writesRepo: boolean
+  flowsOn?: boolean
   rootCursorRecordId?: string | null
   harnessSession: string | null
   heldCursors: readonly KeyedRunCursor[]
@@ -69,8 +70,12 @@ const unboundRunRefusal = (condition: string, remedy: string, offerOverride: boo
     text: offerOverride ? `${remedy}; or ${overrideRemedy('dispatch.unbound-run').text}` : remedy,
   })
 
-const composeRemedy = (project: string | null, key: string): string => {
+const composeRemedy = (project: string | null, key: string, flowsOn?: boolean): string => {
   const projectName = project ?? '<project>'
+  if (flowsOn) {
+    const work = `${PLATFORM_SLUG} workflow compose work --project ${projectName}`
+    return `run ${work} --mode feature --arg key=${key}; for a defect, run ${work} --mode fix --arg key=${key}; for an epic, run ${work} --mode epic --arg key=${key}`
+  }
   return (
     `for work not yet built, run ${PLATFORM_SLUG} workflow compose plan-task --project ${projectName} --arg key=${key}; ` +
     `to repair a defect, run ${PLATFORM_SLUG} workflow compose fix-defect --project ${projectName} --arg key=${key}; ` +
@@ -78,12 +83,11 @@ const composeRemedy = (project: string | null, key: string): string => {
   )
 }
 
-const unkeyedRemedy = (input: Pick<KeyedRunCursorAdmissionInput, 'project'>): string => {
+const unkeyedRemedy = (input: Pick<KeyedRunCursorAdmissionInput, 'project' | 'flowsOn'>): string => {
   const project = input.project ?? '<project>'
-  return (
-    `for work without a task, run ${PLATFORM_SLUG} workflow compose explore --project ${project}; ` +
-    composeRemedy(input.project, '<key>')
-  )
+  const explore = input.flowsOn ? 'work --mode explore' : 'explore'
+  return `for work without a task, run ${PLATFORM_SLUG} workflow compose ${explore} --project ${project}; ` +
+    composeRemedy(input.project, '<key>', input.flowsOn)
 }
 
 /** An unbound-run refusal (keyed or unkeyed) the override entry can pass; the answer verb only carries a pass, so it offers none. */
@@ -98,8 +102,8 @@ const keyedRefusal = (
 })
 
 const canOverride = (turn: KeyedRunTurn): boolean => turn !== 'answer'
-const laterTurnRemedy = (input: Pick<KeyedRunCursorAdmissionInput, 'key' | 'project'>): string =>
-  composeRemedy(input.project, input.key!)
+const laterTurnRemedy = (input: Pick<KeyedRunCursorAdmissionInput, 'key' | 'project' | 'flowsOn'>): string =>
+  composeRemedy(input.project, input.key!, input.flowsOn)
 
 function selectHeldCursor(
   input: KeyedRunCursorAdmissionInput,
@@ -176,7 +180,7 @@ function decideKeylessCursor(
     return refuseTasklessWriter(
       `refusing unkeyed run turn because workflow ${admitted.workflowSlug} cursor ${admitted.number} has no task key and this job writes the repository`,
       `run ${PLATFORM_SLUG} workflow task <KEY>; or adopt the task key in place with ${PLATFORM_SLUG} workflow step ${admitted.workflowSlug}${workflowCursorReference(admitted.number, admitted.project).cli} --arg key=<KEY>; ` +
-        composeRemedy(input.project, '<key>'),
+        composeRemedy(input.project, '<key>', input.flowsOn),
     )
   return selection.admission
 }
@@ -210,6 +214,11 @@ function decideBoundRootCursor(
 function decideUnkeyedCursorAdmission(
   input: KeyedRunCursorAdmissionInput,
 ): KeyedRunCursorAdmission {
+  if (input.flowsOn && input.writesRepo)
+    return refuseTasklessWriter(
+      'this job writes the repository and needs a task',
+      composeRemedy(input.project, '<key>', true),
+    )
   if (!input.harnessSession)
     return keyedRefusal(
       input,
@@ -346,7 +355,7 @@ export async function checkKeyedRunCursorAdmission(
         (!input.key
           ? unkeyedRemedy(input)
           : input.turn === 'start'
-            ? composeRemedy(input.project, input.key)
+            ? composeRemedy(input.project, input.key, input.flowsOn)
             : laterTurnRemedy(input)),
     )
     return withPass(withCarriedPass(unread, input), input, pass)

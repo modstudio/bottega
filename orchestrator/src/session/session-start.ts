@@ -12,8 +12,10 @@ import { harnessPidPastShells } from '../harness-session/harness-session-decisio
 import { projectAt, retiredProjectAt, retiredProjectRefusal } from '../project/projects.ts'
 import { processTableSnapshot } from '../resources/process-inventory.ts'
 import { openSessionFlowsInRegisteredProjects } from '../workflow/current-flow.ts'
+import { projectTrialsFlows } from '../workflow/workflow-compose-flow.ts'
 import { composeWorkflowWithCursor } from '../workflow/workflow-cursor.ts'
 import { resolveWorkflowLiveAutonomy } from '../workflow/workflow-cursor-live-autonomy.ts'
+import { markSessionPrompt } from './session-prompt-marker.ts'
 import { decideSessionStart } from './session-start-decision.ts'
 
 export type SessionStartResult = {
@@ -112,11 +114,40 @@ export async function startSession(
           line: `${result.line}; ${publicationFailureLine(publicationFailure)}`,
         }
       : result
+  return withPublicationFailure(await sessionWorkflow(dependencies, database, session))
+}
+
+async function sessionWorkflow(
+  dependencies: SessionStartDependencies,
+  database: Database,
+  session: string | null,
+) {
   const cwd = resolve(dependencies.cwd ?? process.cwd())
   const project = projectAt(cwd, database)
-  const openCursors = session
-    ? await openSessionFlowsInRegisteredProjects(database, session, project?.name)
-    : []
+  const prompt = dependencies.source === 'user-prompt'
+  if (project && session && projectTrialsFlows(project.name, database))
+    return trialSessionWorkflow(project.name, session, database, prompt)
+  if (prompt) return { cursor: null, line: '' }
+  return legacySessionWorkflow(cwd, project?.name, session, database)
+}
+
+async function trialSessionWorkflow(project: string, session: string, database: Database, prompt: boolean) {
+  const [held] = await openSessionFlowsInRegisteredProjects(database, session, prompt ? undefined : project)
+  if (!prompt)
+    return held ? { cursor: held.number, line: cursorLine(held.number, held.workflow_slug) } :
+      { cursor: null, line: 'Session started.' }
+  const result = held ? { cursor: held.number, line: '' } : await openSessionExploreFlow(project, session, database)
+  markSessionPrompt(session)
+  return result
+}
+
+async function legacySessionWorkflow(
+  cwd: string,
+  project: string | undefined,
+  session: string | null,
+  database: Database,
+): Promise<SessionStartResult> {
+  const openCursors = session ? await openSessionFlowsInRegisteredProjects(database, session, project) : []
   const cursors = openCursors.map((cursor) => ({
     id: cursor.number,
     workflow: cursor.workflow_slug,
@@ -125,40 +156,40 @@ export async function startSession(
   }))
   const decision = decideSessionStart({
     session,
-    project: project?.name ?? null,
+    project: project ?? null,
     openCursors: cursors,
   })
   if (decision.kind === 'refuse-session')
-    return withPublicationFailure({
+    return {
       cursor: null,
       line: `session start could not establish the current harness session id; ${callerIdentityRefusal(callerIdentity(database), 'start a session')}`,
-    })
+    }
   if (decision.kind === 'refuse-project') {
     const retired = retiredProjectAt(cwd, database)
-    return withPublicationFailure({
+    return {
       cursor: null,
       line: retired ? retiredProjectRefusal(retired.name) : projectUnregisteredLine(cwd),
-    })
+    }
   }
   if (decision.kind === 'reuse')
-    return withPublicationFailure({
+    return {
       cursor: decision.cursor,
       line: cursorLine(decision.cursor, decision.workflow),
-    })
+    }
   if (decision.kind === 'none')
-    return withPublicationFailure({
+    return {
       cursor: null,
       line: `${cursorLine(decision.cursor, decision.workflow)} ${decision.key} is open; session start composed no explore cursor`,
-    })
+    }
 
   const context = { session }
   const live = await resolveWorkflowLiveAutonomy(
-    { slug: 'explore', project: project!.name, mode: 'default', args: {}, context },
+    { slug: 'explore', project: project!, mode: 'default', args: {}, context },
     database,
   )
   const composed = await composeWorkflowWithCursor(
     'explore',
-    project!.name,
+    project!,
     'default',
     {},
     context,
@@ -167,14 +198,38 @@ export async function startSession(
     live,
   )
   if (!composed.cursor)
-    return withPublicationFailure({
+    return {
       cursor: null,
-      line: exploreModeMissingLine(project!.name),
-    })
-  return withPublicationFailure({
+      line: exploreModeMissingLine(project!),
+    }
+  return {
     cursor: composed.cursor.id,
     line: cursorLine(composed.cursor.id),
-  })
+  }
+}
+
+/** Open the same explore flow for a first prompt or a read-only dispatch. */
+export async function openSessionExploreFlow(
+  project: string,
+  session: string,
+  database: Database,
+): Promise<SessionStartResult> {
+  const slug = 'work'
+  const mode = 'explore'
+  const context = { session }
+  const live = await resolveWorkflowLiveAutonomy(
+    { slug, project, mode, args: {}, context },
+    database,
+  )
+  const { cursor } = await composeWorkflowWithCursor(
+    slug, project, mode, {}, context, database, {}, live,
+  )
+  if (!cursor)
+    throw new Error(`project ${project} has no usable work explore mode; run ${PLATFORM_SLUG} workflow import, then retry`)
+  return {
+    cursor: cursor.id,
+    line: `Flow ${cursor.id} work. Read its step with ${PLATFORM_SLUG} workflow step work --project ${project} --cursor ${cursor.id}.`,
+  }
 }
 
 export async function safeStartSession(
@@ -190,7 +245,7 @@ export async function safeStartSession(
         refusal(
           'session.explore-cursor-unestablished',
           `session start could not establish an explore cursor: ${condition}`,
-          editRemedy(`clear the reported condition and run ${PLATFORM_SLUG} session start again`),
+          editRemedy(`clear the reported condition and run ${PLATFORM_SLUG} session start${dependencies.source === 'user-prompt' ? ' --source user-prompt' : ''} again`),
         ),
       ),
     }

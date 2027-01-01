@@ -478,6 +478,7 @@ export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
   'workflow catalogue versions': 'project-or-space',
   'workflow class-audit': 'owner',
   'workflow compose': 'owner',
+  'workflow convert': 'owner',
   'workflow cursor help': 'none',
   'workflow cursor identity-map': 'none',
   'workflow cursors': 'owner',

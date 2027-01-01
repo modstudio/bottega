@@ -197,6 +197,8 @@ type DispatchPresentation = {
     harnessSession: string | null
     passUnbound: PassUnboundRun
     readOpenCursors: OpenKeyedRunCursors
+    flowsOn?: (project: string) => boolean
+    openExplore?: (project: string, session: string) => ReturnType<OpenKeyedRunCursors>
   }
   lookupTaskKey: TaskKeyLookup
   lookupChangeTaskKey: ChangeTaskKeyLookup
@@ -297,10 +299,18 @@ async function keyedRunCursorWarningForDispatch(input: {
   cursor?: number
   adapter: DispatchPresentation['harnessCursorAdapter']
 }) {
-  const { harnessSession, passUnbound, readOpenCursors } = input.adapter()
+  const { harnessSession, passUnbound, readOpenCursors, flowsOn, openExplore } = input.adapter()
+  const trial = Boolean(input.project && flowsOn?.(input.project))
+  const read = async (session: string) => {
+    const held = await readOpenCursors(session)
+    if (held.length || !trial || input.key || input.writesRepo || input.cursor !== undefined)
+      return held
+    return openExplore && input.project ? openExplore(input.project, session) : held
+  }
   const decision = await checkKeyedRunCursorAdmission(
     {
       turn: 'start',
+      flowsOn: trial,
       key: input.key,
       project: input.project,
       bindingPresent: input.bindingPresent,
@@ -309,7 +319,7 @@ async function keyedRunCursorWarningForDispatch(input: {
       cursor: input.cursor,
       carriedPass: false,
     },
-    readOpenCursors,
+    read,
     passUnbound,
   )
   if (decision.kind === 'refuse') throw new Error(decision.message)

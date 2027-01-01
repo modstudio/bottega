@@ -29,6 +29,7 @@ import {
   LIFECYCLE_RESOURCES_PAGE_LIMIT,
   LIFECYCLE_STEP_TEXTS_PAGE_LIMIT,
 } from '../../../shared/record-paging-contract.ts'
+import type { LifecycleConversion, LifecycleConversionResult } from './record-lifecycle-conversion-input.ts'
 import type { RecordClientRequest, RecordWriteDestination } from './record-api-client-paths.ts'
 import { responseRecord } from './record-api-client-response.ts'
 import { LIFECYCLE_LEASE_HELD } from './record-lifecycle-refusal.ts'
@@ -59,6 +60,7 @@ export function throwLifecycleLeaseHeld(body: unknown): never {
 }
 
 export type RecordLifecycleClient = {
+  convertLifecyclePlan(input: LifecycleConversion, target: RecordWriteDestination): Promise<LifecycleConversionResult>
   moveLifecycleFlow(
     id: string,
     input: LifecycleFlowMove,
@@ -259,9 +261,14 @@ function flowMoves(
   request: RecordClientRequest,
 ): Pick<
   RecordLifecycleClient,
-  'moveLifecycleFlow' | 'listLifecycleObligations' | 'listLifecycleStepTexts'
+  'convertLifecyclePlan' | 'moveLifecycleFlow' | 'listLifecycleObligations' | 'listLifecycleStepTexts'
 > {
   return {
+    convertLifecyclePlan: (input, target) => request('/v1/lifecycle/plans/convert', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      ...destination(target),
+    }),
     moveLifecycleFlow: (id, input, target) =>
       request(`/v1/lifecycle/changes/${encodeURIComponent(id)}/moves`, {
         method: 'POST',

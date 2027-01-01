@@ -50,6 +50,7 @@ const stageAttempt = (stage: LifecycleStage, attempt: number): LifecycleAttemptR
 
 function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
   return {
+    convertLifecyclePlan: async () => ({ action: 'skip', reason: 'fixture' }),
     moveLifecycleFlow: async () => Promise.reject(new Error('unused')),
     listLifecycleObligations: async () => ({ items: [], nextCursor: null }),
     listLifecycleStepTexts: async () => ({ items: [], nextCursor: null }),

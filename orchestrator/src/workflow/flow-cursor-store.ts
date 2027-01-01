@@ -20,6 +20,7 @@ import {
   resolveTaskFlowDestination,
   taskFlowWriteTarget,
 } from '../record/record-task-flow-write-target.ts'
+import { clearSessionPrompt } from '../session/session-prompt-marker.ts'
 import { type FlowCursorWrite, flowCursorMove, workflowStepOpen } from './flow-cursor-move.ts'
 import { type FlowCursorRow, flowCursorRow, type PinnedFlowDefinition } from './flow-cursor-row.ts'
 
@@ -110,8 +111,11 @@ export function flowCursorStore(
           : identity.taskRecordId
       return flowCursorRow(change, attempts, { ...identity, taskRecordId }, definition)
     },
-    write(row: FlowCursorRow, write: FlowCursorWrite) {
-      return client.moveLifecycleFlow(row.record_id, flowCursorMove(row, write), destination)
+    async write(row: FlowCursorRow, write: FlowCursorWrite) {
+      const move = flowCursorMove(row, write)
+      const result = await client.moveLifecycleFlow(row.record_id, move, destination)
+      if (move.close && !move.open) clearSessionPrompt(row.session_id)
+      return result
     },
     start(
       change: Pick<Change, 'id' | 'number' | 'ownerSession' | 'epoch' | 'currentStage' | 'taskKey'>,

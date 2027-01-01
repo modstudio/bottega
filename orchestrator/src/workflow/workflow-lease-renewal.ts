@@ -25,6 +25,7 @@ import {
   resolveTaskFlowDestination,
   taskFlowWriteTarget,
 } from '../record/record-task-flow-write-target.ts'
+import { clearSessionPrompt } from '../session/session-prompt-marker.ts'
 import type { FlowCursorRow } from './flow-cursor-row.ts'
 import { flowProjectClient, readFlowPosition } from './flow-cursor-store.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
@@ -249,7 +250,10 @@ export async function renewOwnedFlow<T extends FlowLeaseRow>(
         .filter(Boolean)
         .join(' '),
     )
-  if (takeover) notice?.(takeover)
+  if (takeover) {
+    clearSessionPrompt(change.ownerSession)
+    notice?.(takeover)
+  }
   return 'position' in row
     ? { ...row, session_id: session, position: { change: current.change, attempt } }
     : { ...row, session_id: session, listed_flow: { ...row.listed_flow, change: current.change } }

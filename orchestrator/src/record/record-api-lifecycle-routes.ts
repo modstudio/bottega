@@ -30,6 +30,7 @@ import type {
   LifecycleTenant,
   ListedLifecycleFlow,
 } from '../../../shared/lifecycle-contract.ts'
+import { type LifecycleConversion, type LifecycleConversionResult, lifecycleConversionInput } from './record-lifecycle-conversion-input.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { pageRecordItems } from './record-cursor.ts'
 import {
@@ -52,6 +53,7 @@ type Helpers = {
 }
 
 export type RecordLifecycleRouteDeps = {
+  convertLifecyclePlan(input: Tenant & LifecycleConversion): Promise<LifecycleConversionResult>
   moveLifecycleFlow(
     input: Tenant & LifecycleFlowMove & { id: string },
   ): Promise<LifecycleFlowPosition>
@@ -543,6 +545,7 @@ export function registerRecordLifecycleRoutes(
       return helpers.writeError(context, error)
     }
   })
+  registerLifecycleConversionRoute(app, deps, helpers)
   registerLifecycleFlowRoutes(app, deps, helpers)
   registerLifecycleMoveRoutes(app, deps, helpers)
   registerLifecycleReadRoutes(app, deps, helpers)
@@ -550,6 +553,20 @@ export function registerRecordLifecycleRoutes(
   registerLifecycleMutationRoutes(app, deps, helpers)
   registerLifecycleCloseRoute(app, deps, helpers)
   registerLifecycleResourceMutationRoutes(app, deps, helpers)
+}
+
+function registerLifecycleConversionRoute(app: Hono<Environment>, deps: RecordLifecycleRouteDeps, helpers: Helpers) {
+  app.post('/v1/lifecycle/plans/convert', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const body = lifecycleConversionInput.safeParse(await context.req.json().catch(() => null))
+    if (!body.success) return context.json(...invalid.move)
+    try {
+      return context.json(await deps.convertLifecyclePlan({ ...tenant, ...body.data }))
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
+  })
 }
 
 function registerLifecycleCloseRoute(
