@@ -13,12 +13,15 @@ import {
   readCollectLeaseContentionSince,
   readCollectLeaseHoldsSince,
 } from '../../shared/collect-lease-log.ts'
+import { collectionLeaseSchema } from '../../shared/collector-command-schema.ts'
 import { STATE_HOME_ENV } from '../../shared/state-directory.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
+import { collectionLeaseFacts } from './collect-lease-facts.ts'
 import { db, writeTransaction } from './db.ts'
 import { trackerProjects } from './ingest/trackers.ts'
 import type { HostedOutboxReport } from './outbox.ts'
 import type { HostedOutboxDrainSchedule } from './outbox-fast-cycle.ts'
+import type { RegisteredProject } from './projects.ts'
 import { acquireStoredLeaseIntent, releaseStoredLease } from './store-lease.ts'
 import { hostedCreateTask } from './task-client.ts'
 
@@ -433,6 +436,7 @@ describe('explicit request start decision', () => {
 })
 
 describe('collect lease', () => {
+  const localCollectors = ['runs', 'transcripts', 'git', 'tasks']
   test('an expired stored waiter intent lets the watcher acquire', () => {
     const intentKey = 'collect.lease.intent'
     try {
@@ -443,6 +447,61 @@ describe('collect lease', () => {
       releaseLease('watcher-after-abandoned-waiter')
       releaseStoredLease(intentKey, 'abandoned-waiter')
     }
+  })
+
+  test('collection lease facts give the command its holder and exact local collectors', async () => {
+    const now = Date.now()
+    expect(acquireLease('fixture-holder')).toBeTrue()
+    try {
+      expect(
+        collectionLeaseSchema.parse(
+          await collectionLeaseFacts(now, {
+            hostedUrl: () => undefined,
+            trackerProjects: () => [],
+          }),
+        ),
+      ).toMatchObject({
+        free: false,
+        holder: 'fixture-holder',
+        expectedCollectors: localCollectors,
+        skippedCollectors: [],
+      })
+    } finally {
+      releaseLease('fixture-holder')
+    }
+    expect(collectionLeaseSchema.parse(await collectionLeaseFacts()).free).toBeTrue()
+  })
+
+  test('hosted lease expects the tracker with credentials and names the skipped tracker', async () => {
+    const tracker = (name: string): RegisteredProject => ({
+      record_id: Bun.randomUUIDv7(),
+      name,
+      path: '/fixture',
+      stack: null,
+      canon: true,
+      repository: true,
+      settings: { tracker: { protocol: 'array-mcp' } },
+    })
+    const lease = collectionLeaseSchema.parse(
+      await collectionLeaseFacts(Date.now(), {
+        hostedUrl: () => 'https://record.example.test',
+        trackerProjects: () => [tracker('ready'), tracker('missing')],
+        readCredentials: async (project) =>
+          project === 'ready' ? { url: 'https://tracker.example.test', token: 'fixture' } : null,
+      }),
+    )
+    expect(lease.expectedCollectors).toEqual([
+      ...localCollectors,
+      'hosted outbox',
+      'hosted changes',
+      'tasks:ready',
+    ])
+    expect(lease.skippedCollectors).toEqual([
+      {
+        project: 'missing',
+        reason: 'no missing/mcp/url and missing/mcp/token in the config store',
+      },
+    ])
   })
 
   test('only one holder at a time', () => {
@@ -533,6 +592,37 @@ describe('collect lease', () => {
     expect(result.ran).toBeTrue()
     expect(explicitRan).toBeTrue()
     await stop()
+  })
+
+  test('a watcher blocked at startup runs its full first cycle when the lease clears', async () => {
+    const callbacks: Array<() => void> = []
+    const interval = spyOn(globalThis, 'setInterval').mockImplementation(((
+      callback: () => void,
+    ) => {
+      callbacks.push(callback)
+      return callbacks.length as unknown as ReturnType<typeof setInterval>
+    }) as unknown as typeof setInterval)
+    const cycles: string[] = []
+    expect(acquireLease('previous')).toBeTrue()
+    const stop = watch('replacement', undefined, {
+      initial: async () => {
+        return void cycles.push('initial') as undefined
+      },
+      fast: async () => {
+        return void cycles.push('fast') as undefined
+      },
+      slow: async () => {
+        return void cycles.push('slow') as undefined
+      },
+    })
+    try {
+      releaseLease('previous')
+      callbacks[0]!()
+      expect(cycles).toEqual(['initial'])
+    } finally {
+      await stop()
+      interval.mockRestore()
+    }
   })
 
   test('watch writes its heartbeat on the first pass and removes it on clean stop', async () => {

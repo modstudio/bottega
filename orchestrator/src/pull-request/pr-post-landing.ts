@@ -14,6 +14,7 @@ import {
   routeMainCheckoutMove,
   throwMainCheckoutUpdateFailure,
 } from '../database/machine-update-mover.ts'
+import { UPDATE_SYNC_EXIT_CODE } from '../database/machine-update-sync.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
 import { type EntryClosure, entryClosureAtCommit } from '../release/release-entry-closure.ts'
@@ -193,6 +194,7 @@ export function cliPostLandingAdapter(
           verifyMainCheckout(project)
           const result = moveRegisteredMainCheckout(project)
           throwMainCheckoutUpdateFailure(result)
+          if (result.exitCode === UPDATE_SYNC_EXIT_CODE) console.error(result.output)
           verifyMainCheckout(project, mergeCommit)
         },
         otherProject() {

@@ -18,23 +18,23 @@ test('a failed lease acquisition is reported and retried on a later tick', async
   const lockError = new Error('database is locked')
   const errors: Error[] = []
   let acquisitionCalls = 0
-  let slowRan!: () => void
-  const slowFinished = new Promise<void>((resolve) => (slowRan = resolve))
+  let initialRan!: () => void
+  const initialFinished = new Promise<void>((resolve) => (initialRan = resolve))
   const stop = watch('acquisition-retry-watch', (error) => errors.push(error), {
     acquireLease: (holder) => {
       acquisitionCalls++
       if (acquisitionCalls === 1) throw lockError
       return acquireLease(holder)
     },
-    slow: async () => {
-      slowRan()
+    initial: async () => {
+      initialRan()
       return undefined
     },
   })
   try {
     const fastTick = intervals.filter((entry) => entry.delay === FAST_MS).at(-1)!.callback
     expect(fastTick).not.toThrow()
-    await slowFinished
+    await initialFinished
     expect(errors).toEqual([lockError])
     expect(acquisitionCalls).toBe(2)
   } finally {
@@ -43,7 +43,7 @@ test('a failed lease acquisition is reported and retried on a later tick', async
   }
 })
 
-test('a failed initial acquisition makes the slow pass run on the next fast tick', async () => {
+test('a failed initial acquisition owes the full startup cycle', async () => {
   const intervals: Array<{ callback: () => void; delay: number }> = []
   const interval = spyOn(globalThis, 'setInterval').mockImplementation(((
     callback: () => void,
@@ -54,8 +54,8 @@ test('a failed initial acquisition makes the slow pass run on the next fast tick
   }) as typeof setInterval)
   let acquisitionCalls = 0
   const legs: string[] = []
-  let slowRan!: () => void
-  const slowFinished = new Promise<void>((resolve) => (slowRan = resolve))
+  let initialRan!: () => void
+  const initialFinished = new Promise<void>((resolve) => (initialRan = resolve))
   const stop = watch('initial-slow-owed-watch', undefined, {
     acquireLease: (holder) => {
       acquisitionCalls++
@@ -66,16 +66,16 @@ test('a failed initial acquisition makes the slow pass run on the next fast tick
       legs.push('fast')
       return undefined
     },
-    slow: async () => {
-      legs.push('slow')
-      slowRan()
+    initial: async () => {
+      legs.push('initial')
+      initialRan()
       return undefined
     },
   })
   try {
     intervals.find((entry) => entry.delay === FAST_MS)!.callback()
-    await slowFinished
-    expect(legs).toEqual(['slow'])
+    await initialFinished
+    expect(legs).toEqual(['initial'])
   } finally {
     await stop()
     interval.mockRestore()

@@ -65,6 +65,19 @@ import { listHostedTasks } from './task-hosted-record.ts'
 import { hoursAgo } from './time.ts'
 import { WRITE_HOLD_LOG_MS } from './write-hold.ts'
 
+export const COLLECTION_LEGS = {
+  local: { runs: 'runs', transcripts: 'transcripts', git: 'git', tasks: 'tasks' },
+  hosted: { outbox: 'hosted outbox', changes: 'hosted changes' },
+} as const
+export const COLLECT_LEGS: readonly string[] = Object.values(COLLECTION_LEGS.local)
+const {
+  runs: runsLeg,
+  transcripts: transcriptsLeg,
+  git: gitLeg,
+  tasks: tasksLeg,
+} = COLLECTION_LEGS.local
+const { outbox: outboxLeg, changes: changesLeg } = COLLECTION_LEGS.hosted
+
 /** The liveness window for a watcher heartbeat. */
 export const WATCH_LIVE_MS = 3 * FAST_MS
 
@@ -290,26 +303,18 @@ async function hostedCollectLegs(
   dependencies: HostedCollectDependencies,
 ): Promise<CollectLegResult[]> {
   ;(dependencies.correctIntervals ?? correctStoredIntervalProjects)()
-  const results: CollectLegResult[] = []
   guard?.assertHeld()
-  results.push(await collectHostedOutboxOnce(dependencies.outbox))
-  guard?.assertHeld('hosted outbox')
-  const changeLegs = [{ source: 'hosted changes', work: dependencies.changes ?? pullHostedChanges }]
-  let previous = 'hosted outbox'
-  for (const { source, work } of changeLegs) {
-    guard?.assertHeld(previous)
-    const result = await settleChangeLeg(source, work)
-    if (result) results.push(result)
-    previous = source
-    guard?.assertHeld(previous)
-  }
-  return results
+  const outbox = await collectHostedOutboxOnce(dependencies.outbox)
+  guard?.assertHeld(outboxLeg)
+  const changes = await settleChangeLeg(changesLeg, dependencies.changes ?? pullHostedChanges)
+  guard?.assertHeld(changesLeg)
+  return changes ? [outbox, changes] : [outbox]
 }
 
 export async function collectHostedOutboxOnce(
   outbox: () => Promise<HostedOutboxReport> = () => drainHostedOutbox({ processKind: 'collector' }),
 ): Promise<CollectLegResult> {
-  return (await settleTimedLeg('hosted outbox', outbox, (report) => ({
+  return (await settleTimedLeg(outboxLeg, outbox, (report) => ({
     ok: true,
     hostedOutbox: report,
   })))!
@@ -609,7 +614,7 @@ export function leaseHolder(): string | null {
   return storedLeaseHolder(COLLECT_LEASE_KEY)
 }
 
-export type CollectLeaseStatus = {
+type CollectLeaseStatus = {
   holder: string
   since: number | null
   age: number | null
@@ -717,27 +722,27 @@ export async function collectFast(
   only?: string,
 ) {
   const selected = (source: string) => !only || only === source
-  const runsFastLeg = selected('runs') || selected('transcripts')
+  const runsFastLeg = selected(runsLeg) || selected(transcriptsLeg)
   const results = [] as CollectLegResult[]
   guard?.assertHeld()
-  if (selected('runs'))
+  if (selected(runsLeg))
     results.push(
       await settleLeg(
-        'runs',
+        runsLeg,
         () => (dependencies.runs ?? ingestRunChanges)(runsSince()),
         collectLegMetrics,
       ),
     )
-  guard?.assertHeld(selected('runs') ? 'runs' : undefined)
-  if (selected('transcripts'))
+  guard?.assertHeld(selected(runsLeg) ? runsLeg : undefined)
+  if (selected(transcriptsLeg))
     results.push(
       await settleLeg(
-        'transcripts',
+        transcriptsLeg,
         () => (dependencies.transcripts ?? ingestTranscripts)(hoursAgo(2)),
         collectLegMetrics,
       ),
     )
-  guard?.assertHeld(selected('transcripts') ? 'transcripts' : undefined)
+  guard?.assertHeld(selected(transcriptsLeg) ? transcriptsLeg : undefined)
   if (runsFastLeg) {
     rollUpDays()
     guard?.assertHeld('roll up days')
@@ -750,7 +755,7 @@ export async function collectFastHostedOutbox(
   dependencies: { pending?: () => PendingHostedOutbox } = {},
   guard?: LeaseGuard,
 ): Promise<CollectLegResult | null> {
-  const source = 'hosted outbox'
+  const source = outboxLeg
   guard?.assertHeld()
   const result = await settleTimedLeg(
     source,
@@ -808,13 +813,13 @@ async function collectSlowSourceLegs(
   guard: LeaseGuard | undefined,
   only?: string,
 ) {
-  const collectGit = !only || only === 'git'
-  const collectTasks = !only || only === 'tasks'
+  const collectGit = !only || only === gitLeg
+  const collectTasks = !only || only === tasksLeg
   const results = [] as CollectLegResult[]
   let lastCompleted = 'project identity'
   if (collectGit) {
-    results.push(await settleLeg('git', () => ingestGit(hoursAgo(24 * 7).slice(0, 10))))
-    lastCompleted = 'git'
+    results.push(await settleLeg(gitLeg, () => ingestGit(hoursAgo(24 * 7).slice(0, 10))))
+    lastCompleted = gitLeg
   }
   guard?.assertHeld(lastCompleted)
   const registeredTrackers = collectTasks ? trackerProjects() : []
@@ -826,14 +831,14 @@ async function collectSlowSourceLegs(
   const selection = oneShotTrackerSelection(
     registeredTrackers,
     fresh,
-    only === 'tasks',
+    only === tasksLeg,
     liveWatcher,
   )
   const due = scheduled ? trackerSchedule.due(registeredTrackers) : selection.only
   if (collectTasks) {
     results.push(
       (await settleTimedLeg(
-        'tasks',
+        tasksLeg,
         async () => {
           const trackerResults = await ingestTrackers(due, hostedTrackerCandidates())
           if (scheduled) for (const result of trackerResults) trackerSchedule.record(result)
@@ -844,7 +849,7 @@ async function collectSlowSourceLegs(
         (trackerCounts) => ({ ok: true, trackerCounts }),
       ))!,
     )
-    lastCompleted = 'tasks'
+    lastCompleted = tasksLeg
   }
   guard?.assertHeld(lastCompleted)
   return { results, lastCompleted, ran: collectGit || collectTasks }
@@ -878,11 +883,9 @@ async function collectSlow(
     guard?.assertHeld('hosted')
   }
   guard?.assertHeld(lastCompleted)
-  if (slow.ran) {
-    if (only) {
-      rollUpDays()
-      guard?.assertHeld('roll up days')
-    }
+  if (slow.ran && only) {
+    rollUpDays()
+    guard?.assertHeld('roll up days')
   }
   return results
 }
@@ -916,29 +919,29 @@ export async function collectOnce(
   guard.assertHeld()
   writeTransaction((conn) => applyProjectRegisterNames(conn))
   previous = 'project identity'
-  if (selected('git')) {
+  if (selected(gitLeg)) {
     guard.assertHeld(previous)
-    results.push(await settleLeg('git', () => (dependencies.git ?? ingestGit)(since.slice(0, 10))))
-    previous = 'git'
+    results.push(await settleLeg(gitLeg, () => (dependencies.git ?? ingestGit)(since.slice(0, 10))))
+    previous = gitLeg
     guard.assertHeld(previous)
   }
-  if (selected('runs')) {
+  if (selected(runsLeg)) {
     guard.assertHeld(previous)
     results.push(
       await settleLeg(
-        'runs',
+        runsLeg,
         () => (dependencies.runs ?? ingestRuns)(since),
         (report) => collectLegMetrics({ examined: report.rows + report.skipped, ...report }),
       ),
     )
-    previous = 'runs'
+    previous = runsLeg
     guard.assertHeld(previous)
   }
-  if (selected('transcripts')) {
+  if (selected(transcriptsLeg)) {
     guard.assertHeld(previous)
     results.push(
       await settleLeg(
-        'transcripts',
+        transcriptsLeg,
         () =>
           (dependencies.transcripts ?? ingestTranscripts)(since, DEFAULT_IDLE_CAP_MS, undefined, {
             rebuild: true,
@@ -946,14 +949,14 @@ export async function collectOnce(
         collectLegMetrics,
       ),
     )
-    previous = 'transcripts'
+    previous = transcriptsLeg
     guard.assertHeld(previous)
   }
-  if (selected('tasks')) {
+  if (selected(tasksLeg)) {
     guard.assertHeld(previous)
     results.push(
       (await settleTimedLeg(
-        'tasks',
+        tasksLeg,
         async () => {
           const trackerResults = dependencies.trackers
             ? await dependencies.trackers()
@@ -965,7 +968,7 @@ export async function collectOnce(
         (trackerCounts) => ({ ok: true, trackerCounts }),
       ))!,
     )
-    previous = 'tasks'
+    previous = tasksLeg
     guard.assertHeld(previous)
   }
   if (!only && resolveHostedUrl()) {
@@ -1071,16 +1074,13 @@ export function watch(
       outboxSchedule: HostedOutboxDrainSchedule<HostedOutboxReport> | null,
     ) => Promise<CollectCycleResult>,
     cycle: Exclude<WatchRunningCycle, null>,
-    heartbeat = false,
   ) => {
     if (stopping || running !== null) return false
     if (!attemptWatcherStoreAccess(() => acquire(holder), false, onError)) return false
     running = cycle
-    if (heartbeat) attemptWatcherStoreAccess(() => writeWatcherAlive(holder), undefined, onError)
+    if (cycle !== 'slow')
+      attemptWatcherStoreAccess(() => writeWatcherAlive(holder), undefined, onError)
     void (async () => {
-      // A failed collect must not stop the loop or take the server down: the
-      // stored data is still the last good reading, which is the point of having
-      // stored it.
       try {
         const result = await holdAndRenewLease(
           holder,
@@ -1124,7 +1124,12 @@ export function watch(
   // `fast` and skip the initial tracker pass. Keep both initial legs under the
   // same guard so scheduling starts with a real observation.
   const initial = dependencies.initial ?? initialWatchWork(deliveryOffReason, outboxSchedule)
+  let initialOwed = !startCycle(initial, 'initial')
   dispatch = (tick) => {
+    if (initialOwed) {
+      initialOwed = !startCycle(initial, 'initial')
+      return
+    }
     const decision = watchCycleDecision({ running, slowOwed, tick, stopping })
     slowOwed = decision.slowOwed
     if (!decision.run) {
@@ -1132,14 +1137,9 @@ export function watch(
         refreshWatcherAliveIfHeld(holder, onError, currentLeaseHolder)
       return
     }
-    const started = startCycle(
-      decision.run === 'fast' ? fast : slow,
-      decision.run,
-      decision.run === 'fast',
-    )
+    const started = startCycle(decision.run === 'fast' ? fast : slow, decision.run)
     if (!started && decision.run === 'slow') slowOwed = true
   }
-  if (!startCycle(initial, 'initial', true)) slowOwed = true
   const a = setInterval(() => dispatch('fast'), FAST_MS)
   const b = setInterval(() => dispatch('slow'), SLOW_MS)
 
@@ -1151,6 +1151,10 @@ export function watch(
     attemptWatcherStoreAccess(() => release(holder), undefined, onError)
     attemptWatcherStoreAccess(() => deleteWatcherAlive(holder), undefined, onError)
   }
+  return stopWatcherOnSignal(stop)
+}
+
+function stopWatcherOnSignal(stop: () => Promise<void>): () => Promise<void> {
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     process.on(sig, async () => {
       await stop()

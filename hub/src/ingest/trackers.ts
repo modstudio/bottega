@@ -17,7 +17,6 @@ import { credentials, Mcp, trackerCredentialPaths } from '../mcp.ts'
 import { queueHostedChange } from '../outbox.ts'
 import { projectRecordIdFor } from '../project-record-id.ts'
 import { projects } from '../projects.ts'
-import { persistTaskAdoptionsOn, taskAdoptionCollisionOn } from '../task-adoption.ts'
 import { reconcileParentRecordId, resolveParentRecordId } from '../task-cache.ts'
 import { collectorTaskShouldQueue } from '../task-hosted-row.ts'
 import { claimTaskIdentity } from '../task-identity.ts'
@@ -34,6 +33,7 @@ import {
   trackerObservationTimes,
   trackerTaskDiffers,
 } from './tracker-observation-times.ts'
+import { adoptTrackerPlansOn, planAdoptionRefusal } from './tracker-plan-adoption.ts'
 import type { TrackerReadMode } from './tracker-read-mode.ts'
 import {
   recordTrackerPageSize,
@@ -42,7 +42,12 @@ import {
   storedTrackerReadMode,
   trackerReadPassComplete,
 } from './tracker-read-state.ts'
-import { finishTrackerResults, type TrackerResult } from './tracker-result.ts'
+import {
+  ambiguousParentSummary,
+  finishTrackerResults,
+  hostedTrackerIssues,
+  type TrackerResult,
+} from './tracker-result.ts'
 import {
   type TrackerTaskRowPlan,
   trackerTaskRecordId,
@@ -113,11 +118,15 @@ export async function trackerCredentials(
   project: Project,
   read: typeof credentials = credentials,
 ): Promise<
-  | { project: Project; credentials: { url: string; token: string } | null }
+  | { project: Project; credentials: { url: string; token: string } }
+  | { project: Project; skipped: string }
   | { project: Project; error: string }
 > {
   try {
-    return { project, credentials: await read(project) }
+    const credentials = await read(project)
+    if (credentials) return { project, credentials }
+    const [url, token] = trackerCredentialPaths(project)
+    return { project, skipped: `no ${url.path} and ${token.path} in the config store` }
   } catch (cause) {
     return {
       project,
@@ -260,24 +269,24 @@ export function planTrackerTaskOn(
   })
 }
 
-/** The other local task, if any, that already holds the hosted id this plan would adopt. */
-export function planAdoptionCollision(plan: TrackerTaskRowPlan, id: string) {
-  const { project, key } = plan.stored ?? plan.row
-  return taskAdoptionCollisionOn(db(), { table: 'task', project, key, id })
+export function applyTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): string | undefined {
+  let refusal: string | undefined
+  applyTrackerPlansOn(conn, [plan], (_, reason) => {
+    refusal = reason
+  })
+  return refusal
 }
 
-export function applyTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): void {
-  if (plan.stored?.source === 'local') return
+export function applyTrackerPlansOn(
+  conn: Database,
+  plans: TrackerTaskRowPlan[],
+  reject: (plan: TrackerTaskRowPlan, reason: string) => void,
+): void {
+  for (const plan of adoptTrackerPlansOn(conn, plans, reject)) writeTrackerPlanOn(conn, plan)
+}
+
+function writeTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): void {
   const row = plan.row
-  if (plan.stored && plan.stored.record_id !== row.record_id) {
-    const adoption = {
-      table: 'task' as const,
-      project: plan.stored.project,
-      key: plan.stored.key,
-      id: row.record_id,
-    }
-    if (persistTaskAdoptionsOn(conn, [adoption]) > 0) return
-  }
   conn
     .query(
       `INSERT INTO task
@@ -565,14 +574,15 @@ export async function observeTrackerTask(
   const hosted = hostedWriteMode(options?.baseUrl ?? resolveHostedUrl()) === 'hosted-configured'
   if (hosted) {
     const plan = planTrackerTaskOn(db(), task, at)
-    const sent = await sendTrackerPlans([plan], planAdoptionCollision, options)
+    const sent = await sendTrackerPlans([plan], planAdoptionRefusal, options)
     if (sent.rejected.length)
       throw new Error(
         `hosted tracker changes were refused: ${sent.rejected.map(({ id, reason }) => `${id}: ${reason}`).join('; ')}; ` +
           `refresh the task with \`${hostedTaskChangeSendOptions(task.key, task.project, options).conflictRemedy}\` and retry`,
       )
     options?.afterTrackerSend?.()
-    writeTransaction((conn) => applyTrackerPlanOn(conn, plan))
+    const refusal = writeTransaction((conn) => applyTrackerPlanOn(conn, plan))
+    if (refusal) throw new Error(refusal)
     return {
       at,
       taskRecordId: plan.stored?.source === 'local' ? null : plan.row.record_id,
@@ -693,16 +703,6 @@ function scopedTrackerTasks(tasks: TrackerTask[], prefixes: readonly string[]) {
 
 function unreportedParentCount(tasks: Iterable<TrackerTask>): number {
   return [...tasks].filter((task) => task.parentKey === undefined).length
-}
-
-function ambiguousParentSummary(observations: TrackerCacheObservation[], backfillKeys: string[]) {
-  const keys = [
-    ...new Set([
-      ...observations.flatMap(({ observation }) => observation.ambiguousParentKeys),
-      ...backfillKeys,
-    ]),
-  ].sort()
-  return { ambiguousParents: keys.length, ambiguousParentKeys: keys }
 }
 
 /** Retire tracker rows the register no longer assigns to this project. */
@@ -832,11 +832,11 @@ function hostedCollectorPorts(prefixes: readonly string[], at: string) {
   return {
     conn: db(),
     planTask: (task: TrackerTask) => planTrackerTaskOn(db(), task, at),
-    applyPlans: (plans: TrackerTaskRowPlan[]) =>
-      writeTransaction((conn) => {
-        for (const plan of plans) applyTrackerPlanOn(conn, plan)
-      }),
-    adoptionCollision: planAdoptionCollision,
+    applyPlans: (
+      plans: TrackerTaskRowPlan[],
+      reject: (plan: TrackerTaskRowPlan, reason: string) => void,
+    ) => writeTransaction((conn) => applyTrackerPlansOn(conn, plans, reject)),
+    adoptionRefusal: planAdoptionRefusal,
     inScope: (key: string) => trackerKeyInScope(key, prefixes),
     prefix: trackerKeyPrefix,
   }
@@ -955,7 +955,10 @@ export async function collectTrackerSource(
     s.project,
     read.mode,
     startedAt,
-    trackerReadPassComplete(fetched.complete, applied?.rejected ?? []),
+    trackerReadPassComplete(fetched.complete, [
+      ...(applied?.rejected ?? []),
+      ...(applied?.deferred ?? []),
+    ]),
   )
   return {
     result: {
@@ -972,11 +975,7 @@ export async function collectTrackerSource(
       retired,
       unreportedParents: unreportedParentCount(unique.values()),
       ...ambiguousParentSummary(observations, backfill.ambiguousParentKeys),
-      ...(applied?.rejected.length
-        ? {
-            error: `hosted tracker changes were refused: ${applied.rejected.map(({ id, reason }) => `${id}: ${reason}`).join('; ')}`,
-          }
-        : {}),
+      ...hostedTrackerIssues(applied),
     },
     filled: backfill.filled,
   }
@@ -989,30 +988,12 @@ async function collectTracker(
   listHostedTrackerCandidates?: Parameters<typeof fetchTrackerTasks>[5],
   readCredentials: typeof credentials = credentials,
 ): Promise<CollectedTracker> {
-  if ('error' in tracker)
-    return {
-      result: { project: tracker.project, tasks: 0, changed: 0, error: tracker.error },
-      filled: 0,
-    }
-  const s = tracker.source
-  const resolved = await trackerCredentials(s.project, readCredentials)
-  if ('error' in resolved)
-    return {
-      result: { project: s.project, tasks: 0, changed: 0, error: resolved.error },
-      filled: 0,
-    }
-  if (!resolved.credentials) {
-    const [url, token] = trackerCredentialPaths(s.project)
-    return {
-      result: {
-        project: s.project,
-        tasks: 0,
-        changed: 0,
-        skipped: `no ${url.path} and ${token.path} in the config store`,
-      },
-      filled: 0,
-    }
-  }
+  const { project } = tracker
+  if (!tracker.source)
+    return { result: { project, error: tracker.error, tasks: 0, changed: 0 }, filled: 0 }
+  const resolved = await trackerCredentials(project, readCredentials)
+  if (!('credentials' in resolved))
+    return { result: { ...resolved, tasks: 0, changed: 0 }, filled: 0 }
   const m = new Mcp(resolved.credentials.url, resolved.credentials.token)
   let collected: CollectedTracker
   try {
@@ -1020,7 +1001,7 @@ async function collectTracker(
     collected = await collectTrackerSource(tracker, missing, at, m, listHostedTrackerCandidates)
   } catch (cause) {
     collected = {
-      result: { project: s.project, tasks: 0, changed: 0, error: String((cause as Error).message) },
+      result: { project, tasks: 0, changed: 0, error: String((cause as Error).message) },
       filled: 0,
     }
   } finally {

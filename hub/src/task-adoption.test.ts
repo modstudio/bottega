@@ -10,14 +10,7 @@ import type { HostedTask } from './hosted-tasks.ts'
 import { trackerTaskRecordId } from './ingest/tracker-row-plan.ts'
 import { applyMigrations } from './migrations.ts'
 import { queueHostedChange } from './outbox.ts'
-import {
-  isAdoptableStandIn,
-  isKeyHeldError,
-  persistTaskAdoptionsOn,
-  setAsideTaskCanApply,
-  type TaskKeyHolder,
-  taskAdoptionCollisionCount,
-} from './task-adoption.ts'
+import { persistTaskAdoptionsOn, taskAdoptionCollisionCount } from './task-adoption.ts'
 import { applyHostedTask } from './task-cache.ts'
 
 test('task adoption re-keys a local task and cascades to its children', () => {
@@ -75,28 +68,8 @@ const at = '2026-10-09T12:00:00.000Z'
 const projectId = '01990000-0000-7000-8000-000000003100'
 const taskId = '01990000-0000-7000-8000-000000003101'
 const childId = '01990000-0000-7000-8000-000000003102'
-const eventId = '01990000-0000-7000-8000-000000003103'
 const goneId = '01990000-0000-7000-8000-000000003104'
-const otherId = '01990000-0000-7000-8000-000000003105'
 const standInId = trackerTaskRecordId(projectId, 'EXT-1', 'DEV-3101')
-
-const holder: TaskKeyHolder = {
-  record_id: standInId,
-  source: 'mcp',
-  project_record_id: projectId,
-  external_id: 'EXT-1',
-  key: 'DEV-3101',
-}
-
-test('only an unqueued collector stand-in is adoptable', () => {
-  expect(isAdoptableStandIn(holder, false)).toBe(true)
-  expect(isAdoptableStandIn(holder, true)).toBe(false)
-  expect(isAdoptableStandIn({ ...holder, source: 'local' }, false)).toBe(false)
-  expect(isAdoptableStandIn({ ...holder, record_id: otherId }, false)).toBe(false)
-  expect(setAsideTaskCanApply(null, taskId, false)).toBe(true)
-  expect(setAsideTaskCanApply({ ...holder, record_id: taskId }, taskId, false)).toBe(true)
-  expect(setAsideTaskCanApply({ ...holder, record_id: otherId }, taskId, false)).toBe(false)
-})
 
 const hostedTask = (overrides: Partial<HostedTask> = {}): HostedTask => ({
   id: taskId,
@@ -121,19 +94,6 @@ const hostedTask = (overrides: Partial<HostedTask> = {}): HostedTask => ({
   next_document_number: 1,
   ...overrides,
 })
-
-const statusEvent = {
-  id: eventId,
-  task_key: 'DEV-3101',
-  task_id: taskId,
-  project_name: 'one',
-  at,
-  from_status: null,
-  to_status: 'open',
-  created_at: at,
-  updated_at: at,
-  deleted_at: null,
-}
 
 const write = (sql: string) => writeTransaction((conn) => conn.exec(sql))
 
@@ -247,56 +207,7 @@ const change = (table: string, row: { id: string }) => ({
   op: 'upsert',
   row,
 })
-const setAsidePage = [
-  change('hub_task', hostedTask()),
-  change('hub_task_status_event', statusEvent),
-]
 const setAsideIds = () => hostedChangeQuarantineRows(db()).map((row) => row.rowId)
-
-test('a status event of a task set aside on the same feed page is skipped', async () => {
-  seedFeed()
-  insertHolder(otherId)
-
-  const result = await pull(setAsidePage)
-
-  expect(result.task.absentParentSkipped).toBe(1)
-  expect(setAsideIds()).toEqual([taskId])
-  expect(db().query('SELECT 1 FROM task_status_event').get()).toBeNull()
-  expect(db().query('SELECT record_id FROM task').get()).toEqual({ record_id: otherId })
-  expect(
-    db().query(`SELECT value FROM setting WHERE key='collect.hosted-record-changes.cursor'`).get(),
-  ).toEqual({ value: 'after' })
-})
-
-test('a status event of a task set aside in a full pull is skipped', async () => {
-  seedFeed([])
-  insertHolder(otherId)
-
-  const result = await pull([], { tasks: [hostedTask()], statusEvents: [statusEvent] })
-
-  expect(result.task.absentParentSkipped).toBe(1)
-  expect(setAsideIds()).toEqual([taskId])
-  expect(db().query('SELECT 1 FROM task_status_event').get()).toBeNull()
-})
-
-test('a set-aside task is retried by full pull and cleared, as is one the record dropped', async () => {
-  seedFeed()
-  insertHolder(otherId)
-  await pull([
-    change('hub_task', hostedTask()),
-    change('hub_task', hostedTask({ id: goneId, title: 'since removed' })),
-  ])
-  write(`UPDATE task SET record_id='${standInId}'`)
-  write(`UPDATE hosted_change_quarantine SET last_quarantined_at='${at}'`)
-
-  const result = await pull([], { tasks: [hostedTask()], statusEvents: [statusEvent] })
-
-  expect(result.fullPulls).toHaveLength(1)
-  expect(setAsideIds()).toEqual([])
-  expect(db().query('SELECT task_record_id FROM task_status_event').get()).toEqual({
-    task_record_id: taskId,
-  })
-})
 
 test('a holder that cannot be adopted triggers no full pull', async () => {
   seedFeed()
@@ -313,24 +224,33 @@ test('a holder that cannot be adopted triggers no full pull', async () => {
   expect(db().query('SELECT record_id FROM task').get()).toEqual({ record_id: standInId })
 })
 
+const setAsideGoneTask = () =>
+  write(`
+    INSERT INTO hosted_change_quarantine
+      (id,feed,space_id,table_name,row_id,raw_change,constraint_error,first_quarantined_at,last_quarantined_at,sightings)
+    VALUES ('q','task','space-one','hub_task','${goneId}',
+      '{"table":"hub_task","id":"${goneId}","op":"upsert","row":{"id":"${goneId}","project":"one","key":"DEV-3104"}}',
+      'constraint','${at}','${at}',1)
+  `)
+
+test('a complete pull drops a set-aside task the record no longer sends', async () => {
+  seedFeed([])
+  setAsideGoneTask()
+
+  await pull()
+
+  expect(setAsideIds()).toEqual([])
+  expect(db().query('SELECT 1 FROM task').get()).toBeNull()
+})
+
 test('a pull resumed without its start time drops no set-aside row', async () => {
   seedFeed([])
   write(
     `INSERT INTO setting(key,value) VALUES ('collect.hosted-record-changes.snapshot.task.space-one','page-2')`,
   )
-  write(`
-    INSERT INTO hosted_change_quarantine
-      (id,feed,space_id,table_name,row_id,raw_change,constraint_error,first_quarantined_at,last_quarantined_at,sightings)
-    VALUES ('q','task','space-one','hub_task','${goneId}',
-      '{"row":{"project":"one","key":"DEV-3104"}}','constraint','${at}','${at}',1)
-  `)
+  setAsideGoneTask()
 
   await pull()
 
   expect(setAsideIds()).toEqual([goneId])
-})
-
-test('only a held task key is a failure a retry can clear', () => {
-  expect(isKeyHeldError('UNIQUE constraint failed: task.project, task.key')).toBe(true)
-  expect(isKeyHeldError('CHECK constraint failed: status_category')).toBe(false)
 })

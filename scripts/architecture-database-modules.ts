@@ -97,7 +97,16 @@ export const databaseModules: ArchitectureModule[] = [
     './release-update-decision.ts',
     './migration-drop-decision.ts',
   ]),
+  module('orchestrator/src/database/machine-update-sync.ts', [
+    '../../../shared/bounded-process.ts',
+    '../../../shared/brand.ts',
+    '../../../shared/hosted-url.ts',
+    '../../../shared/collector-command-schema.ts',
+    '../record/record-api-client.ts',
+    '../record/record-session.ts',
+  ]),
   module('orchestrator/src/database/post-update-steps.ts', [
+    './machine-update-sync.ts',
     'node:fs',
     '../../../shared/bounded-process.ts',
     '../../../shared/brand.ts',
@@ -187,6 +196,7 @@ export const databaseModules: ArchitectureModule[] = [
     '../record/record-task-flow-contract.ts',
   ]),
   module('orchestrator/src/database/machine-update-mover.ts', [
+    './machine-update-sync.ts',
     'node:path',
     '../../../shared/brand.ts',
     '../../../shared/bounded-process.ts',

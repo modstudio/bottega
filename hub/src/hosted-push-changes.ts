@@ -264,18 +264,24 @@ export function decideHostedCommentPush(
 }
 
 async function statusEventEquals(tx: SQL, identity: TaskIdentity, row: PushedStatusEvent) {
+  const taskId = await taskIdFor(tx, identity.spaceId, row.task_key, row.task_id)
   const matches = (await tx`SELECT 1 FROM hub_task_status_event
     WHERE id=${row.id}::uuid AND space_id=${identity.spaceId}::uuid
       AND project_name=${row.project_name} AND task_key=${row.task_key}
-      AND at=${row.at}::timestamptz
+      AND task_id IS NOT DISTINCT FROM ${taskId}::uuid
+      AND project_id IS NOT DISTINCT FROM COALESCE(${row.projectId}::uuid,project_id)
+      AND (
+        (at=${row.at}::timestamptz AND created_at=${row.created_at}::timestamptz
+          AND updated_at=${row.updated_at}::timestamptz)
+        OR (created_at=at AND updated_at=at AND ${row.created_at}::timestamptz=${row.at}::timestamptz
+          AND ${row.updated_at}::timestamptz=${row.at}::timestamptz)
+      )
       AND from_status IS NOT DISTINCT FROM ${row.from_status}
       AND to_status=${row.to_status}
       AND actor_user_id IS NOT DISTINCT FROM COALESCE(${row.actor_user_id},actor_user_id)
       AND actor_name IS NOT DISTINCT FROM COALESCE(${row.actor_name},actor_name)
       AND agent IS NOT DISTINCT FROM COALESCE(${row.agent},agent)
       AND run_id IS NOT DISTINCT FROM COALESCE(${row.run_id},run_id)
-      AND created_at=${row.created_at}::timestamptz
-      AND updated_at=${row.updated_at}::timestamptz
       AND deleted_at IS NOT DISTINCT FROM ${row.deleted_at}::timestamptz`) as Array<{
     '?column?': 1
   }>

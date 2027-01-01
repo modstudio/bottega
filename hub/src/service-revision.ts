@@ -347,6 +347,26 @@ export function formatServiceRevisionDoctorDecision(
   return `${service.padEnd(14)} stale ${status.startedRevision} -> ${status.currentRevision} (started ${status.startedAt})`
 }
 
+export function watcherRevision(
+  holder: string,
+  dependencies = { readIdentity, processIdentityRead, readInstalledBuildRevision },
+): { current: boolean; startedAt: string } | null {
+  for (const service of ['collect', 'serve'] as const) {
+    const recorded = dependencies.readIdentity(service)
+    if (recorded.status !== 'valid' || recorded.identity.holder !== holder) continue
+    const status = serviceRevisionStatus(
+      recorded.identity,
+      dependencies.processIdentityRead(recorded.identity),
+      dependencies.readInstalledBuildRevision(),
+    )
+    return {
+      current: status.status === 'current',
+      startedAt: recorded.identity.startedAt,
+    }
+  }
+  return null
+}
+
 export function formatServiceRevisionDoctor(collectExpectation: ScheduleExpectation): string[] {
   const current = readInstalledBuildRevision()
   return (['serve', 'collect'] as const).map((service) => {

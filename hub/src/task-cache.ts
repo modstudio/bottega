@@ -6,14 +6,14 @@ import {
   HOSTED_STATUS_EVENT_TABLE,
 } from '../../shared/hosted-hub-tables.ts'
 import { TASK_SOURCES, type TaskSource } from '../../shared/task-source.ts'
-import { applyHostedRow } from './hosted-change-family.ts'
+import { applyHostedRow, HostedRowDataError } from './hosted-change-family.ts'
 import { otherTaskDocumentIdentityByNumber } from './identity/identity.ts'
 import { persistInstallBinding } from './install-binding.ts'
 import { adoptPendingHostedRow } from './outbox.ts'
 import { HOSTED_MACHINE_TABLES, reconcilePulledRow } from './pending-hosted-edit.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
 import { isSameStatusEvent, statusEventIdentity } from './status-event-identity.ts'
-import { adoptStandInTask } from './task-adoption.ts'
+import { adoptTaskIdOn } from './task-adoption.ts'
 import type { hostedTaskChanges } from './task-client.ts'
 import { demoteOtherTaskDocumentRoleHolders } from './task-document-demotion.ts'
 import { formatTaskDocumentLabel } from './task-document-label.ts'
@@ -139,8 +139,8 @@ export function reconcileParentRecordIds(conn: Database) {
 function requireChildTaskRecordId(conn: Database, kind: string, row: HostedTaskChild) {
   const taskRecordId = childTaskRecordId(conn, row)
   if (!taskRecordId)
-    throw new Error(
-      `live task ${kind} ${row.id} for task ${row.task_id ?? row.task_key} has no parent record id`,
+    throw new HostedRowDataError(
+      `live task ${kind} ${row.id} for task ${row.task_id ?? row.task_key} has no parent record id; retry with \`${PLATFORM_SLUG} record pull --only tasks\``,
     )
   return taskRecordId
 }
@@ -172,7 +172,12 @@ export function applyHostedTask(conn: Database, row: HostedChanges['tasks'][numb
     deleteHostedTask(conn, row)
     return true
   }
-  adoptStandInTask(conn, row)
+  const adoption = adoptTaskIdOn(
+    conn,
+    { table: 'task', project: row.project, key: row.key, id: row.id },
+    'pull',
+  )
+  if (adoption.kind === 'refused') throw new HostedRowDataError(adoption.reason)
   const parentRecordId = parentTaskRecordId(conn, row)
   conn
     .query(
@@ -263,10 +268,12 @@ function applyDocument(conn: Database, row: HostedChanges['documents'][number]) 
   }
   const taskRecordId = requireChildTaskRecordId(conn, 'document', row)
   if (row.number === null)
-    throw new Error(`live task document ${row.id} for task ${row.task_key} has no number`)
+    throw new HostedRowDataError(
+      `live task document ${row.id} for task ${row.task_key} has no number`,
+    )
   const collision = otherTaskDocumentIdentityByNumber(conn, taskRecordId, row.number, row.id)
   if (collision) {
-    throw new Error(
+    throw new HostedRowDataError(
       `task document number collision: ${formatTaskDocumentLabel(row.task_key, row.number)} belongs to UUID ${collision}, not incoming UUID ${row.id}; run \`${PLATFORM_SLUG} task doc list ${row.task_key}\``,
     )
   }
@@ -404,10 +411,19 @@ export function applyHostedTaskRows(
   failureLabel = 'hosted task change',
 ) {
   let unsupportedSources = 0
+  let pendingTaskEdits = 0
   changes.tasks.forEach((row) => {
-    applySnapshotRow(conn, failureLabel, 'hub_task', row.id, row, (taskConn, taskRow) => {
-      if (!applyHostedTask(taskConn, taskRow)) unsupportedSources += 1
-    })
+    const result = applySnapshotRow(
+      conn,
+      failureLabel,
+      'hub_task',
+      row.id,
+      row,
+      (taskConn, taskRow) => {
+        if (!applyHostedTask(taskConn, taskRow)) unsupportedSources += 1
+      },
+    )
+    if (!row.deleted_at && result.kind === 'skipped') pendingTaskEdits += 1
   })
   if (unsupportedSources)
     console.error(
@@ -423,6 +439,7 @@ export function applyHostedTaskRows(
   changes.statusEvents.forEach((row) => {
     applySnapshotRow(conn, failureLabel, HOSTED_STATUS_EVENT_TABLE, row.id, row, applyStatusEvent)
   })
+  return { pendingTaskEdits }
 }
 
 function applySnapshotRow(
@@ -467,17 +484,17 @@ export function applyHostedTaskSnapshotRow(
   conn: Database,
   table: HostedTaskChangeTable,
   row: HostedChangeRow,
-): boolean {
-  return (
-    applySnapshotRow(
-      conn,
-      'hosted task change',
-      table,
-      row.id,
-      row,
-      hostedTaskChangeTables[table].apply as (conn: Database, row: never) => void,
-    ).kind !== 'skipped'
+): boolean | 'pending-edit' {
+  const result = applySnapshotRow(
+    conn,
+    'hosted task change',
+    table,
+    row.id,
+    row,
+    hostedTaskChangeTables[table].apply as (conn: Database, row: never) => void,
   )
+  if (result.kind !== 'skipped') return true
+  return row.deleted_at ? false : 'pending-edit'
 }
 
 export const HOSTED_TASK_CHANGE_TABLE_QUERY = (

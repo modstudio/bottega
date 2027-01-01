@@ -6,6 +6,7 @@ import {
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
 import { pullHostedChanges } from './hosted-change-cache.ts'
+import { hostedChangeQuarantineRows } from './hosted-change-quarantine.ts'
 import type { HostedAcknowledgement, HostedNote } from './hosted-notes.ts'
 import type { HostedSend } from './hosted-reports.ts'
 import { applyHostedAcknowledgement, applyHostedNote } from './note-cache.ts'
@@ -325,7 +326,7 @@ test('a cursor compare-and-set mismatch aborts the page', async () => {
   expect(stored('collect.hosted-record-changes.cursor')).toBe('concurrent')
 })
 
-test('a failed record change names its table and record id and keeps the original cause', async () => {
+test('a quarantined record change names its table, record id and cause', async () => {
   seedFeed()
   writeTransaction((conn) =>
     conn
@@ -336,47 +337,43 @@ test('a failed record change names its table and record id and keeps the origina
       .run(at, at),
   )
   const recordId = 'bad-document-record-id'
-  let thrown: unknown
-  try {
-    await pullHostedChanges({
-      ...options,
-      fetch: route({
-        feed: () =>
-          page('after', [
-            {
-              table: 'hub_task_document',
+  await pullHostedChanges({
+    ...options,
+    fetch: route({
+      feed: () =>
+        page('after', [
+          {
+            table: 'hub_task_document',
+            id: recordId,
+            space: 'space-one',
+            op: 'upsert',
+            row: {
               id: recordId,
-              space: 'space-one',
-              op: 'upsert',
-              row: {
-                id: recordId,
-                task_key: 'DEV-9',
-                task_id: 'task-for-bad-document',
-                project_name: 'one',
-                number: null,
-                role: null,
-                title: 'bad document',
-                body: '',
-                version: 'v1',
-                created_at: at,
-                updated_at: at,
-                deleted_at: null,
-              },
+              task_key: 'DEV-9',
+              task_id: 'task-for-bad-document',
+              project_name: 'one',
+              number: null,
+              role: null,
+              title: 'bad document',
+              body: '',
+              version: 'v1',
+              created_at: at,
+              updated_at: at,
+              deleted_at: null,
             },
-          ]),
-      }),
-      registeredProjects: registered,
-    })
-  } catch (error) {
-    thrown = error
-  }
-
-  expect(thrown).toBeInstanceOf(Error)
-  expect((thrown as Error).message).toContain(
-    `hosted task change hub_task_document ${recordId}: live task document ${recordId}`,
-  )
-  expect((thrown as Error).cause).toBeInstanceOf(Error)
-  expect(((thrown as Error).cause as Error).message).toContain('has no number')
+          },
+        ]),
+    }),
+    registeredProjects: registered,
+  })
+  expect(hostedChangeQuarantineRows(db())).toEqual([
+    expect.objectContaining({
+      table: 'hub_task_document',
+      rowId: recordId,
+      constraintError: expect.stringContaining('has no number'),
+    }),
+  ])
+  expect(stored('collect.hosted-record-changes.cursor')).toBe('after')
 })
 
 test('a 410 during follow restarts once from a fresh horizon', async () => {
@@ -873,34 +870,39 @@ test('a failed note parent fetch leaves the page and record cursor untouched', a
   expect(db().query('SELECT 1 FROM note_acknowledgement').get()).toBeNull()
 })
 
-test('a note collision refuses the record page and rolls back earlier family writes', async () => {
+test('a note collision is quarantined and valid changes apply', async () => {
   seedFeed()
   writeTransaction((conn) => applyHostedNote(conn, note({ id: otherNoteId })))
-  await expect(
-    pullHostedChanges({
-      ...options,
-      fetch: route({
-        feed: () =>
-          page('after', [
-            { table: 'hub_send', id: sendId, space: 'space-one', op: 'upsert', row: hostedSend() },
-            {
-              table: 'hub_note',
-              id: otherNoteId,
-              space: 'space-one',
-              op: 'upsert',
-              row: note({ id: otherNoteId, text: 'would roll back' }),
-            },
-            { table: 'hub_note', id: noteId, space: 'space-one', op: 'upsert', row: note() },
-          ]),
-      }),
-      registeredProjects: registered,
+  await pullHostedChanges({
+    ...options,
+    fetch: route({
+      feed: () =>
+        page('after', [
+          { table: 'hub_send', id: sendId, space: 'space-one', op: 'upsert', row: hostedSend() },
+          {
+            table: 'hub_note',
+            id: otherNoteId,
+            space: 'space-one',
+            op: 'upsert',
+            row: note({ id: otherNoteId, text: 'valid update' }),
+          },
+          { table: 'hub_note', id: noteId, space: 'space-one', op: 'upsert', row: note() },
+        ]),
     }),
-  ).rejects.toThrow('belongs to UUID')
-  expect(stored('collect.hosted-record-changes.cursor')).toBe('before')
-  expect(db().query('SELECT text FROM note WHERE record_id=?').get(otherNoteId)).toEqual({
-    text: 'remember this',
+    registeredProjects: registered,
   })
-  expect(db().query('SELECT 1 FROM send').get()).toBeNull()
+  expect(hostedChangeQuarantineRows(db())).toEqual([
+    expect.objectContaining({
+      table: 'hub_note',
+      rowId: noteId,
+      constraintError: expect.stringContaining('belongs to UUID'),
+    }),
+  ])
+  expect(stored('collect.hosted-record-changes.cursor')).toBe('after')
+  expect(db().query('SELECT text FROM note WHERE record_id=?').get(otherNoteId)).toEqual({
+    text: 'valid update',
+  })
+  expect(db().query('SELECT 1 FROM send').get()).not.toBeNull()
 })
 
 test('a later family failure preserves a family result committed by an earlier record-feed page', async () => {

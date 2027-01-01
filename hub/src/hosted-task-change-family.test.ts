@@ -2,7 +2,10 @@ import { beforeEach, expect, test } from 'bun:test'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
 import { pullHostedChanges } from './hosted-change-cache.ts'
-import { hostedChangeQuarantineRows } from './hosted-change-quarantine.ts'
+import {
+  hostedChangeQuarantineRows,
+  recordHostedChangeQuarantine,
+} from './hosted-change-quarantine.ts'
 import type { HostedTask } from './hosted-tasks.ts'
 import { queueHostedChange } from './outbox.ts'
 import { applyHostedTask } from './task-cache.ts'
@@ -473,26 +476,46 @@ test('a constraint-violating fetched parent is quarantined while an independent 
   )
 })
 
-test('a child without a live hosted parent is skipped while the record cursor advances', async () => {
-  seedFeed()
-  const report = await pullHostedChanges({
-    ...options,
-    fetch: route({
-      feed: () =>
-        page('after', [
-          {
-            table: 'hub_task_comment',
-            id: commentId,
-            space: 'space-one',
-            op: 'upsert',
-            row: taskComment(),
-          },
-        ]),
-      getTask: () => Response.json({ error: 'task not found' }, { status: 404 }),
-    }),
-    registeredProjects: registered,
-  })
-  expect(db().query('SELECT 1 FROM task_comment').get()).toBeNull()
-  expect(stored('collect.hosted-record-changes.cursor')).toBe('after')
-  expect(familyReport(report, 'task').absentParentSkipped).toBe(1)
-})
+test.each(['new quarantine', 'retained quarantine', 'only skip'] as const)(
+  'counts an absent-parent skip only if the child is not quarantined: %s',
+  async (scenario) => {
+    seedFeed()
+    const change = {
+      table: 'hub_task_comment',
+      id: commentId,
+      space: 'space-one',
+      op: 'upsert' as const,
+      row: taskComment(),
+    }
+    writeTransaction((conn) => {
+      if (scenario === 'retained quarantine') {
+        recordHostedChangeQuarantine(conn, 'task', 'space-one', change, 'missing parent', at)
+      }
+      if (scenario !== 'new quarantine') {
+        conn
+          .query(
+            "INSERT INTO hosted_outbox(id,table_name,row_id,operation,queued_at) VALUES (?,'hub_task_comment',?,'upsert',?)",
+          )
+          .run(Bun.randomUUIDv7(), commentId, at)
+      }
+    })
+    const report = await pullHostedChanges({
+      ...options,
+      fetch: route({
+        feed: () => page('after', [change]),
+        getTask: () => Response.json({ error: 'task not found' }, { status: 404 }),
+      }),
+      registeredProjects: registered,
+    })
+    const skipped = scenario === 'only skip'
+    expect(db().query('SELECT 1 FROM task_comment').get()).toBeNull()
+    expect(stored('collect.hosted-record-changes.cursor')).toBe('after')
+    expect(familyReport(report, 'task').absentParentSkipped).toBe(skipped ? 1 : 0)
+    expect(JSON.parse(stored('collect.hosted-record-changes.pending')!)).toEqual(
+      skipped ? ['task:space-one'] : [],
+    )
+    expect(hostedChangeQuarantineRows(db())).toEqual(
+      skipped ? [] : [expect.objectContaining({ rowId: commentId })],
+    )
+  },
+)

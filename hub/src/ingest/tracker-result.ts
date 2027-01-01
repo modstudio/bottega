@@ -1,4 +1,5 @@
 import {
+  type DeferredTrackerTask,
   dropUnregisteredTrackerCollectorStates,
   recordTrackerCollectorState,
 } from '../collector-leg-state.ts'
@@ -21,6 +22,7 @@ export type TrackerResult = {
   activity?: boolean
   skipped?: string
   error?: string
+  deferred?: DeferredTrackerTask[]
 }
 
 export function trackerLegError(results: TrackerResult[]): string | null {
@@ -43,7 +45,8 @@ export function finishTrackerResults(
   if (filled) out.push({ project: BACKFILL_RESULT, tasks: filled, changed: 0, activity: true })
   for (const result of out) {
     if (result.project === BACKFILL_RESULT) continue
-    recordTrackerCollectorState(result, at)
+    const error = recordTrackerCollectorState(result, at)
+    if (error) result.error = error
   }
   dropUnregisteredTrackerCollectorStates(registeredProjects)
   const successfulProjects = out.filter(successfulTrackerRead)
@@ -61,4 +64,30 @@ export function finishTrackerResults(
         .run(JSON.stringify(at)),
     )
   return out
+}
+
+export function ambiguousParentSummary(
+  observations: { observation: { ambiguousParentKeys: string[] } }[],
+  backfillKeys: string[],
+) {
+  const keys = [
+    ...new Set([
+      ...observations.flatMap(({ observation }) => observation.ambiguousParentKeys),
+      ...backfillKeys,
+    ]),
+  ].sort()
+  return { ambiguousParents: keys.length, ambiguousParentKeys: keys }
+}
+
+export function hostedTrackerIssues(
+  applied: { deferred?: DeferredTrackerTask[]; rejected: { id: string; reason: string }[] } | null,
+) {
+  return {
+    ...(applied?.deferred?.length ? { deferred: applied.deferred } : {}),
+    ...(applied?.rejected.length
+      ? {
+          error: `hosted tracker changes were refused: ${applied.rejected.map(({ id, reason }) => `${id}: ${reason}`).join('; ')}`,
+        }
+      : {}),
+  }
 }

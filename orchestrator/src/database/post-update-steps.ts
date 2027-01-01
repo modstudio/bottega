@@ -23,6 +23,11 @@ import {
   releaseHostedRowsAfterUpdate,
   retireDefaultProjectAfterUpdate,
 } from './hosted-row-release.ts'
+import {
+  MachineUpdateSyncError,
+  UPDATE_SYNC_EXIT_CODE,
+  verifyMachineUpdateSync,
+} from './machine-update-sync.ts'
 import { runPostPullStep } from './post-pull-step.ts'
 import { databaseOverrideFreeEnvironment } from './release-update.ts'
 
@@ -39,6 +44,7 @@ export type PostUpdateStep =
   | 'hosted-row-release'
   | 'default-project-retirement'
   | 'ssh-host-publish'
+  | 'verify-sync'
 
 const CHECKOUT_POST_UPDATE_STEPS: readonly PostUpdateStep[] = [
   'verify-main-checkout',
@@ -50,6 +56,7 @@ const CHECKOUT_POST_UPDATE_STEPS: readonly PostUpdateStep[] = [
   'hosted-row-release',
   'default-project-retirement',
   'ssh-host-publish',
+  'verify-sync',
 ]
 
 const DISTRIBUTION_POST_UPDATE_STEPS: readonly PostUpdateStep[] = [
@@ -58,6 +65,7 @@ const DISTRIBUTION_POST_UPDATE_STEPS: readonly PostUpdateStep[] = [
   'hosted-row-release',
   'default-project-retirement',
   'ssh-host-publish',
+  'verify-sync',
 ]
 
 /** Decide the complete ordered work owned by one update path. */
@@ -84,6 +92,7 @@ export type PostUpdateDependencies = {
   retireUnusedDefaultLocalProject?: () => Promise<boolean>
   storeAttachedToHostedRecord?: () => boolean
   recordSessionPresent?: () => boolean
+  verifySync?: typeof verifyMachineUpdateSync
   publishSshHost?: (retryCommand: string) => Promise<BestEffortSshPublishOutcome>
 }
 
@@ -173,6 +182,7 @@ export async function runPostUpdateSteps(
   const binary = checkout
     ? resolveInstallationPaths(checkout.checkout, {}).executable
     : realpathSync(process.execPath)
+  let collectionSince = Date.now()
   for (const step of postUpdateSteps(input.path)) {
     switch (step) {
       case 'verify-main-checkout':
@@ -202,6 +212,7 @@ export async function runPostUpdateSteps(
         )
         break
       case 'launch-agent-refresh':
+        collectionSince = Date.now()
         ;(deps.runLaunchAgentsRefreshVerb ?? runLaunchAgentsRefreshVerb)(
           binary,
           input.path === 'distribution',
@@ -219,6 +230,9 @@ export async function runPostUpdateSteps(
         break
       case 'ssh-host-publish':
         await publishSshHostAfterUpdate(presentation, deps.publishSshHost)
+        break
+      case 'verify-sync':
+        await (deps.verifySync ?? verifyMachineUpdateSync)(presentation, binary, collectionSince)
         break
       default: {
         const exhaustive: never = step
@@ -265,6 +279,8 @@ export function handoffPostUpdateSteps(input: HandoffPostUpdateInput): void {
     stdout: 'inherit',
     stderr: 'inherit',
   })
+  if (result.exitCode === UPDATE_SYNC_EXIT_CODE)
+    throw new MachineUpdateSyncError(`Retry with ${PLATFORM_SLUG} machine update`)
   if (result.exitCode !== 0) {
     throw new Error(`post-update steps failed with exit ${result.exitCode}; run ${argv.join(' ')}`)
   }

@@ -88,6 +88,24 @@ export function recordHostedChangeQuarantine(
     )
 }
 
+export function retainSkippedQuarantinedChange(
+  conn: Database,
+  feed: string,
+  spaceId: string,
+  change: HostedPreparedChange,
+): boolean {
+  const raw = JSON.stringify(change)
+  return (
+    conn
+      .query(
+        `UPDATE hosted_change_quarantine
+       SET sightings=sightings+(raw_change<>?),raw_change=?,last_quarantined_at=?
+       WHERE feed=? AND space_id=? AND table_name=? AND row_id=?`,
+      )
+      .run(raw, raw, new Date().toISOString(), feed, spaceId, change.table, change.id).changes > 0
+  )
+}
+
 export function clearHostedChangeQuarantine(
   conn: Database,
   feed: string,
@@ -129,22 +147,6 @@ export function hostedChangeQuarantineSummary(conn: Database): HostedChangeQuara
         }
       : null,
   }
-}
-
-export function isTaskSetAside(conn: Database, taskId: string): boolean {
-  return Boolean(
-    conn
-      .query(
-        `SELECT 1 FROM hosted_change_quarantine WHERE feed='task' AND table_name='hub_task' AND row_id=?`,
-      )
-      .get(taskId),
-  )
-}
-
-export function setAsideTaskRows(conn: Database): HostedChangeQuarantineRow[] {
-  return hostedChangeQuarantineRows(conn).filter(
-    (row) => row.feed === 'task' && row.table === 'hub_task',
-  )
 }
 
 /**

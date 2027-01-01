@@ -10,10 +10,10 @@ import {
 import { renderRemovalReport } from '../../shared/removal-report.ts'
 import { withMachineUpdateLockUnlessHeld } from '../../shared/update-lock.ts'
 import {
+  COLLECT_LEGS,
   type CollectLegResult,
   collectHostedOutboxOnce,
   collectIncremental,
-  collectLease,
   collectOnce,
   currentLiveWatcher,
   formatCollectLeaseRefusal,
@@ -23,6 +23,7 @@ import {
   watch,
   withLease,
 } from './collect.ts'
+import { collectionLeaseFacts } from './collect-lease-facts.ts'
 import { collectorLegStates, collectorLegView } from './collector-leg-state.ts'
 import {
   db,
@@ -65,7 +66,6 @@ import { startRevisionMonitor } from './service-revision.ts'
 import { hoursAgo } from './time.ts'
 
 /** The legs `--only` may name. */
-const COLLECT_LEGS = ['runs', 'transcripts', 'git', 'tasks']
 
 export async function collectOneShot(
   guard: import('./collect.ts').LeaseGuard | undefined,
@@ -210,21 +210,18 @@ function printRulingStats(days: number | undefined, spaceId?: string): void {
     )
 }
 
-function printCollectLease(json: boolean): void {
+async function printCollectLease(json: boolean): Promise<void> {
   requireDatabase()
-  const lease = collectLease()
-  if (lease && 'unreadable' in lease) {
+  const lease = await collectionLeaseFacts()
+  if ('unreadable' in lease) {
     console.error(
       `collect lease setting ${lease.key} cannot be parsed; inspect or delete that row in the hub store`,
     )
     process.exitCode = 1
     return
   }
-  const payload = lease
-    ? { free: false, ...lease }
-    : { free: true, holder: null, since: null, age: null, until: null }
-  if (json) console.log(JSON.stringify(payload))
-  else if (!lease) console.log('collect lease is free')
+  if (json) console.log(JSON.stringify(lease))
+  else if (lease.free) console.log('collect lease is free')
   else
     console.log(
       `collect lease held by ${lease.holder}; since ${lease.since ?? 'unknown'}; age ${lease.age ?? 'unknown'}ms; until ${lease.until}`,
@@ -293,7 +290,7 @@ function registerCollectionCommands(program: Command): void {
     .description('show the current collect lease without changing it')
     .option('--json', 'write the lease state as JSON')
     .action((options: { json?: boolean }) => {
-      printCollectLease(options.json ?? false)
+      return printCollectLease(options.json ?? false)
     })
   program
     .command('migrate')
@@ -310,7 +307,7 @@ function registerCollectionCommands(program: Command): void {
     .command('collect')
     .description('incrementally ingest every source into hub.db')
     .option('--since <ISO>', 'rebuild from the earliest source timestamp')
-    .option('--only <runs|transcripts|git|tasks>', 'source to ingest')
+    .option(`--only <${COLLECT_LEGS.join('|')}>`, 'source to ingest')
     .option('--watch', 'keep collecting on a clock; what launchd runs')
     .action(async (options: { since?: string; only?: string; watch?: boolean }) => {
       requireDatabase()

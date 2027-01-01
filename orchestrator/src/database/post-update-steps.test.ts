@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { CHECKOUT_CLI_BINARY_ENV } from '../../../shared/install-root.ts'
+import { UPDATE_SYNC_EXIT_CODE } from './machine-update-sync.ts'
 import {
   handoffPostUpdateSteps,
   postUpdateSteps,
@@ -24,6 +25,7 @@ test('post-update paths have one exact ordered step list', () => {
     'hosted-row-release',
     'default-project-retirement',
     'ssh-host-publish',
+    'verify-sync',
   ])
   expect(postUpdateSteps('distribution')).toEqual([
     'store-maintenance',
@@ -31,7 +33,19 @@ test('post-update paths have one exact ordered step list', () => {
     'hosted-row-release',
     'default-project-retirement',
     'ssh-host-publish',
+    'verify-sync',
   ])
+})
+
+test('a handoff whose sync is incomplete keeps its own exit code', () => {
+  expect(() =>
+    handoffPostUpdateSteps({
+      binary: checkoutBinary,
+      path: { path: 'checkout', checkout: '/checkout', branch: 'main', beforePull: 'abc123' },
+      presentation: { log: () => {} },
+      spawn: () => ({ exitCode: UPDATE_SYNC_EXIT_CODE }),
+    }),
+  ).toThrow(expect.objectContaining({ exitCode: UPDATE_SYNC_EXIT_CODE }))
 })
 
 test('post-update handoff failures name the exact checkout and distribution rerun commands', () => {
@@ -104,6 +118,9 @@ test('checkout post-update adapter runs every step in decision order', async () 
         events.push('retire')
         return false
       },
+      verifySync: async () => {
+        events.push('verify sync')
+      },
       publishSshHost: async () => {
         events.push('publish')
         return { status: 'published', message: 'published' }
@@ -121,6 +138,7 @@ test('checkout post-update adapter runs every step in decision order', async () 
     'retire',
     'publish',
     'log:published',
+    'verify sync',
   ])
 })
 
@@ -135,6 +153,7 @@ test('only distribution post-update requests long-running service restarts', asy
     releaseHostedRows: async () => {},
     recordSessionPresent: () => false,
     storeAttachedToHostedRecord: () => false,
+    verifySync: async () => {},
     publishSshHost: async () => ({ status: 'unchanged' as const, message: 'unchanged' }),
   }
   await runPostUpdateSteps(
@@ -178,6 +197,7 @@ test('post-update store maintenance logs and continues', async () => {
       },
       recordSessionPresent: () => false,
       storeAttachedToHostedRecord: () => false,
+      verifySync: async () => {},
       publishSshHost: async () => ({ status: 'unchanged', message: 'unchanged' }),
     },
   )

@@ -13,14 +13,19 @@ import { createTaskDocument, getTaskDocument } from './task-document.ts'
 const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
 
 let parentCaller: string | undefined
+let keyStore: string | undefined
 
 beforeEach(() => {
   resetFixtureStore()
+  keyStore = process.env.BOTTEGA_KEYSTORE
+  process.env.BOTTEGA_KEYSTORE = 'file'
   parentCaller = process.env[CALLER_ENVIRONMENT_KEY]
   delete process.env[CALLER_ENVIRONMENT_KEY]
 })
 
 afterEach(() => {
+  if (keyStore === undefined) delete process.env.BOTTEGA_KEYSTORE
+  else process.env.BOTTEGA_KEYSTORE = keyStore
   if (parentCaller === undefined) delete process.env[CALLER_ENVIRONMENT_KEY]
   else process.env[CALLER_ENVIRONMENT_KEY] = parentCaller
 })
@@ -62,6 +67,12 @@ test('lease JSON reports a free store through the read-only command', async () =
       since: null,
       age: null,
       until: null,
+      watcher: null,
+      revision: null,
+      expectedCollectors: ['runs', 'transcripts', 'git', 'tasks'],
+      skippedCollectors: [
+        { project: 'alpha', reason: 'no alpha/mcp/url and alpha/mcp/token in the config store' },
+      ],
     })
   } finally {
     log.mockRestore()
@@ -81,6 +92,13 @@ function command(root: Command, ...path: string[]): Command {
     return child
   }, root)
 }
+
+test('collect help lists the local source names accepted by --only', () => {
+  const collect = command(createHubProgram(), 'collect')
+  expect(collect.options.find(({ long }) => long === '--only')?.flags).toBe(
+    '--only <runs|transcripts|git|tasks>',
+  )
+})
 
 test('Commander binds scalar, repeatable, and presence options without losing targets', async () => {
   const duplicateCases = [

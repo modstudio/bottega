@@ -331,7 +331,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/collector-leg-state.ts',
     allowed: [
-      '@bottega/hub-views/work-summary',
+      '../../shared/collector-command-schema.ts',
       '../../shared/collector-leg-source.ts',
       './collect-slow-health.ts',
       './db.ts',
@@ -792,6 +792,19 @@ export const hubModuleSpecs = [
     allowed: ['commander'],
   },
   {
+    file: 'hub/src/collect-lease-facts.ts',
+    allowed: [
+      '../../shared/collector-command-schema.ts',
+      '../../shared/collector-leg-source.ts',
+      '../../shared/hosted-url.ts',
+      './collect.ts',
+      './ingest/trackers.ts',
+      './projects.ts',
+      './service-revision.ts',
+      './store-lease.ts',
+    ],
+  },
+  {
     file: 'hub/src/core-cli.ts',
     allowed: [
       '../../shared/brand.ts',
@@ -801,6 +814,7 @@ export const hubModuleSpecs = [
       '../../shared/question-vocabulary.ts',
       '../../shared/removal-report.ts',
       '../../shared/update-lock.ts',
+      './collect-lease-facts.ts',
       './collect.ts',
       './collector-leg-state.ts',
       './db.ts',

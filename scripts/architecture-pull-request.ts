@@ -318,6 +318,7 @@ export const pullRequestModuleSpecs = [
       '../../../shared/self-spawn.ts',
       '../database/db.ts',
       '../database/machine-update-mover.ts',
+      '../database/machine-update-sync.ts',
       '../project/projects.ts',
       '../release/release-entry-closure.ts',
       '../release/release-required.ts',

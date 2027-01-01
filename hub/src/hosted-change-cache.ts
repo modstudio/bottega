@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import { type Database, SQLiteError } from 'bun:sqlite'
 import { HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { db, writeTransaction } from './db.ts'
 import {
@@ -9,10 +9,13 @@ import {
   type HostedPreparedChange,
   type HostedPreparedChangePage,
   type HostedPreparedPage,
+  HostedRowDataError,
 } from './hosted-change-family.ts'
 import {
   clearHostedChangeQuarantine,
+  hostedChangeQuarantineRows,
   recordHostedChangeQuarantine,
+  retainSkippedQuarantinedChange,
 } from './hosted-change-quarantine.ts'
 import type { HostedAcknowledgement, HostedNote } from './hosted-notes.ts'
 import { createHostedSendChangeFamily } from './hosted-send-change-family.ts'
@@ -169,7 +172,7 @@ function applyOneChangeUnchecked(
   spaceId: string,
   family: HostedChangeFamily,
   counts: SpaceCounts,
-): boolean {
+): boolean | 'pending-edit' {
   if (!family.accepts(change.table)) return false
   if (
     change.op === 'upsert' &&
@@ -181,7 +184,7 @@ function applyOneChangeUnchecked(
   const pending = pendingHostedEdit(conn, change.table, change.id)
   if (change.op !== 'delete' && pendingEditSkipsPull(pending)) {
     counts.upsertsNoop += 1
-    return false
+    return 'pending-edit'
   }
   if (change.op === 'delete') {
     return applyDeleteChange(conn, change, spaceId, family, counts)
@@ -225,7 +228,7 @@ function applyOneChange(
   spaceId: string,
   family: HostedChangeFamily,
   counts: SpaceCounts,
-): boolean {
+): boolean | 'pending-edit' {
   return applyHostedRow(family.failureLabel, change.table, change.id, () =>
     applyOneChangeUnchecked(conn, change, spaceId, family, counts),
   )
@@ -384,13 +387,14 @@ const pair = (name: FamilyName, space: string) => `${name}:${space}`
 const snapshotCursorKey = (feed: FeedFamily, space: string) =>
   `collect.hosted-record-changes.snapshot.${feed.name}.${space}`
 
-function sqliteConstraintError(cause: unknown): Error | null {
+function rowDataError(cause: unknown): Error | null {
   let current = cause
   const seen = new Set<unknown>()
   while (current instanceof Error && !seen.has(current)) {
     seen.add(current)
-    const code = (current as Error & { code?: unknown }).code
-    if (typeof code === 'string' && code.startsWith('SQLITE_CONSTRAINT')) return current
+    if (current instanceof HostedRowDataError) return current
+    if (current instanceof SQLiteError && current.code?.startsWith('SQLITE_CONSTRAINT'))
+      return current
     current = current.cause
   }
   return null
@@ -401,8 +405,8 @@ function applyFeedChange(
   feed: FeedFamily,
   change: HostedRecordChange,
   counts: SpaceCounts,
-): void {
-  applyQuarantinableRow(conn, feed.name, change.space, change, (rowConn) =>
+) {
+  return applyQuarantinableRow(conn, feed.name, change.space, change, (rowConn) =>
     applyOneChange(rowConn, change, change.space, feed.family, counts),
   )
 }
@@ -412,16 +416,19 @@ function applyQuarantinableRow(
   feed: FamilyName,
   space: string,
   change: HostedPreparedChange,
-  apply: (conn: Database) => boolean,
-): boolean {
+  apply: (conn: Database) => boolean | 'pending-edit',
+) {
   conn.exec('SAVEPOINT hosted_change_row')
   try {
-    const wrote = apply(conn)
-    if (wrote) clearHostedChangeQuarantine(conn, feed, space, change)
+    const result = apply(conn)
+    const retained =
+      result === 'pending-edit' ? retainSkippedQuarantinedChange(conn, feed, space, change) : false
+    if (result !== 'pending-edit') clearHostedChangeQuarantine(conn, feed, space, change)
     conn.exec('RELEASE SAVEPOINT hosted_change_row')
-    return false
+    if (retained) return 'quarantined'
+    return result === true ? 'applied' : 'skipped'
   } catch (cause) {
-    const constraint = sqliteConstraintError(cause)
+    const constraint = rowDataError(cause)
     conn.exec('ROLLBACK TO SAVEPOINT hosted_change_row')
     if (!constraint) {
       conn.exec('RELEASE SAVEPOINT hosted_change_row')
@@ -429,7 +436,7 @@ function applyQuarantinableRow(
     }
     recordHostedChangeQuarantine(conn, feed, space, change, constraint.message)
     conn.exec('RELEASE SAVEPOINT hosted_change_row')
-    return true
+    return 'quarantined'
   }
 }
 
@@ -451,12 +458,7 @@ function feedFamilies(
   }))
 }
 
-async function runFullPull(
-  feed: FeedFamily,
-  space: string,
-  shared: PullOptions,
-  onWaiting: () => void = () => {},
-) {
+async function runFullPull(feed: FeedFamily, space: string, shared: PullOptions) {
   const key = snapshotCursorKey(feed, space)
   const beganKey = `${key}.began`
   let cursor = setting(key) ?? null
@@ -471,10 +473,8 @@ async function runFullPull(
     if (page.more && page.cursor === cursor)
       throw new Error('hosted snapshot cursor did not advance')
     writeTransaction((conn) => {
-      for (const action of page.apply) {
-        if (feed.family.waitsOnSetAsideTask?.(conn, action.change)) onWaiting()
-        else applyQuarantinableRow(conn, feed.name, space, action.change, action.apply)
-      }
+      for (const action of page.apply)
+        applyQuarantinableRow(conn, feed.name, space, action.change, action.apply)
       if (page.more) {
         putSetting(conn, key, page.cursor)
         if (began) putSetting(conn, beganKey, began)
@@ -511,7 +511,10 @@ function applyPreparedRows(
   const quarantinedDependents = new Set<string>()
   for (const space of feed.spaces) {
     for (const action of prepared.get(pair(feed.name, space))!.apply) {
-      if (!applyQuarantinableRow(conn, feed.name, space, action.change, action.apply)) continue
+      if (
+        applyQuarantinableRow(conn, feed.name, space, action.change, action.apply) !== 'quarantined'
+      )
+        continue
       for (const dependent of action.skipOnQuarantine ?? []) quarantinedDependents.add(dependent)
     }
   }
@@ -567,14 +570,15 @@ async function applyFeedPage(
       for (const { change } of ordered) {
         const familyCounts = countFor(counts, feed.name, change.space)
         const prep = prepared.get(pair(feed.name, change.space))!
+        const outcome = applyFeedChange(conn, feed, change, familyCounts)
+        const child = `${change.table}:${change.id}`
         if (
-          prep.skippedForAbsentParent.has(`${change.table}:${change.id}`) ||
-          quarantinedParentDependents.has(`${change.table}:${change.id}`) ||
-          feed.family.waitsOnSetAsideTask?.(conn, change)
+          outcome === 'skipped' &&
+          (prep.skippedForAbsentParent.has(child) || quarantinedParentDependents.has(child))
         ) {
           familyCounts.absentParentSkipped += 1
           pending.add(pair(feed.name, change.space))
-        } else applyFeedChange(conn, feed, change, familyCounts)
+        }
       }
     }
     putSetting(conn, FEED_PENDING, JSON.stringify([...pending].sort()))
@@ -593,7 +597,7 @@ type FeedPass = {
   preparationFailures: string[]
 }
 
-/** Pairs owed a full pull: still pending, new to the pull set, or holding a task that can apply. */
+/** Pairs owed a full pull: still pending, or new to the pull set. */
 function pendingPulls(families: FeedFamily[], previous: Record<string, string[]>): Set<string> {
   const validPairs = new Set(
     families.flatMap((feed) => feed.spaces.map((space) => pair(feed.name, space))),
@@ -601,12 +605,9 @@ function pendingPulls(families: FeedFamily[], previous: Record<string, string[]>
   const pending = new Set(
     jsonSetting<string[]>(FEED_PENDING, []).filter((value) => validPairs.has(value)),
   )
-  for (const feed of families) {
-    const retry = new Set(feed.family.retrySpaces?.(db()) ?? [])
+  for (const feed of families)
     for (const space of feed.spaces)
-      if (!(previous[feed.name] ?? []).includes(space) || retry.has(space))
-        pending.add(pair(feed.name, space))
-  }
+      if (!(previous[feed.name] ?? []).includes(space)) pending.add(pair(feed.name, space))
   return pending
 }
 
@@ -664,9 +665,7 @@ async function runPendingPulls(pass: FeedPass): Promise<string[]> {
     const space = value.slice(split + 1)
     const feed = pass.families.find((item) => item.name === name)!
     try {
-      await runFullPull(feed, space, pass.shared, () => {
-        countFor(pass.counts, name, space).absentParentSkipped += 1
-      })
+      await runFullPull(feed, space, pass.shared)
       pass.pending.delete(value)
       writeTransaction((conn) =>
         putSetting(conn, FEED_PENDING, JSON.stringify([...pass.pending].sort())),
@@ -729,8 +728,45 @@ function finishFeed(pass: FeedPass): HostedChangesReport {
   }
 }
 
+const MAX_QUARANTINE_RETRIES_PER_PASS = 256
+
+function quarantineRetries(pass: FeedPass) {
+  return hostedChangeQuarantineRows(db())
+    .flatMap((row) => {
+      const feed = pass.families.find(
+        (entry) => entry.name === row.feed && entry.spaces.includes(row.spaceId),
+      )
+      return feed ? [{ row, feed }] : []
+    })
+    .sort((a, b) => a.row.lastQuarantinedAt.localeCompare(b.row.lastQuarantinedAt))
+    .slice(0, MAX_QUARANTINE_RETRIES_PER_PASS)
+    .sort(
+      (a, b) =>
+        a.feed.name.localeCompare(b.feed.name) ||
+        a.feed.family.tableOrder(a.row.table) - b.feed.family.tableOrder(b.row.table),
+    )
+}
+
+function retryQuarantinedRows(pass: FeedPass, candidates: ReturnType<typeof quarantineRetries>) {
+  if (!candidates.length) return
+  writeTransaction((conn) => {
+    const sightings = new Map(
+      hostedChangeQuarantineRows(conn).map((row) => [row.id, row.sightings]),
+    )
+    for (const { row, feed } of candidates) {
+      if (sightings.get(row.id) !== row.sightings) continue
+      const change = JSON.parse(row.rawChange) as HostedPreparedChange
+      const counts = countFor(pass.counts, feed.name, row.spaceId)
+      applyQuarantinableRow(conn, feed.name, row.spaceId, change, (rowConn) =>
+        applyOneChange(rowConn, change, row.spaceId, feed.family, counts),
+      )
+    }
+  })
+}
+
 export async function pullHostedChanges(options: PullOptions = {}): Promise<HostedChangesReport> {
   const pass = await prepareFeedPass(options)
+  const candidates = quarantineRetries(pass)
   let restarted = false
   for (;;) {
     await establishFeedCursor(pass)
@@ -741,6 +777,7 @@ export async function pullHostedChanges(options: PullOptions = {}): Promise<Host
       restarted = true
       continue
     }
+    retryQuarantinedRows(pass, candidates)
     const result = finishFeed(pass)
     if (failures.length) throw new Error(`hosted full pulls failed: ${failures.join('; ')}`)
     return result
