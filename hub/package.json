@@ -10,7 +10,7 @@
     "report-deliver": "bun src/report-delivery-cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test --isolate --path-ignore-patterns 'data/**'",
-    "test:postgres": "bun scripts/test-postgres-evidence.ts && bun test ./src/friction-report/hosted.test.ts"
+    "test:postgres": "bun scripts/test-postgres-evidence.ts && bun test ./src/friction-report/hosted.test.ts ./src/hosted-push-changes-status-event.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-sesv2": "^3.1154.0",

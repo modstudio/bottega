@@ -3,9 +3,11 @@ import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
 import { type BoundedResult, startBounded } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolveHostedUrl } from '../../../shared/hosted-url.ts'
+import { tracedRecordFetch } from '../../../shared/record-call-trace.ts'
+import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
 import { recordSessionPresent } from '../record/record-session.ts'
 
-export const UPDATE_SYNC_EXIT_CODE = 76
+export const UPDATE_SYNC_EXIT_CODE = 78
 const UPDATE_SYNC_BOUND_MS = 5 * 60_000
 const PROGRESS_INTERVAL_MS = 60_000
 const POLL_INTERVAL_MS = 5_000
@@ -67,9 +69,11 @@ function collectorOutcome(leg: Collector | undefined, source: string, checked: b
 
 async function hostedReachable(base: string): Promise<boolean> {
   try {
-    const response = await hostedApiFetch(new URL('/v1/tasks/identity', base), {
-      signal: AbortSignal.timeout(POLL_INTERVAL_MS),
-    })
+    const response = await tracedRecordFetch(
+      new URL('/v1/tasks/identity', base).href,
+      { signal: AbortSignal.timeout(POLL_INTERVAL_MS), headers: recordRequestHeaders({}) },
+      hostedApiFetch,
+    )
     await response.body?.cancel()
     return ![502, 503, 504].includes(response.status)
   } catch {

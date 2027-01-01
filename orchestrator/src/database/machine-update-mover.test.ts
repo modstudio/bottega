@@ -9,6 +9,7 @@ import {
   routeMainCheckoutMove,
   throwMainCheckoutUpdateFailure,
 } from './machine-update-mover.ts'
+import { UPDATE_SYNC_EXIT_CODE } from './machine-update-sync.ts'
 
 test('the main-checkout mover names main binary and drops installation and database overrides', () => {
   const projectPath = '/registered/main'
@@ -36,6 +37,12 @@ test('the main-checkout mover has one failure presentation', () => {
     `${PLATFORM_SLUG} machine update exited 9`,
   )
   expect(() => throwMainCheckoutUpdateFailure({ exitCode: 0, output: '' })).not.toThrow()
+  expect(() =>
+    throwMainCheckoutUpdateFailure({
+      exitCode: UPDATE_SYNC_EXIT_CODE,
+      output: 'code is updated, sync is incomplete',
+    }),
+  ).not.toThrow()
 })
 
 test('only a non-embedded platform checkout moves the running installation', () => {

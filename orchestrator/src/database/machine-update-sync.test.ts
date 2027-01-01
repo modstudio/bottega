@@ -8,6 +8,7 @@ function verify(options: {
   hasSession?: boolean
   reachable?: boolean
   watcher?: boolean
+  currentRevision?: boolean
   fail?: boolean
   fresh?: boolean
   quarantinedRows?: number
@@ -31,7 +32,9 @@ function verify(options: {
           ? {
               expectedCollectors: ['hosted changes'],
               watcher: options.watcher ? { holder: 'collect:12' } : null,
-              revision: options.watcher ? { current: true, startedAt: observed } : null,
+              revision: options.watcher
+                ? { current: options.currentRevision ?? true, startedAt: observed }
+                : null,
             }
           : [
               {
@@ -103,3 +106,10 @@ test.each([false, true])(
     expect(output.filter((line) => line.startsWith('Waiting'))).toHaveLength(5)
   },
 )
+
+test('fresh readings from an old watcher do not prove the installed code', async () => {
+  const { run, commands, output } = verify({ watcher: true, currentRevision: false })
+  await run
+  expect(commands).not.toContain('pull')
+  expect(output.at(-1)).toContain('hosted changes: not checked yet')
+})

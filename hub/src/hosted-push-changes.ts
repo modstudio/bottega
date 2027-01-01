@@ -264,10 +264,11 @@ export function decideHostedCommentPush(
 }
 
 async function statusEventEquals(tx: SQL, identity: TaskIdentity, row: PushedStatusEvent) {
+  const taskId = await taskIdFor(tx, identity.spaceId, row.task_key, row.task_id)
   const matches = (await tx`SELECT 1 FROM hub_task_status_event
     WHERE id=${row.id}::uuid AND space_id=${identity.spaceId}::uuid
       AND project_name=${row.project_name} AND task_key=${row.task_key}
-      AND task_id IS NOT DISTINCT FROM ${row.task_id}::uuid
+      AND task_id IS NOT DISTINCT FROM ${taskId}::uuid
       AND project_id IS NOT DISTINCT FROM COALESCE(${row.projectId}::uuid,project_id)
       AND (
         (at=${row.at}::timestamptz AND created_at=${row.created_at}::timestamptz

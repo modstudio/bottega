@@ -102,6 +102,8 @@ export const databaseModules: ArchitectureModule[] = [
     '../../../shared/bounded-process.ts',
     '../../../shared/brand.ts',
     '../../../shared/hosted-url.ts',
+    '../../../shared/record-call-trace.ts',
+    '../../../shared/record-request-headers.ts',
     '../record/record-session.ts',
   ]),
   module('orchestrator/src/database/post-update-steps.ts', [

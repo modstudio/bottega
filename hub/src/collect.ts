@@ -1071,12 +1071,12 @@ export function watch(
       outboxSchedule: HostedOutboxDrainSchedule<HostedOutboxReport> | null,
     ) => Promise<CollectCycleResult>,
     cycle: Exclude<WatchRunningCycle, null>,
-    heartbeat = false,
   ) => {
     if (stopping || running !== null) return false
     if (!attemptWatcherStoreAccess(() => acquire(holder), false, onError)) return false
     running = cycle
-    if (heartbeat) attemptWatcherStoreAccess(() => writeWatcherAlive(holder), undefined, onError)
+    if (cycle !== 'slow')
+      attemptWatcherStoreAccess(() => writeWatcherAlive(holder), undefined, onError)
     void (async () => {
       try {
         const result = await holdAndRenewLease(
@@ -1121,10 +1121,10 @@ export function watch(
   // `fast` and skip the initial tracker pass. Keep both initial legs under the
   // same guard so scheduling starts with a real observation.
   const initial = dependencies.initial ?? initialWatchWork(deliveryOffReason, outboxSchedule)
-  let initialOwed = !startCycle(initial, 'initial', true)
+  let initialOwed = !startCycle(initial, 'initial')
   dispatch = (tick) => {
     if (initialOwed) {
-      initialOwed = !startCycle(initial, 'initial', true)
+      initialOwed = !startCycle(initial, 'initial')
       return
     }
     const decision = watchCycleDecision({ running, slowOwed, tick, stopping })
@@ -1134,11 +1134,7 @@ export function watch(
         refreshWatcherAliveIfHeld(holder, onError, currentLeaseHolder)
       return
     }
-    const started = startCycle(
-      decision.run === 'fast' ? fast : slow,
-      decision.run,
-      decision.run === 'fast',
-    )
+    const started = startCycle(decision.run === 'fast' ? fast : slow, decision.run)
     if (!started && decision.run === 'slow') slowOwed = true
   }
   const a = setInterval(() => dispatch('fast'), FAST_MS)

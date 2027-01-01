@@ -88,6 +88,22 @@ export function recordHostedChangeQuarantine(
     )
 }
 
+export function retainSkippedQuarantinedChange(
+  conn: Database,
+  feed: string,
+  spaceId: string,
+  change: HostedPreparedChange,
+): void {
+  const raw = JSON.stringify(change)
+  conn
+    .query(
+      `UPDATE hosted_change_quarantine
+       SET sightings=sightings+(raw_change<>?),raw_change=?,last_quarantined_at=?
+       WHERE feed=? AND space_id=? AND table_name=? AND row_id=?`,
+    )
+    .run(raw, raw, new Date().toISOString(), feed, spaceId, change.table, change.id)
+}
+
 export function clearHostedChangeQuarantine(
   conn: Database,
   feed: string,

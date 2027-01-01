@@ -62,6 +62,9 @@ test('lease JSON reports a free store through the read-only command', async () =
       since: null,
       age: null,
       until: null,
+      watcher: null,
+      revision: null,
+      expectedCollectors: expect.arrayContaining(['runs', 'transcripts', 'git', 'tasks']),
     })
   } finally {
     log.mockRestore()

@@ -15,6 +15,7 @@ import {
   clearHostedChangeQuarantine,
   hostedChangeQuarantineRows,
   recordHostedChangeQuarantine,
+  retainSkippedQuarantinedChange,
 } from './hosted-change-quarantine.ts'
 import type { HostedAcknowledgement, HostedNote } from './hosted-notes.ts'
 import { createHostedSendChangeFamily } from './hosted-send-change-family.ts'
@@ -421,6 +422,7 @@ function applyQuarantinableRow(
   try {
     const wrote = apply(conn)
     if (wrote) clearHostedChangeQuarantine(conn, feed, space, change)
+    else retainSkippedQuarantinedChange(conn, feed, space, change)
     conn.exec('RELEASE SAVEPOINT hosted_change_row')
     return false
   } catch (cause) {

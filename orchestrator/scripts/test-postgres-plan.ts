@@ -344,19 +344,6 @@ function recordLegs({ port, container }: Fixture): Leg[] {
       },
     ),
     leg(
-      'hubStatusEventObservation',
-      [
-        'bun',
-        '--cwd',
-        '../hub',
-        'test',
-        '--timeout',
-        '30000',
-        './src/hosted-push-changes-status-event.test.ts',
-      ],
-      { BOTTEGA_TEST_POSTGRES_URL: `postgres://postgres:postgres@127.0.0.1:${port}/postgres` },
-    ),
-    leg(
       'docCreateCollision',
       ['bun', 'test', '--timeout', '30000', 'src/record/record-docs-create-collision.test.ts'],
       {
