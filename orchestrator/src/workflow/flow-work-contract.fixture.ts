@@ -70,6 +70,7 @@ function loadWork({ database, pin }: WorkFixturePorts, project: string, slug: st
       docs: { protocol: 'orch-docs' },
       flowTrial: true,
       autonomy: { 'ship-to': 'trunk' },
+      trunk: 'main',
       gate: 'true',
       release: { rungs: [], mergeMethod: 'squash', requiredChecks: [] },
     }),
@@ -596,10 +597,11 @@ function workChildContract(project: string, withFixture: WithWorkFixture) {
       const work = workFixture(fixture, project, workflowSlug)
       const reader = taskReader()
       const { task: epic } = await reader.show(work.key)
+      const childRecordId = newRecordId()
       const child = {
         ...epic,
-        key: 'DEV-402',
-        record_id: newRecordId(),
+        key: `DEV-${Number.parseInt(childRecordId.slice(-12), 16)}`,
+        record_id: childRecordId,
         parent_key: epic.key,
         status: 'open',
         status_category: 'open',

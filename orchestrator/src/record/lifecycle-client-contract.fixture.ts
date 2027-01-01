@@ -100,7 +100,7 @@ export function lifecycleClientContract(
     fault,
   })
   flowCommandContract(
-    client,
+    () => ({ ...client(), ...hostedText, ...hostedQuestions }),
     project,
     seed,
     expire,
