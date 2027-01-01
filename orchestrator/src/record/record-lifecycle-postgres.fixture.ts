@@ -59,6 +59,7 @@ export function postgresFlowText(
   seed: typeof succeeds,
 ): HostedFlowTextFixture {
   return {
+    spaceId: tenant.spaceId,
     async readTaskFlowText(id) {
       try {
         return hostedTaskFlowTextByIdSchema.parse(await readRecordTaskFlowText({ ...tenant, id }))

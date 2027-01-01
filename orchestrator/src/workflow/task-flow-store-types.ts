@@ -143,6 +143,8 @@ export type TaskFlowTextRow = {
   created_at?: string
 }
 export type TaskFlowTextBodyRow = Omit<TaskFlowTextRow, 'id'>
+/** What a saved text belongs to: the local store knows its project, the record its space. */
+export type TaskFlowTextOwner = { project: string } | { space: string }
 /** The link from a workflow text to the task document that copied it. */
 export type TaskFlowTextCopyRow = {
   cursor_record_id: string

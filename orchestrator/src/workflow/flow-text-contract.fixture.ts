@@ -1,14 +1,21 @@
 import type { Database } from 'bun:sqlite'
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { installRecordApiClient } from '../../test/fixtures/record-api.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
+import * as databaseModule from '../database/db.ts'
 import { fixtureProjectRecordId, migratedTestDatabase } from '../database/test-database.fixture.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
+import { identity } from '../record/record-api-identity.fixture.ts'
 import { resolveCarriedAttachments } from '../run/run-carried-attachments.ts'
 import { open, seedDefinitions, setupHosted } from './flow-command-contract.fixture.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import { showWorkflowText, workflowTextAttachmentToken } from './workflow-text.ts'
+import { showWorkflowTextCommand } from './workflow-text-commands.ts'
 
 const session = 'flow-text-owner'
 const destination = { destinationSpaceId: '' }
@@ -16,6 +23,7 @@ const legacy = { cursor: 3151, stepSlug: 'legacy-step', body: 'Text saved on an 
 type Pin = Parameters<typeof seedDefinitions>[1]
 type LegacyText = typeof legacy & { id: string }
 export type HostedFlowTextFixture = {
+  spaceId: string
   readTaskFlowText: NonNullable<RecordTaskFlowClient['readTaskFlowText']>
   seedLegacyText: (pin: Pin, text: LegacyText) => void
 }
@@ -47,41 +55,42 @@ function seedLegacyText(d: Database, pin: Pin, text: LegacyText) {
   )
 }
 
-export function flowTextContract(input: {
+type FlowTextContract = {
   client: () => RecordLifecycleClient
   projectId: () => string
   seed: () => Pin
   local?: () => Database
   hosted?: HostedFlowTextFixture
-}) {
-  const withText = async (
-    key: string,
-    use: (
-      fixture: Awaited<ReturnType<typeof saveFlowText>> & { d: Database; pin: Pin },
-    ) => Promise<void>,
-  ) => {
-    const d = input.local?.() ?? migratedTestDatabase()
-    try {
-      const record = input.client()
-      const projectId = input.projectId()
-      const pin = input.seed()
-      d.run("UPDATE project SET name='fixture', stack='bun' WHERE record_id=?", [
-        fixtureProjectRecordId(d),
-      ])
-      seedDefinitions(d, pin)
-      if (input.hosted)
-        setupHosted(
-          d,
-          projectId,
-          { ...record, readTaskFlowText: input.hosted.readTaskFlowText },
-          [],
-        )
-      await use({ d, pin, ...(await saveFlowText(record, projectId, pin, key)) })
-    } finally {
-      if (input.hosted) installRecordApiClient(null)
-      if (!input.local) d.close()
-    }
+}
+
+async function withFlowText(
+  input: FlowTextContract,
+  key: string,
+  use: (
+    fixture: Awaited<ReturnType<typeof saveFlowText>> & { d: Database; pin: Pin },
+  ) => Promise<void>,
+): Promise<void> {
+  const d = input.local?.() ?? migratedTestDatabase()
+  try {
+    const record = input.client()
+    const projectId = input.projectId()
+    const pin = input.seed()
+    d.run("UPDATE project SET name='fixture', stack='bun' WHERE record_id=?", [
+      fixtureProjectRecordId(d),
+    ])
+    seedDefinitions(d, pin)
+    if (input.hosted)
+      setupHosted(d, projectId, { ...record, readTaskFlowText: input.hosted.readTaskFlowText }, [])
+    await use({ d, pin, ...(await saveFlowText(record, projectId, pin, key)) })
+  } finally {
+    if (input.hosted) installRecordApiClient(null)
+    if (!input.local) d.close()
   }
+}
+
+export function flowTextContract(input: FlowTextContract) {
+  const withText = (key: string, use: Parameters<typeof withFlowText>[2]) =>
+    withFlowText(input, key, use)
 
   test('shows live and moved flow text by reference beside old cursor text', async () => {
     await withText('DEV-3151-FLOW-TEXT', async ({ d, pin, changeId, number, text, move }) => {
@@ -107,8 +116,13 @@ export function flowTextContract(input: {
         cursor_record_id: changeId,
         created_at: text.createdAt,
       })
+      const owner = input.hosted ? { space: input.hosted.spaceId } : { project: 'fixture' }
+      expect(await reads.textOwner(text.id)).toEqual(owner)
       const documentReference = 'DEV-3151-FLOW-TEXT/1'
       await move(documentReference)
+      expect(await reads.textOwner(text.id)).toEqual(owner)
+      expect(await reads.textOwner(oldText.id)).toEqual(owner)
+      expect(await reads.textOwner(newRecordId())).toBeNull()
       expect(await showWorkflowText(text.id, d)).toEqual({
         kind: 'redirect',
         id: text.id,
@@ -119,6 +133,49 @@ export function flowTextContract(input: {
         task_document_reference: documentReference,
       })
       expect(await showWorkflowText(oldText.id, d)).toEqual({ kind: 'live', ...oldText })
+    })
+  })
+
+  test('checks a requested space against the owner of flow text', async () => {
+    await withText('DEV-3151-TEXT-SPACE', async ({ d, text, move }) => {
+      d.run('UPDATE project SET settings=? WHERE name=?', ['{"space":"space-a"}', 'fixture'])
+      const memory = createMemoryRecordApiClient()
+      installRecordApiClient({
+        ...memory,
+        whoami: async () => ({
+          ...identity,
+          memberships: [
+            ...identity.memberships,
+            { ...identity.memberships[0]!, space_id: 'space-b', slug: 'space-b' },
+          ],
+        }),
+        ...(input.hosted && {
+          readTaskFlowText: async (id: string) => {
+            const found = await input.hosted!.readTaskFlowText(id)
+            return found && { ...found, space_id: 'space-a' }
+          },
+        }),
+      })
+      const shown: unknown[] = []
+      const opened = spyOn(databaseModule, 'db').mockReturnValue(d)
+      const show = (space: string) =>
+        withRequestedSpace(space, () =>
+          showWorkflowTextCommand(
+            ['workflow', 'text', 'show', workflowTextAttachmentToken(text.id)],
+            (value) => shown.push(value),
+          ),
+        )
+      try {
+        for (const kind of ['live', 'redirect']) {
+          await show('space-a')
+          expect(shown.at(-1)).toMatchObject({ kind, id: text.id })
+          await expect(show('space-b')).rejects.toThrow('retry with --space space-a')
+          if (kind === 'live') await move('DEV-3151-TEXT-SPACE/1')
+        }
+      } finally {
+        opened.mockRestore()
+        installRecordApiClient(null)
+      }
     })
   })
 

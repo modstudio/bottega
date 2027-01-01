@@ -38,6 +38,7 @@ import type {
   TaskFlowTaskRulingRow,
   TaskFlowTextBodyRow,
   TaskFlowTextCopyRow,
+  TaskFlowTextOwner,
   TaskFlowTextRow,
   TaskFlowWaitingQuestionRow,
 } from './task-flow-store-types.ts'
@@ -422,14 +423,20 @@ class SqliteTaskFlowStore {
       .map((row) => row.workflow_text_record_id)
   }
 
-  stageProject(recordId: string): string | null {
-    return (
-      this.database
-        .query<{ project: string }, [string]>(
-          'SELECT project FROM workflow_cursor WHERE record_id=?',
-        )
-        .get(recordId)?.project ?? null
-    )
+  textOwner(textId: string): TaskFlowTextOwner | null {
+    const owner = (
+      table: string,
+      id: string,
+    ) => `SELECT COALESCE(cursor.project,project.name) project
+      FROM ${table} child ${TEXT_OWNER_JOINS}
+      LEFT JOIN project ON project.record_id=change.project_id
+      WHERE child.${id}=? AND COALESCE(cursor.project,project.name) IS NOT NULL`
+    return this.database
+      .query<{ project: string }, [string, string]>(
+        `${owner('workflow_step_text', 'record_id')}
+         UNION ALL ${owner('workflow_text_copy', 'workflow_text_record_id')} LIMIT 1`,
+      )
+      .get(textId, textId)
   }
 
   liveTextAttachment(recordId: string): { cursor: number; step_slug: string; body: string } | null {
@@ -719,7 +726,7 @@ export function sqliteTaskFlowReadStore(database: Database): SqliteTaskFlowReadS
     textRecordIdsForStage: async (stageRecordId) => local.textRecordIdsForStage(stageRecordId),
     copiedTextRecordIdsForStage: async (stageRecordId) =>
       local.copiedTextRecordIdsForStage(stageRecordId),
-    stageProject: async (recordId) => local.stageProject(recordId),
+    textOwner: async (textId) => local.textOwner(textId),
     liveTextAttachment: async (recordId) => local.liveTextAttachment(recordId),
     copiedTextReference: async (recordId) => local.copiedTextReference(recordId),
     textCopy: async (recordId) => local.textCopy(recordId),
