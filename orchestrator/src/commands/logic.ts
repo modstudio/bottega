@@ -729,7 +729,7 @@ function registerDoCommand(program: Command): void {
   const doVerb = describedCommand(
     program,
     'do <job> [prompt...]',
-    `dispatch a job to a routed agent${unboundEntryHelp('start')}
+    `dispatch a job to a routed agent. A writing run for a task with an open flow works in the flow's worktree.${unboundEntryHelp('start')}
 
 With --change, reads the task key from that hosted lifecycle change before reserving a run. An unknown change is cleared by ${PLATFORM_SLUG} change show <task-key>; an unreachable record names its own remedy. When --key is also given, it must name the same task.`,
   )

@@ -53,7 +53,11 @@ export type CleanupOptions = {
   presentation: CleanupPresentation
   /** In-process only: eval-owned scratch is reclaimable. Not a CLI flag. */
   evalOwnedScratch?: boolean
-  closeOutChangeTree?: (runId: string, worktree: string) => Promise<boolean>
+  closeOutChangeTree?: (
+    runId: string,
+    worktree: string | null,
+    cwd: string | null,
+  ) => Promise<boolean>
 }
 
 export type CleanupRow = {
@@ -881,9 +885,9 @@ export async function discardRun(id: string, options: CleanupOptions): Promise<v
   } | null
   if (!rootRow) throw new Error(`no run ${authority.rootId}`)
   if (
-    rootRow.worktree &&
+    (rootRow.worktree || rootRow.close_out_outcome === 'forgotten') &&
     options.closeOutChangeTree &&
-    (await options.closeOutChangeTree(authority.rootId, rootRow.worktree))
+    (await options.closeOutChangeTree(authority.rootId, rootRow.worktree, rootRow.cwd))
   )
     return
   const chain = db()

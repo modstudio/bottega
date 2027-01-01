@@ -47,6 +47,7 @@ import {
   pointerMustClear,
   successfulReleaseResult,
 } from './absent-tree-close-out.ts'
+import { borrowedFlowTree } from './borrowed-flow-tree.ts'
 import { releaseChangeTreeByPath, unreadableCloseOutResult } from './change-tree-release.ts'
 import { releaseChangeTreeBeforeCloseOut } from './close-out-change-tree.ts'
 import { withCloseOutLease } from './close-out-lease.ts'
@@ -855,6 +856,30 @@ export function persistCloseOutDetail(result: CloseOutResult, intent: CloseOutIn
     .run(closeOutCallerDetail(result.detail, intent), result.runId)
 }
 
+function releaseClosedRunSandbox(
+  result: CloseOutAttemptResult,
+  options: CloseOutPreparedOptions,
+): void {
+  if (options.intent !== 'sweep' && ['released', 'absent', 'forgotten'].includes(result.outcome)) {
+    const sandbox = releaseSandboxDirectoryForConversation(result.runId, {
+      intent: options.intent,
+      dryRun: options.dryRun,
+      worktreeState: result.outcome as Extract<
+        ResourceClaimState,
+        'released' | 'absent' | 'forgotten'
+      >,
+    })
+    if (sandbox.outcome === 'kept' || sandbox.outcome === 'released') {
+      result.detail = `${result.detail}; ${sandbox.detail}`
+      if (!options.dryRun) {
+        db()
+          .query('UPDATE run SET close_out_detail=? WHERE record_id=?')
+          .run(closeOutCallerDetail(result.detail, options.intent), result.runId)
+      }
+    }
+  }
+}
+
 /** Run one close-out attempt and retain its outcome for observation and retry. */
 function closeOutRunHoldingLease(
   runId: string,
@@ -873,7 +898,18 @@ function closeOutRunHoldingLease(
   // Spellings are taken while the tree still exists, because a removed
   // symlinked path no longer resolves to the identity its other rows share.
   const spellingsBefore = conversationWorktreeSpellings(db(), root.rootRecordId)
-  let result = attemptCloseOutRun(runId, { ...options, keepTreeDecision: keepTree.hold })
+  const borrowed =
+    !options.discardRun && !['terminal', 'sweep', 'requested'].includes(options.intent)
+      ? null
+      : borrowedFlowTree(
+          root.rootRecordId,
+          root.worktree,
+          options.cursorWorktrees,
+          options.discardRun,
+        )
+  let result: CloseOutAttemptResult = borrowed
+    ? settlementLivenessResult(borrowed)
+    : attemptCloseOutRun(runId, { ...options, keepTreeDecision: keepTree.hold })
   if (!options.dryRun) {
     result = appendRetainedBranchDetail(result)
     writeTransaction(() => {
@@ -922,27 +958,11 @@ function closeOutRunHoldingLease(
       }
     })
   }
-  if (options.intent !== 'sweep' && ['released', 'absent', 'forgotten'].includes(result.outcome)) {
-    const sandbox = releaseSandboxDirectoryForConversation(result.runId, {
-      intent: options.intent,
-      dryRun: options.dryRun,
-      worktreeState: result.outcome as Extract<
-        ResourceClaimState,
-        'released' | 'absent' | 'forgotten'
-      >,
-    })
-    if (sandbox.outcome === 'kept' || sandbox.outcome === 'released') {
-      result.detail = `${result.detail}; ${sandbox.detail}`
-      if (!options.dryRun) {
-        db()
-          .query('UPDATE run SET close_out_detail=? WHERE record_id=?')
-          .run(closeOutCallerDetail(result.detail, options.intent), result.runId)
-      }
-    }
-  }
-  appendPreparedTreeNaming(result, keepTree.naming, !!options.dryRun, (named) =>
-    persistCloseOutDetail(named, options.intent),
-  )
+  releaseClosedRunSandbox(result, options)
+  if (!borrowed)
+    appendPreparedTreeNaming(result, keepTree.naming, !!options.dryRun, (named) =>
+      persistCloseOutDetail(named, options.intent),
+    )
   if (!options.dryRun && ['released', 'absent', 'forgotten'].includes(result.outcome)) {
     const turns = db()
       .query(
@@ -979,15 +999,20 @@ export async function closeOutRun(
     db(),
     options.releaseOwnIssueLease,
   )
-  const changeTree = await releaseChangeTreeBeforeCloseOut({
-    runId,
-    ...options,
-    ...keepTree,
-    release: options.releaseChangeTree,
-  })
+  const borrowed =
+    (options.discardRun || ['terminal', 'sweep', 'requested'].includes(options.intent)) &&
+    borrowedFlowTree(root.rootRecordId, root.worktree, preparation.cursorWorktrees)
+  const changeTree = borrowed
+    ? null
+    : await releaseChangeTreeBeforeCloseOut({
+        runId,
+        ...options,
+        ...keepTree,
+        release: options.releaseChangeTree,
+      })
   if (changeTree) return changeTree
   const { questionRootIds, ...preparedResult } = closeOutRunPrepared(runId, options, preparation)
-  if (!preparedResult.preparedTreeNaming && keepTree.naming.action === 'proceed-named')
+  if (!borrowed && !preparedResult.preparedTreeNaming && keepTree.naming.action === 'proceed-named')
     appendPreparedTreeNaming(preparedResult, keepTree.naming, !!options.dryRun)
   const result = await completePreparedTreeNaming(
     preparedResult,

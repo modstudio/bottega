@@ -16,7 +16,7 @@ const module = (
 })
 const dependencies = (paths: string): string[] => paths.split(' ')
 const runChangeTreeClaimDependencies = dependencies(
-  'node:fs ../../../shared/lifecycle-contract.ts ../lifecycle/change-tree-write-fence.ts ../close/change-tree-release.ts ../branch/branch-ref-guard.ts ../branch/create-time-settlement.ts ../database/db.ts ../dispatch/dispatch-preflight.ts ../git/checkout-identity.ts ../lifecycle/change-binding.ts ../lifecycle/change-tree-attempt-claim.ts ../lifecycle/change-tree-base.ts ../lifecycle/change-tree-create.ts ../lifecycle/change-tree-ports.ts ../lifecycle/change-tree-session.ts ../lifecycle/flow-tree-rename.ts ../lifecycle/lifecycle-next.ts ../lifecycle/lifecycle-service.ts ../project/project-lock.ts ../project/projects.ts ../record/machine-identity.ts ../record/record-api-client.ts ../record/record-project-destination-client.ts ../resources/main-stack.ts ../worktree/worktree-caller.ts ../worktree/worktree-create.ts ../worktree/worktree-remove.ts ../worktree/worktree-types.ts ./run-tree-admission.ts ./run-resume-claim.ts ./run-resume-options.ts',
+  'node:fs ../../../shared/lifecycle-contract.ts ../lifecycle/change-tree-write-fence.ts ../close/change-tree-release.ts ../branch/branch-ref-guard.ts ../branch/create-time-settlement.ts ../database/db.ts ../dispatch/dispatch-preflight.ts ../git/checkout-identity.ts ../lifecycle/change-binding.ts ../lifecycle/change-tree-attempt-claim.ts ../lifecycle/change-tree-base.ts ../lifecycle/change-tree-create.ts ../lifecycle/change-tree-ports.ts ../lifecycle/change-tree-session.ts ../lifecycle/flow-tree-rename.ts ../lifecycle/lifecycle-next.ts ../lifecycle/lifecycle-service.ts ../project/project-lock.ts ../project/projects.ts ../record/machine-identity.ts ../record/record-api-client.ts ../record/record-project-destination-client.ts ../resources/main-stack.ts ../worktree/worktree-caller.ts ../worktree/worktree-create.ts ../worktree/worktree-remove.ts ../worktree/worktree-types.ts ../lifecycle/tree-creation-admission.ts ./run-resume-claim.ts ./run-resume-options.ts',
 )
 const runPromptRecordDependencies = dependencies(
   'node:fs node:path ../database/db.ts ./prompt-sha.ts',
@@ -415,6 +415,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
     ),
   ),
   module('orchestrator/src/run/run-claim.ts', [
+    ...['./run-flow-workspace.ts', './run-task-worktree-attachment.ts'],
     './run-claim-startup-failure.ts',
     '../../../shared/refusal.ts',
     '../refusal-error.ts',

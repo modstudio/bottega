@@ -16,6 +16,7 @@ import {
 import { lifecycleFlowListContract } from './lifecycle-flow-list-contract.fixture.ts'
 import { lifecycleFlowTreeContract } from './lifecycle-flow-tree-contract.fixture.ts'
 import { lifecycleMoveContract } from './lifecycle-move-contract.fixture.ts'
+import { lifecycleRunBorrowingContract } from './lifecycle-run-borrowing-contract.fixture.ts'
 import {
   LifecycleLeaseHeldError,
   type RecordLifecycleClient,
@@ -87,6 +88,7 @@ export function lifecycleClientContract(
   lifecycleConflictContract(client, open)
   lifecycleFlowListContract(client, project, seed)
   lifecycleFlowTreeContract(client, project, seed)
+  lifecycleRunBorrowingContract(localDatabase ? null : client, project, seed)
   lifecycleMoveContract(client, project, expire, seed, fault)
   flowCursorContract(client, project, seed)
   flowBackContract({

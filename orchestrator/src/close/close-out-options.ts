@@ -7,6 +7,7 @@ import type { CloseOutIntent } from './tree-keep-decision.ts'
 export type CloseOutOptions = {
   intent: CloseOutIntent
   dryRun?: boolean
+  discardRun?: boolean
   /** The issue coordinator explicitly releases its own completed attempts. */
   releaseOwnIssueLease?: boolean
   /** Exact path proved adoptable by sweep for this release row. Only used in a dry run. */

@@ -8,7 +8,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { refusal } from '../../../shared/refusal.ts'
 import type { Agent } from '../agent/agents.ts'
 import type { TaskBranchCandidate } from '../branch/task-branch.ts'
 import type { Pack } from '../canon/canon.ts'
@@ -17,9 +16,9 @@ import { replyFileInstruction, TEXT_REPLY_SCHEMA } from '../contract/contract.ts
 import { db, nowIso, sessionId } from '../database/db.ts'
 import type { ReviewLensInputStatuses } from '../database/review-lens-input-artifact.ts'
 import { retargetRepositoryPromptForDispatch } from '../dispatch/prompt-retarget.ts'
-import { appendRunEvent, recordRunWarning } from '../events.ts'
+import { recordRunWarning } from '../events.ts'
 import { checkoutAliases, realpathOrSpelled } from '../git/checkout-identity.ts'
-import { branchOf, gitContext } from '../git/git-environment.ts'
+import { branchOf } from '../git/git-environment.ts'
 import { job, jobBoundInstruction } from '../jobs/jobs.ts'
 import {
   type DeferredCwdMcpStep,
@@ -30,7 +29,6 @@ import {
 } from '../mcp/mcp-preflight.ts'
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
 import { projectAt, stackAt } from '../project/projects.ts'
-import { RefusalError } from '../refusal-error.ts'
 import { recipeClaimRecorders } from '../resources/recipe-claim-recorders.ts'
 import type { ReviewRole } from '../review/review-role.ts'
 import { attributedLaunchKey, type ResolvedReviewTarget } from '../review/review-target.ts'
@@ -91,6 +89,7 @@ import { settleFailedClaimStartup } from './run-claim-startup-failure.ts'
 import { claimWithMigrationAdmission } from './run-claim-transaction.ts'
 import { type CredentialPayment, endpointKeyIdentityBindings } from './run-credential-claim.ts'
 import { bindRecordedRunCursor } from './run-cursor-binding.ts'
+import { claimRunFlowWorkspace } from './run-flow-workspace.ts'
 import { nextRunNumber } from './run-number.ts'
 import type { RunOptions } from './run-options.ts'
 import { recordRunPrompt } from './run-prompt-record.ts'
@@ -101,10 +100,12 @@ import type { RunResumeOptions } from './run-resume-options.ts'
 import { assertRetryRootWorkspace } from './run-retry-claim.ts'
 import { taskBranchResolution } from './run-task-branch-resolution.ts'
 import { admitNewRunReference } from './run-task-reference.ts'
+import { attachTaskWorktree } from './run-task-worktree-attachment.ts'
 import { prepareRunTemp } from './run-temp.ts'
 import { admitRunTree, assertNonChangeBranchHasNoAliveOwner } from './run-tree-admission.ts'
 
 type ClaimOptions = {
+  continueBranch?: string
   binding?: RunWorkflowBinding
   continuedWithFindings?: boolean
   reserveId?: string
@@ -207,8 +208,6 @@ export type ClaimInput = {
 
 import type { ClaimResult } from './run-claim-types.ts'
 
-const REPEAT_DISPATCH_REMEDY = 'repeat the dispatch to resolve the task branch again'
-
 export type { ClaimResult } from './run-claim-types.ts'
 
 function bindRunBound(
@@ -275,6 +274,20 @@ function prepareClaimFiles(input: ClaimInput, recordId: string, claimedPrompt: s
 
 function recordClaimAttachmentWarnings(runId: string, warnings: readonly string[]): void {
   for (const warning of warnings) recordRunWarning(runId, warning)
+}
+
+function flowWorkspaceForClaim(
+  opts: ClaimOptions,
+  input: { cwd: string; key: string | null; seed?: string; writesJob: boolean },
+) {
+  if (!input.writesJob || opts.canonEvaluation || opts.resume?.worktree)
+    return { kind: 'legacy' as const }
+  return claimRunFlowWorkspace({
+    ...input,
+    base: opts.resume ? undefined : opts.base,
+    continued: !!opts.continueBranch,
+    ownerSession: opts.ownerSession,
+  })
 }
 
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: the claim coordinator preserves one ordered ownership transaction
@@ -349,9 +362,17 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
   const binding = inheritedRunBinding(opts.resume?.parent, opts.binding)
   const worktreeTool = repoJob ? toolFor(callerCwd) : null
   const resumePlan = opts.resume?.treePlan
-  let resolvedTaskBranch: TaskBranchCandidate | null = null
+  const flowWorkspace = await flowWorkspaceForClaim(opts, {
+    cwd: callerCwd,
+    key: launchKey,
+    seed,
+    writesJob,
+  })
+  const borrowsFlow = flowWorkspace.kind === 'attach'
+  let resolvedTaskBranch: TaskBranchCandidate | null = borrowsFlow ? flowWorkspace.candidate : null
   const attachableTaskKey = taskBranchKey(launchKey, Boolean(resumePlan))
   if (
+    !borrowsFlow &&
     shouldResolveClaimTaskBranch(
       opts,
       repoJob,
@@ -375,7 +396,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
     refusalMessage: heldLandingTreeRefusal,
   })
   const callerProject = projectAt(callerCwd)
-  const existingBranch = resumePlan?.branch ?? resolvedTaskBranch?.branch
+  const existingBranch = resolvedTaskBranch?.branch ?? resumePlan?.branch
   const creation = await admitRunTree({
     cwd: callerCwd,
     writesJob,
@@ -383,11 +404,12 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
   })
   const links = await claimLinks(input, launchKey, launchCwd, inheritedLaunch)
   const runProjectRecordId = rowProjectId(links.projectRecordId)
-  assertNonChangeBranchHasNoAliveOwner(creation, {
-    branch: existingBranch,
-    conversationRootId: resumePlan?.rootId ?? null,
-    projectId: runProjectRecordId,
-  })
+  if (!borrowsFlow)
+    assertNonChangeBranchHasNoAliveOwner(creation, {
+      branch: existingBranch,
+      conversationRootId: resumePlan?.rootId ?? null,
+      projectId: runProjectRecordId,
+    })
   const { promptPath, outputPath } = prepareClaimFiles(input, recordId, claimedPrompt)
   /**
    * The return contract is written to disk: codex's `--output-schema` wants a
@@ -837,7 +859,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
             claim.id,
           )
       }
-      if (resume.workspaceSource === 'retained') {
+      if (resume.workspaceSource === 'retained' && !borrowsFlow) {
         withWorktreeLease(
           inheritedWorktree.repoRoot,
           inheritedWorktree.path,
@@ -845,69 +867,13 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
           () => withWorktreeCreateLock(inheritedWorktree.repoRoot, recordWorktree),
         )
       } else if (taskBranchAttachment) {
-        try {
-          withWorktreeLease(
-            inheritedWorktree.repoRoot,
-            inheritedWorktree.path,
-            { session: sessionId(), what: `attach task branch for run ${claim.id}` },
-            () =>
-              withWorktreeCreateLock(inheritedWorktree.repoRoot, () => {
-                assertBranchHasNoAliveOwner({
-                  branch: inheritedWorktree.branch,
-                  conversationRootId: claim.id,
-                  projectId: resolvedTaskBranch!.projectId,
-                })
-                if (!worktreeExists(inheritedWorktree.path)) {
-                  throw new RefusalError(
-                    refusal(
-                      'run.attach-worktree-missing',
-                      `refusing to attach run ${claim.id}: retained worktree ${inheritedWorktree.path} no longer exists`,
-                      {
-                        kind: 'edit',
-                        text: REPEAT_DISPATCH_REMEDY,
-                      },
-                    ),
-                  )
-                }
-                const branch = branchOf(inheritedWorktree.path)
-                const tip = gitContext(
-                  inheritedWorktree.path,
-                  'rev-parse',
-                  '--verify',
-                  'HEAD^{commit}',
-                )
-                if (branch !== inheritedWorktree.branch || tip !== resolvedTaskBranch?.tip) {
-                  throw new RefusalError(
-                    refusal(
-                      'run.attach-worktree-moved',
-                      `refusing to attach run ${claim.id}: ${inheritedWorktree.path} moved from ${inheritedWorktree.branch} at ${resolvedTaskBranch?.tip}; task branch resolution and attachment must describe the same tree`,
-                      {
-                        kind: 'edit',
-                        text: REPEAT_DISPATCH_REMEDY,
-                      },
-                    ),
-                  )
-                }
-                recordWorktree()
-                appendRunEvent(claim.id, {
-                  ts: nowIso(),
-                  type: 'text',
-                  text: `attached existing task branch ${inheritedWorktree.branch} at ${inheritedWorktree.path}`,
-                })
-              }),
-            0,
-          )
-        } catch (error) {
-          const message = String((error as Error)?.message ?? error)
-          if (message.includes('waiting for this project')) {
-            throw new Error(
-              `${message}\n` +
-                `invariant: Two concurrent runs or a landing never share one task branch tree.\n` +
-                `cleared by: let the named holder finish, then repeat this dispatch`,
-            )
-          }
-          throw error
-        }
+        attachTaskWorktree(
+          claim.id,
+          inheritedWorktree,
+          resolvedTaskBranch!,
+          borrowsFlow,
+          recordWorktree,
+        )
       } else {
         recordWorktree()
       }

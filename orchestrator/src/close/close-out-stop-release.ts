@@ -4,7 +4,9 @@
 import { existsSync } from 'node:fs'
 import { discardWorktreeAbsence } from '../cleanup/discard-worktree-absence.ts'
 import { db } from '../database/db.ts'
-import { isReadOnlyRepositoryJob } from '../jobs/jobs.ts'
+import { isReadOnlyRepositoryJob, JOBS } from '../jobs/jobs.ts'
+import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
+import { borrowedFlowTree } from './borrowed-flow-tree.ts'
 import { releaseChangeTreeByPath } from './change-tree-release.ts'
 import { closeOutRun } from './close-out.ts'
 
@@ -12,6 +14,7 @@ type StoppedReaderCloneReleaseOutcome =
   | 'released'
   | 'tree-released-with-unrecorded-row'
   | 'kept'
+  | 'flow-retained'
   | 'not-applicable'
 
 export type StoppedReaderCloneRelease = {
@@ -66,6 +69,13 @@ export function stoppedConversationIsReaderClone(
   return { rootId, worktree }
 }
 
+export async function stoppedConversationFlow(runId: string) {
+  const rootId = conversationRoot(runId)
+  const { job, worktree } = stoppedConversationTree(rootId)
+  if (!worktree || !JOBS[job]?.needs.writesRepo) return null
+  return borrowedFlowTree(rootId, worktree, await openCursorWorktrees())
+}
+
 /** Kept outcome when the close-out lease is still held. Does not acquire the lease. */
 export function keptStoppedReaderClone(coordinatorPid: number | null): StoppedReaderCloneRelease {
   const pidClause =
@@ -82,8 +92,11 @@ export function keptStoppedReaderClone(coordinatorPid: number | null): StoppedRe
 export async function releaseStoppedReaderClone(
   runId: string,
   extraPids: number[] = [],
+  flow?: Awaited<ReturnType<typeof stoppedConversationFlow>>,
 ): Promise<StoppedReaderCloneRelease> {
-  const clone = stoppedConversationIsReaderClone(runId)
+  const clone = flow?.worktree
+    ? { rootId: flow.runId, worktree: flow.worktree }
+    : stoppedConversationIsReaderClone(runId)
   if (!clone) {
     return { outcome: 'not-applicable', detail: null }
   }
@@ -102,7 +115,8 @@ export async function releaseStoppedReaderClone(
     detail = String((error as Error).message ?? error)
     // Close-out may have recorded the release before throwing.
   }
-  if (recordedReaderCloneRelease(rootId)) return { outcome: 'released', detail }
+  if (recordedReaderCloneRelease(rootId))
+    return { outcome: flow ? 'flow-retained' : 'released', detail }
   return {
     outcome: existsSync(worktree) ? 'kept' : 'tree-released-with-unrecorded-row',
     detail,

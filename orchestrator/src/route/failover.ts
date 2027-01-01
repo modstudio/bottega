@@ -83,6 +83,7 @@ export type DetachSpec = {
   ownerSession?: string | null
   deliverables?: string[]
   timeoutMinutes?: number
+  continueBranch?: string
   resolvedTaskBranch?: ResolvedTaskBranch | null
   resume?: {
     kind: 'continue' | 'fresh-session' | 'retry-root'
@@ -184,6 +185,7 @@ function completeDetachSpec(spec: DetachSpec) {
     resume: spec.resume,
     deliverables: spec.deliverables,
     timeoutMinutes: spec.timeoutMinutes,
+    continueBranch: spec.continueBranch,
     resolvedTaskBranch: spec.resolvedTaskBranch,
   }
   return complete
@@ -263,6 +265,7 @@ export function detachedRunOptions(
     resume,
     deliverables,
     timeoutMinutes,
+    continueBranch: spec.continueBranch,
     resolvedTaskBranch,
   }
 }

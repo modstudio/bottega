@@ -5,12 +5,21 @@ import { projectAt } from '../project/projects.ts'
 import { startedByUserIdForRun } from '../record/record-attribution.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { inheritedRunFacts } from './run-claim-inheritance.ts'
+import { selectRunFlowWorkspace } from './run-flow-workspace.ts'
 import type { RunOptions } from './run-options.ts'
 import { resumeFacts } from './run-resume-kind.ts'
 
 type AdmissionOptions = Pick<
   RunOptions,
-  'repo' | 'key' | 'resume' | 'canonEvaluation' | 'resolvedTaskBranch' | 'verifiedTreeDestination'
+  | 'repo'
+  | 'key'
+  | 'resume'
+  | 'canonEvaluation'
+  | 'resolvedTaskBranch'
+  | 'verifiedTreeDestination'
+  | 'base'
+  | 'continueBranch'
+  | 'ownerSession'
 >
 
 export function admitRunTree(input: {
@@ -45,6 +54,21 @@ export async function prepareRunTreeAdmission(
   cwd: string,
   writesJob: boolean,
 ) {
+  const flow =
+    writesJob && !options.canonEvaluation && !options.resume?.worktree
+      ? await selectRunFlowWorkspace({
+          cwd,
+          key: options.key,
+          base: options.resume ? undefined : options.base,
+          continued: !!options.continueBranch,
+          ownerSession: options.ownerSession,
+        })
+      : { kind: 'legacy' }
+  if (flow.kind !== 'legacy')
+    return {
+      verifiedTreeDestination: undefined,
+      startedByUserId: await startedByUserIdForRun(Boolean(options.reserveId)),
+    }
   const admission = await admitRunTree({ cwd, writesJob, options })
   const verifiedTreeDestination = admission.kind === 'change' ? admission.destination : undefined
   const startedByUserId = options.reserveId

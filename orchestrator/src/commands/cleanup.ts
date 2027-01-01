@@ -141,7 +141,14 @@ function registerDiscard(program: Command): void {
         force: flags.has('force'),
         auditReason: auditReason(flags),
         presentation: cleanupPresentation(database),
-        closeOutChangeTree: async (candidate, worktree) => {
+        closeOutChangeTree: async (candidate, worktree, cwd) => {
+          if (!worktree) {
+            const { borrowedFlowTree } = await import('../close/borrowed-flow-tree.ts')
+            const { openCursorWorktrees } = await import('../workflow/workflow-cursor-worktrees.ts')
+            const retained = borrowedFlowTree(candidate, cwd, await openCursorWorktrees(), true)
+            if (retained) log(retained.detail)
+            return retained !== null
+          }
           const [lifecycle, { closeOutRun }, { formatCloseOutReport }, release] = await Promise.all(
             [
               import('../lifecycle/reconciler-adapter.ts'),
@@ -155,6 +162,7 @@ function registerDiscard(program: Command): void {
             formatCloseOutReport(
               await closeOutRun(candidate, {
                 intent: 'operator-removal',
+                discardRun: true,
                 releaseChangeTree: release.releaseChangeTreeByPath,
               }),
             ),

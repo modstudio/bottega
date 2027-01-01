@@ -348,7 +348,7 @@ const declaredModules: ArchitectureModule[] = [
   module('orchestrator/src/close/reader-scratch-release.ts', []),
   module(
     'orchestrator/src/close/close-out-stop-release.ts',
-    '../cleanup/discard-worktree-absence.ts ../database/db.ts ../jobs/jobs.ts ./change-tree-release.ts ./close-out.ts'.split(
+    '../cleanup/discard-worktree-absence.ts ../database/db.ts ../jobs/jobs.ts ./change-tree-release.ts ./close-out.ts ./borrowed-flow-tree.ts ../workflow/workflow-cursor-worktrees.ts'.split(
       ' ',
     ),
   ),

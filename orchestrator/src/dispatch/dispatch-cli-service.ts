@@ -78,6 +78,7 @@ import { claimTreePlanForCandidate } from '../run/run-claim-plan.ts'
 import { follow as followRun, harnessHandoff, printHarnessHandoff } from '../run/run-control.ts'
 import { detach as dispatchDetached } from '../run/run-dispatch.ts'
 import { runEvidence } from '../run/run-evidence-context.ts'
+import { selectRunFlowWorkspace } from '../run/run-flow-workspace.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { boundTaskText, taskTextReadRemedy } from '../run/run-pack-prompt.ts'
 import { routedPromptBytes, routedPromptText } from '../run/run-routing-input.ts'
@@ -475,7 +476,13 @@ export async function resolveTaskBranchForDispatch(
   branch: string | undefined,
   report: boolean,
   error: (...values: unknown[]) => void,
+  base?: string,
 ): Promise<ReturnType<typeof resolveTaskBranch>> {
+  if (!branch) {
+    const workspace = await selectRunFlowWorkspace({ cwd, key, base })
+    if (workspace.kind === 'attach') return workspace.candidate
+    if (workspace.kind === 'make' || base !== undefined) return null
+  }
   const candidates = resolveTaskBranchCandidates(cwd, key)
   if (!branch) {
     const notice = taskBranchCandidateNotice(candidates)
@@ -726,6 +733,25 @@ async function checkDispatchProjectSpace(project: ReturnType<typeof projectAt>) 
   space?.check(project?.recordId ?? null)
 }
 
+async function admitDispatchTree(
+  input: Parameters<typeof admitTreeCreation>[0] & {
+    base?: string
+    continueBranch?: string
+  },
+) {
+  if (input.writesJob && !input.attaches && input.project) {
+    const flow = await selectRunFlowWorkspace({
+      cwd: input.project.path,
+      key: input.key,
+      base: input.base,
+      continued: !!input.continueBranch,
+    })
+    if (flow.kind !== 'legacy') return undefined
+  }
+  const decision = await admitTreeCreation(input)
+  return decision.kind === 'change' ? decision.destination : undefined
+}
+
 export async function doCommand(
   argv: string[],
   presentation: Presentation,
@@ -779,8 +805,8 @@ export async function doCommand(
       warnCallerDrift: (cwd, base) => warnCallerDrift(cwd, base, presentation.error),
       warnTaskBranchBypass: (cwd, key, base) =>
         warnTaskBranchBypass(cwd, key, base, presentation.error),
-      resolveTaskBranchForDispatch: (cwd, key, branch, report) =>
-        resolveTaskBranchForDispatch(cwd, key, branch, report, presentation.error),
+      resolveTaskBranchForDispatch: (cwd, key, branch, report, base) =>
+        resolveTaskBranchForDispatch(cwd, key, branch, report, presentation.error, base),
       checkoutHasUncommittedWork,
       resolveBase,
       isWorktreeRelativeRef,
@@ -792,10 +818,7 @@ export async function doCommand(
       },
       resolveCallerCheckout: (cwd, repo) => resolveCallerCheckout(presentation.cwd(), cwd, repo),
       resolveDispatchOptions: resolveOptions,
-      admitTree: async (input) => {
-        const decision = await admitTreeCreation(input)
-        return decision.kind === 'change' ? decision.destination : undefined
-      },
+      admitTree: admitDispatchTree,
       harnessCursorAdapter,
       lookupTaskKey,
       lookupChangeTaskKey,

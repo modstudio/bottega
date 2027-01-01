@@ -50,7 +50,6 @@
     "orchestrator/src/run/continuation-provision-service.ts": 1,
     "orchestrator/src/run/run-agent-capacity.ts": 1,
     "orchestrator/src/run/run-artifacts.ts": 1,
-    "orchestrator/src/run/run-claim.ts": 1,
     "orchestrator/src/run/run-control.ts": 2,
     "orchestrator/src/run/run-diff.ts": 2,
     "orchestrator/src/run/run-mcp-attachment.ts": 1,

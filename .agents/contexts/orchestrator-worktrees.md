@@ -20,7 +20,7 @@ A `readsRepo` job without `writesRepo` does not use `create`, its branch templat
 
 **The worker is told what it has, in the project's own words.** Verifying against a server already running tests a different branch, and it passes.
 
-**One change tree, one setup.** A fresh run never shares a change: it skips one with a tree, a folder or another run's unfinished setup (`change-tree-create.ts:otherRunSetupUnfinished`). A continuation reuses a set-up tree without provisioning, and never resets or removes it. A release marks its tree `unknown` before the first undo, so a started release cannot be reopened. Every undo goes through `change-tree-undo.ts:undoChangeTree`, for the run `recipe-snapshot.ts:treeSetupOwner` names.
+**One change tree, one setup.** A writing run for a task with an open flow works in the flow’s worktree. Other fresh runs skip a change with a tree, a folder or another run’s unfinished setup (`change-tree-create.ts:otherRunSetupUnfinished`). A continuation reuses a set-up tree without provisioning, and never resets or removes it. A release marks its tree `unknown` before the first undo, so a started release cannot be reopened. Every undo goes through `change-tree-undo.ts:undoChangeTree`, for the run `recipe-snapshot.ts:treeSetupOwner` names.
 
 **A rebuilt tree starts from the newest known commit.** `tree open`, `run continue` and `run retry` weigh the recorded and pushed tips (`resume-tree.ts:resumeTreePlan`). A local branch only fast-forwards. When it is gone and the two tips have diverged, the pushed one opens if its commit is newer; otherwise the refusal names both. An unreachable origin falls back to the last fetched tip and says so.
 

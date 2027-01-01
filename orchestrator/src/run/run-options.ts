@@ -48,6 +48,7 @@ export type RunOptions = {
   key?: string
   base?: string
   launchBase?: string
+  continueBranch?: string
   resolvedTaskBranch?: ResolvedTaskBranch | null
   avoid?: string[]
   distinctModels?: string[]
