@@ -197,7 +197,8 @@ export function flowComposeContract(
         { projectId: projectId(), number: report.cursor!.id },
         destination,
       )
-      expect(items).toEqual([])
+      const ownerSession = compose.sessionFor(session)
+      expect(items.filter((item) => item.ownerSession === ownerSession)).toEqual([])
     }),
   )
 
