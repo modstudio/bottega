@@ -9,6 +9,10 @@ import { flowCommandContract } from '../workflow/flow-command-contract.fixture.t
 import { flowComposeContract } from '../workflow/flow-compose-contract.fixture.ts'
 import { flowCursorContract } from '../workflow/flow-cursor-contract.fixture.ts'
 import { flowQuestionContract } from '../workflow/flow-question-contract.fixture.ts'
+import {
+  flowTextContract,
+  type HostedFlowTextFixture,
+} from '../workflow/flow-text-contract.fixture.ts'
 import { lifecycleFlowListContract } from './lifecycle-flow-list-contract.fixture.ts'
 import { lifecycleFlowTreeContract } from './lifecycle-flow-tree-contract.fixture.ts'
 import { lifecycleMoveContract } from './lifecycle-move-contract.fixture.ts'
@@ -40,6 +44,7 @@ export function lifecycleClientContract(
   fault: Parameters<typeof lifecycleMoveContract>[4],
   localDatabase?: () => Database,
   hostedQuestions?: RecordQuestionClient,
+  hostedText?: HostedFlowTextFixture,
 ) {
   const open = () => client().openLifecycleFlow({ projectId: project(), session, machine }, target)
 
@@ -101,6 +106,7 @@ export function lifecycleClientContract(
     localDatabase,
   )
   flowComposeContract(client, project, seed, expire, localDatabase)
+  flowTextContract({ client, projectId: project, seed, local: localDatabase, hosted: hostedText })
   flowQuestionContract({
     client,
     project,

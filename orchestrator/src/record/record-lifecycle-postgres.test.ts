@@ -35,6 +35,7 @@ import * as moves from './record-lifecycle-move.ts'
 import {
   expectLifecycleLockWait,
   postgresFlowQuestions,
+  postgresFlowText,
   questionFixtureSeedSql,
 } from './record-lifecycle-postgres.fixture.ts'
 import { recordPool } from './record-pool.ts'
@@ -122,6 +123,8 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
        DELETE FROM lifecycle_resource WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
        DELETE FROM lifecycle_stage_attempt WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
        DELETE FROM lifecycle_change WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM task_flow_stage WHERE project_id='${PROJECT_A}';
+       DELETE FROM task_flow WHERE project_id='${PROJECT_A}';
        DELETE FROM workflow_version WHERE space_id='${SPACE_A}';
        DELETE FROM workflow WHERE space_id='${SPACE_A}';
        DELETE FROM step_catalogue_version WHERE space_id='${SPACE_A}';
@@ -915,6 +918,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     },
     undefined,
     postgresFlowQuestions(tenant),
+    postgresFlowText(tenant, PROJECT_A, (...args) => succeeds(...args)),
   )
 
   test('schema constrains unkeyed flows, kinds, round identity, and open numbered changes', () => {

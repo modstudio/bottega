@@ -499,25 +499,37 @@ export async function readRecordTaskFlowText(
   })
 }
 
+const TEXT_STAGE_JOINS = `LEFT JOIN task_flow_stage s
+    ON s.id=child.stage_record_id AND s.space_id=child.space_id
+  LEFT JOIN lifecycle_stage_attempt a
+    ON a.id=child.stage_attempt_id AND a.space_id=child.space_id
+  LEFT JOIN lifecycle_change change ON change.id=a.change_id AND change.space_id=a.space_id`
+const TEXT_STAGE_ID = 'COALESCE(s.id,change.id)'
+const TEXT_STAGE_NUMBER = 'COALESCE(s.number,change.number)'
+const TEXT_COPY_BY_REFERENCE = `
+  SELECT child.*,${TEXT_STAGE_ID} stage_id,${TEXT_STAGE_NUMBER} stage_number
+  FROM workflow_text_copy child ${TEXT_STAGE_JOINS}
+  WHERE child.workflow_text_record_id=$1::uuid AND ${TEXT_STAGE_NUMBER} IS NOT NULL`
+
 export async function readRecordTaskFlowTextTransaction(
   tx: SQL,
   id: string,
 ): Promise<HostedTaskFlowTextById> {
-  const liveRows = await tx`
-      SELECT t.*,s.id stage_id,s.number stage_number,
+  const liveRows = await tx.unsafe(
+    `SELECT child.*,${TEXT_STAGE_ID} stage_id,${TEXT_STAGE_NUMBER} stage_number,
              c.id copy_id,c.workflow_text_record_id copy_workflow_text_record_id,
-             c.stage_record_id copy_stage_record_id,
+             c.stage_id copy_stage_record_id,
              c.task_document_reference copy_task_document_reference,c.copied_at copy_copied_at
-      FROM workflow_step_text t
-      JOIN task_flow_stage s ON s.id=t.stage_record_id AND s.space_id=t.space_id
-      LEFT JOIN workflow_text_copy c
-        ON c.workflow_text_record_id=t.id AND c.space_id=t.space_id AND c.stage_record_id IS NOT NULL
-      WHERE t.id=${id}::uuid`
+      FROM workflow_step_text child ${TEXT_STAGE_JOINS}
+      LEFT JOIN (${TEXT_COPY_BY_REFERENCE}) c ON c.space_id=child.space_id
+      WHERE child.id=$1::uuid AND ${TEXT_STAGE_NUMBER} IS NOT NULL`,
+    [id],
+  )
   const live = liveRows[0] as Record<string, unknown> | undefined
   if (live)
     return {
       space_id: String(live.space_id),
-      text: toHostedStepText(live),
+      text: toHostedStepText({ ...live, stage_record_id: live.stage_id }),
       stage: { id: String(live.stage_id), number: Number(live.stage_number) },
       copy:
         live.copy_id == null
@@ -531,18 +543,14 @@ export async function readRecordTaskFlowTextTransaction(
             }),
     }
 
-  const copyRows = await tx`
-    SELECT c.*,s.id stage_id,s.number stage_number
-    FROM workflow_text_copy c
-    JOIN task_flow_stage s ON s.id=c.stage_record_id AND s.space_id=c.space_id
-    WHERE c.workflow_text_record_id=${id}::uuid`
+  const copyRows = await tx.unsafe(TEXT_COPY_BY_REFERENCE, [id])
   const copy = copyRows[0] as Record<string, unknown> | undefined
   if (!copy) throw new RecordTaskFlowError(RECORD_TASK_FLOW_NOT_FOUND_MESSAGE)
   return {
     space_id: String(copy.space_id),
     text: null,
     stage: { id: String(copy.stage_id), number: Number(copy.stage_number) },
-    copy: toHostedTextCopy(copy),
+    copy: toHostedTextCopy({ ...copy, stage_record_id: copy.stage_id }),
   }
 }
 
