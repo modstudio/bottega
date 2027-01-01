@@ -1,4 +1,5 @@
 import { isClosedStageState, type TaskFlowStageState } from '../record/record-task-flow-contract.ts'
+import type { ClosedStep } from './workflow-cursor-trail.ts'
 import { type WorkflowStepWhen, workflowStepConditions } from './workflow-definition.ts'
 import { storedStepPlan } from './workflow-step-plan.ts'
 
@@ -139,12 +140,11 @@ type OutcomeTrailEntry = {
 
 export type ConditionalAdvance = {
   ordinal: number | null
-  skipped: Array<
-    { ordinal: number } & (
-      | { step: ConditionalStep & { when: WorkflowStepWhen }; because?: never }
-      | { step: ConditionalStep; because: string }
-    )
-  >
+  skipped: Array<{
+    ordinal: number
+    step: ConditionalStep
+    reason: NonNullable<ClosedStep['skipped']>
+  }>
   reentered?: { to: string; pass: number }
   requireRuling: boolean
 }
@@ -165,7 +165,7 @@ export function stepPass(
   )
 }
 
-function forwardAdvance(
+export function forwardAdvance(
   steps: readonly ConditionalStep[],
   trail: readonly OutcomeTrailEntry[],
   nextOrdinal: number,
@@ -180,7 +180,7 @@ function forwardAdvance(
       return recorded !== undefined && condition.outcome.includes(recorded)
     })
     if (matches) return { ordinal, skipped }
-    skipped.push({ ordinal, step: { ...step, when: step.when } })
+    skipped.push({ ordinal, step, reason: step.when })
     ordinal += 1
   }
   return { ordinal: null, skipped }
@@ -235,7 +235,7 @@ function endsAtAdvance(
     skipped: steps.slice(currentOrdinal + 1, ordinal).map((step, index) => ({
       ordinal: currentOrdinal + 1 + index,
       step,
-      because,
+      reason: { because },
     })),
     requireRuling: false,
   }

@@ -7,7 +7,7 @@ import { projectByName } from '../project/project-read.ts'
 import { trialsFlows } from '../project/project-settings.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { flowCursorStore, flowProjectClient } from './flow-cursor-store.ts'
-import { flowKindEntry, skippedForTask } from './flow-kind-steps.ts'
+import { advanceKindEntry, flowKindEntry, kindEntrySkips } from './flow-kind-steps.ts'
 import { listedPinnedDefinition } from './flow-read-store.ts'
 import { requireFlowOwner, saveComposedFlow } from './task-flow-save.ts'
 import { fixesDefect } from './work-phase.ts'
@@ -153,6 +153,7 @@ export async function composeNumberedFlow(
   const mode = composition.mode!.slug
   const kind = modeKind(mode)
   const entry = composedKindEntry(composition, kind, key, selection.project, database)
+  const advance = entry && advanceKindEntry(entry, [])
   await beforeStart()
   change = await saveComposedFlow({
     client,
@@ -173,8 +174,8 @@ export async function composeNumberedFlow(
           arguments: composition.arguments,
           stepPlan: entry ? entry.stepPlan : (recordedStepPlan(composition) ?? null),
         },
-        entry?.step ?? composition.steps[0]!,
-        entry?.shared.map((step, ordinal) => skippedForTask(step, ordinal, key, flow.createdAt)),
+        advance?.step ?? composition.steps[0]!,
+        entry && advance && kindEntrySkips(entry.shared, advance, key, flow.createdAt),
       )
     },
     readAssigned: () => taskFlow(scoped, key),

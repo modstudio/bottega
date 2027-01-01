@@ -8,12 +8,12 @@ import { openProjectFlowRows } from './current-flow.ts'
 import { workflowStepOpen } from './flow-cursor-move.ts'
 import { flowCursorRow } from './flow-cursor-row.ts'
 import { flowProjectClient } from './flow-cursor-store.ts'
-import { flowKindEntry, skippedForTask } from './flow-kind-steps.ts'
+import { advanceKindEntry, flowKindEntry, kindEntrySkips } from './flow-kind-steps.ts'
 import { refusePendingQuestion } from './flow-pending-question.ts'
 import { definePinnedFlow } from './flow-read-store.ts'
 import type { TaskFlowListedStageRow } from './task-flow-store-types.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
-import { type CursorTrailEntry, effectiveClosedSteps } from './workflow-cursor-trail.ts'
+import { closedStepsFromTrail } from './workflow-cursor-trail.ts'
 import { renewOwnedFlow } from './workflow-lease-renewal.ts'
 import { readPinnedStepCatalogue, showPinnedWorkflow } from './workflow-pinned-versions.ts'
 import type { StepPlan } from './workflow-step-plan.ts'
@@ -185,16 +185,12 @@ async function assignmentMove(
   await refusePendingQuestion(cursor, database)
   const attempt = cursor.position.attempt!
   const at = new Date(Math.max(Date.now(), Date.parse(attempt.updatedAt) + 1)).toISOString()
-  const closed = new Set(
-    effectiveClosedSteps(JSON.parse(cursor.closed) as CursorTrailEntry[]).map(({ slug }) => slug),
-  )
-  const skipped = entry.shared.flatMap((step, ordinal) =>
-    step.slug === cursor.step_slug || !closed.has(step.slug)
-      ? [skippedForTask(step, ordinal, key, at)]
-      : [],
-  )
-  if (!entry.shared.some(({ slug }) => slug === cursor.step_slug))
-    skipped.push(skippedForTask({ slug: cursor.step_slug }, cursor.ordinal, key, at))
+  const closed = closedStepsFromTrail(cursor.closed)
+  const advance = advanceKindEntry(entry, closed)
+  const skipped = kindEntrySkips(entry.shared, advance, key, at, closed, {
+    slug: cursor.step_slug,
+    ordinal: cursor.ordinal,
+  })
   return {
     expect: { attemptId: attempt.id, updatedAt: attempt.updatedAt },
     pin: {
@@ -203,7 +199,7 @@ async function assignmentMove(
       catalogueVersionId,
       arguments: {
         ...(change.arguments as Record<string, unknown>),
-        ...(entry.declaresKey ? { key } : {}),
+        key,
       },
       stepPlan: entry.stepPlan,
     },
@@ -213,7 +209,7 @@ async function assignmentMove(
       endedAt: at,
       outputs: [...(Array.isArray(attempt.outputs) ? attempt.outputs : []), ...skipped],
     },
-    open: workflowStepOpen(attempt.id, entry.step, 'open', key),
+    open: workflowStepOpen(attempt.id, advance.step, 'open', key),
   }
 }
 

@@ -66,6 +66,12 @@ function transition(input: LifecycleFlowMove, attempt: Attempt): Patch {
 /** The pin a move stores, or null when it changes nothing. Only the first pin or task assignment sets the mode. */
 export function changedPin(change: Change, pin: LifecycleFlowMove['pin'], assigning: boolean) {
   if (!pin) return null
+  if (
+    assigning &&
+    ((change.workflowVersionId && pin.workflowVersionId !== change.workflowVersionId) ||
+      (change.catalogueVersionId && pin.catalogueVersionId !== change.catalogueVersionId))
+  )
+    stale(change)
   const mode = change.workflowVersionId && !assigning ? change.mode : (pin.mode ?? change.mode)
   const stored = {
     mode: change.mode,

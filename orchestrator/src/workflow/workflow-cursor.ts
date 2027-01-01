@@ -202,10 +202,8 @@ function appendWorkflowClose(
     ...(review ? { review: true as const } : {}),
     ...trailFields,
   })
-  for (const step of skipped) {
-    const reason = step.because === undefined ? step.step.when : { because: step.because }
-    closed.push(skippedClosedStep(step.step.slug, step.ordinal, at, reason))
-  }
+  for (const { step, ordinal, reason } of skipped)
+    closed.push(skippedClosedStep(step.slug, ordinal, at, reason))
   return { obligationInsert, obligationUpdate }
 }
 

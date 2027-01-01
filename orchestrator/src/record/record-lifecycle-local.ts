@@ -123,6 +123,57 @@ async function openLocalLifecycleFlow(
   })
 }
 
+function nextAttempt(database: Database, projectId: string, taskKey: string) {
+  return database
+    .query<{ attempt: number }, [string, string]>(`
+      SELECT COALESCE(MAX(attempt),0)+1 AS attempt FROM lifecycle_change WHERE project_id=? AND task_key=?
+    `)
+    .get(projectId, taskKey)!.attempt
+}
+
+async function assignLocalLifecycleFlow(
+  database: Database,
+  input: Parameters<RecordLifecycleClient['assignLifecycleFlow']>[0],
+) {
+  const id = localLifecycleId(input.id, invalid.assignment)
+  const { session, epoch, taskKey, kind, move } = parse(
+    schema.assignment,
+    input,
+    invalid.assignment,
+  )
+  try {
+    return writeLocalLifecycle(database, (now) => {
+      const row = localLifecycleChange(database, id)
+      if (
+        !row ||
+        row.number === null ||
+        row.outcome !== null ||
+        row.taskKey !== null ||
+        row.currentStage !== 'explore' ||
+        row.ownerSession !== session ||
+        row.epoch !== epoch ||
+        row.leaseUntil === null ||
+        row.leaseUntil < now
+      )
+        return localLifecycleRefusal(refusal.flowConflict(input.id))
+      refuseLocalCursor(database, row.projectId, taskKey)
+      refuseLocalFlow(database, row.projectId, taskKey)
+      database
+        .query(`
+      UPDATE lifecycle_change SET task_key=?,kind=?,current_stage='open',attempt=?,updated_at=? WHERE id=?
+    `)
+        .run(taskKey, kind, nextAttempt(database, row.projectId, taskKey), now, id)
+      if (move)
+        return moveAssignedLocalFlow(database, { id, session, epoch, taskKey, kind, move }, now)
+          .change
+      return localLifecycleChange(database, id)!
+    })
+  } catch (error) {
+    if (error instanceof LifecycleMoveRefusal) return localLifecycleRefusal(error.response)
+    throw error
+  }
+}
+
 function localLifecycleFlowWrites(
   database: Database,
 ): Pick<
@@ -132,54 +183,10 @@ function localLifecycleFlowWrites(
   const change = (id: string) => localLifecycleChange(database, id)
   const write = <T extends object>(operation: (now: string) => T) =>
     writeLocalLifecycle(database, operation)
-  const nextAttempt = (projectId: string, taskKey: string) =>
-    database
-      .query<{ attempt: number }, [string, string]>(`
-      SELECT COALESCE(MAX(attempt),0)+1 AS attempt FROM lifecycle_change WHERE project_id=? AND task_key=?
-    `)
-      .get(projectId, taskKey)!.attempt
   const flowConflict = (id: string): never => localLifecycleRefusal(refusal.flowConflict(id))
   return {
     openLifecycleFlow: (input) => openLocalLifecycleFlow(database, input),
-    async assignLifecycleFlow(input) {
-      const id = localLifecycleId(input.id, invalid.assignment)
-      const { session, epoch, taskKey, kind, move } = parse(
-        schema.assignment,
-        input,
-        invalid.assignment,
-      )
-      try {
-        return write((now) => {
-          const row = change(id)
-          if (
-            !row ||
-            row.number === null ||
-            row.outcome !== null ||
-            row.taskKey !== null ||
-            row.currentStage !== 'explore' ||
-            row.ownerSession !== session ||
-            row.epoch !== epoch ||
-            row.leaseUntil === null ||
-            row.leaseUntil < now
-          )
-            return flowConflict(input.id)
-          refuseLocalCursor(database, row.projectId, taskKey)
-          refuseLocalFlow(database, row.projectId, taskKey)
-          database
-            .query(`
-          UPDATE lifecycle_change SET task_key=?,kind=?,current_stage='open',attempt=?,updated_at=? WHERE id=?
-        `)
-            .run(taskKey, kind, nextAttempt(row.projectId, taskKey), now, id)
-          if (move)
-            return moveAssignedLocalFlow(database, { id, session, epoch, taskKey, kind, move }, now)
-              .change
-          return change(id)!
-        })
-      } catch (error) {
-        if (error instanceof LifecycleMoveRefusal) return localLifecycleRefusal(error.response)
-        throw error
-      }
-    },
+    assignLifecycleFlow: (input) => assignLocalLifecycleFlow(database, input),
     async makeLifecycleFlowCurrent(input) {
       const id = localLifecycleId(input.id, invalid.current)
       const { session, epoch } = parse(schema.fence, input, invalid.current)
@@ -208,7 +215,7 @@ function localLifecycleFlowWrites(
           .query(`
           INSERT INTO lifecycle_change (id,project_id,task_key,attempt,mode,created_at,updated_at) VALUES (?,?,?,?,?,?,?)
         `)
-          .run(id, projectId, taskKey, nextAttempt(projectId, taskKey), mode, now, now)
+          .run(id, projectId, taskKey, nextAttempt(database, projectId, taskKey), mode, now, now)
         return change(id)!
       })
     },

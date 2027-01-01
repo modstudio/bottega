@@ -101,6 +101,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../project/project-read.ts',
     './step-catalogue-definition.ts',
     './workflow-cursor-trail.ts',
+    './workflow-cursor-transition.ts',
     './workflow-definition.ts',
     './workflow-step-plan.ts',
     './workflow-step-selection.ts',
