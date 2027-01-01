@@ -235,7 +235,7 @@ test.each([
   ['missing', ['space alpha work is missing'], true],
   ['extra', [], false],
   ['empty', ['space alpha not checked'], false],
-  ['no source catalogue', ['space bottega not checked'], false],
+  ['no source catalogue', [`space ${PLATFORM_SLUG} not checked`], false],
   ['catalogue changed', ['space alpha catalogue differs'], true],
   ['no membership', ['not checked because membership'], false],
 ] as const)('production definition parity handles %s', async (scenario, expected, failed) => {
@@ -291,7 +291,8 @@ test.each([
   const reports = lines.filter((line) => line.startsWith('workflow parity:'))
   expect(reports).toEqual(expected.map((part) => expect.stringContaining(part)))
   expect(exitCodes).toEqual(failed ? [1] : [])
-  if (failed) expect(reports[0]).toMatch(/promote (work )?<version> --space bottega/)
+  if (failed)
+    expect(reports[0]).toMatch(new RegExp(`promote (work )?<version> --space ${PLATFORM_SLUG}`))
   const timing = lines.find((line) => line.startsWith('workflow parity checked in'))
   expect(timing).toMatch(/checked in \d+\.\d+ ms/)
 })

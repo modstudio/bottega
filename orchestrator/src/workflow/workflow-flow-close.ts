@@ -4,7 +4,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import type { ClosedStep } from './workflow-cursor-trail.ts'
 
-// Remove the legacy outcome filter in DEV-3161.
+// Older cursors never see these outcomes. Delete this table with the last unnumbered cursor.
 const flowOutcomes: Readonly<Record<string, readonly string[]>> = {
   start: ['ready'],
   write: ['written', 'recorded'],
