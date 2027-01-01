@@ -10,6 +10,7 @@ import {
 import { renderRemovalReport } from '../../shared/removal-report.ts'
 import { withMachineUpdateLockUnlessHeld } from '../../shared/update-lock.ts'
 import {
+  COLLECT_LEGS,
   type CollectLegResult,
   collectHostedOutboxOnce,
   collectIncremental,
@@ -22,7 +23,7 @@ import {
   watch,
   withLease,
 } from './collect.ts'
-import { COLLECT_LEGS, collectionLeaseFacts } from './collect-lease-facts.ts'
+import { collectionLeaseFacts } from './collect-lease-facts.ts'
 import { collectorLegStates, collectorLegView } from './collector-leg-state.ts'
 import {
   db,
@@ -209,9 +210,9 @@ function printRulingStats(days: number | undefined, spaceId?: string): void {
     )
 }
 
-function printCollectLease(json: boolean): void {
+async function printCollectLease(json: boolean): Promise<void> {
   requireDatabase()
-  const lease = collectionLeaseFacts()
+  const lease = await collectionLeaseFacts()
   if ('unreadable' in lease) {
     console.error(
       `collect lease setting ${lease.key} cannot be parsed; inspect or delete that row in the hub store`,
@@ -289,7 +290,7 @@ function registerCollectionCommands(program: Command): void {
     .description('show the current collect lease without changing it')
     .option('--json', 'write the lease state as JSON')
     .action((options: { json?: boolean }) => {
-      printCollectLease(options.json ?? false)
+      return printCollectLease(options.json ?? false)
     })
   program
     .command('migrate')
@@ -306,7 +307,7 @@ function registerCollectionCommands(program: Command): void {
     .command('collect')
     .description('incrementally ingest every source into hub.db')
     .option('--since <ISO>', 'rebuild from the earliest source timestamp')
-    .option('--only <runs|transcripts|git|tasks>', 'source to ingest')
+    .option(`--only <${COLLECT_LEGS.join('|')}>`, 'source to ingest')
     .option('--watch', 'keep collecting on a clock; what launchd runs')
     .action(async (options: { since?: string; only?: string; watch?: boolean }) => {
       requireDatabase()

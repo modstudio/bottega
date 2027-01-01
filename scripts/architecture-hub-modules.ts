@@ -799,6 +799,7 @@ export const hubModuleSpecs = [
       '../../shared/hosted-url.ts',
       './collect.ts',
       './ingest/trackers.ts',
+      './projects.ts',
       './service-revision.ts',
       './store-lease.ts',
     ],

@@ -7,6 +7,7 @@ import {
   collectorLegStates,
   collectorLegView,
   dropUnregisteredTrackerCollectorStates,
+  nextCollectorLegState,
   recordCollectorLegFailure,
   recordCollectorLegSuccess,
   recordTrackerCollectorState,
@@ -374,6 +375,27 @@ describe('collector leg state', () => {
     } finally {
       error.mockRestore()
     }
+  })
+})
+
+test('the collector transition records a streak and retains the last error after recovery', () => {
+  const first = nextCollectorLegState(null, 'runs', 'first', 'first error')
+  const second = nextCollectorLegState(first, 'runs', 'second', 'latest error')
+  expect(second).toEqual({
+    source: 'runs',
+    lastSuccessAt: null,
+    lastError: 'latest error',
+    lastErrorAt: 'second',
+    failingSince: 'first',
+    consecutiveFailures: 2,
+  })
+  expect(nextCollectorLegState(second, 'runs', 'third')).toEqual({
+    source: 'runs',
+    lastSuccessAt: 'third',
+    lastError: 'latest error',
+    lastErrorAt: 'second',
+    failingSince: null,
+    consecutiveFailures: 0,
   })
 })
 

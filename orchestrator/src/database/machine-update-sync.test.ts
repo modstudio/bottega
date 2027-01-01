@@ -20,6 +20,7 @@ type VerifyOptions = {
   omitLeg?: boolean
   invalidCount?: boolean
   invalidWatch?: boolean
+  skippedTracker?: boolean
   quarantinedRows?: number
 }
 
@@ -31,7 +32,12 @@ function leaseFixture(options: VerifyOptions, observed: string) {
     since: null,
     age: null,
     until: watcher ? start + 600_000 : null,
-    expectedCollectors: ['hosted changes'],
+    expectedCollectors: options.skippedTracker
+      ? ['hosted changes', 'tasks:ready']
+      : ['hosted changes'],
+    skippedCollectors: options.skippedTracker
+      ? [{ project: 'missing', reason: 'credentials are missing' }]
+      : [],
     watcher: options.invalidWatch ? 5 : watcher,
     revision: watcher ? { current: options.currentRevision ?? true, startedAt: observed } : null,
   }
@@ -51,6 +57,19 @@ function legsFixture(options: VerifyOptions, observed: string) {
       oldestQuarantinedRow: null,
       quarantinedRows: options.invalidCount ? undefined : (options.quarantinedRows ?? 0),
     },
+    ...(options.skippedTracker
+      ? [
+          {
+            source: 'tasks:ready',
+            status: 'current',
+            lastSuccessAt: observed,
+            lastErrorAt: null,
+            lastError: null,
+            failingSince: null,
+            ageMs: 0,
+          },
+        ]
+      : []),
   ]
 }
 
@@ -93,6 +112,15 @@ test('standalone verification runs the full pass and reports success', async () 
   await run
   expect(commands).toContain('pull')
   expect(output).toEqual(['Sync checked. All collectors are working.'])
+})
+
+test('verification reports a tracker without credentials and accepts its missing state', async () => {
+  const { run, output } = verify({ skippedTracker: true })
+  await run
+  expect(output).toEqual([
+    'Sync check skipped for missing. credentials are missing',
+    'Sync checked. All collectors are working.',
+  ])
 })
 
 test.each([{ fail: true }, { quarantinedRows: 2 }])(

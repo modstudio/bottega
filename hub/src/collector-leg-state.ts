@@ -87,33 +87,44 @@ function storeState(state: CollectorLegState): void {
   )
 }
 
-export function recordCollectorLegFailure(
+export function nextCollectorLegState(
+  previous: CollectorLegState | null,
   source: string,
-  error: string,
   at: string,
-): { logFailure: boolean } {
-  const previous = storedState(source)
-  storeState({
-    source,
-    lastSuccessAt: previous?.lastSuccessAt ?? null,
-    lastError: error,
-    lastErrorAt: at,
-    failingSince: previous?.failingSince ?? at,
-    consecutiveFailures: (previous?.consecutiveFailures ?? 0) + 1,
-  })
-  return { logFailure: previous?.failingSince == null || previous.lastError !== error }
-}
-
-export function recordCollectorLegSuccess(source: string, at: string): { logRecovery: boolean } {
-  const previous = storedState(source)
-  storeState({
+  error?: string,
+): CollectorLegState {
+  if (error !== undefined)
+    return {
+      source,
+      lastSuccessAt: previous?.lastSuccessAt ?? null,
+      lastError: error,
+      lastErrorAt: at,
+      failingSince: previous?.failingSince ?? at,
+      consecutiveFailures: (previous?.consecutiveFailures ?? 0) + 1,
+    }
+  return {
     source,
     lastSuccessAt: at,
     lastError: previous?.lastError ?? null,
     lastErrorAt: previous?.lastErrorAt ?? null,
     failingSince: null,
     consecutiveFailures: 0,
-  })
+  }
+}
+
+export function recordCollectorLegFailure(
+  source: string,
+  error: string,
+  at: string,
+): { logFailure: boolean } {
+  const previous = storedState(source)
+  storeState(nextCollectorLegState(previous, source, at, error))
+  return { logFailure: previous?.failingSince == null || previous.lastError !== error }
+}
+
+export function recordCollectorLegSuccess(source: string, at: string): { logRecovery: boolean } {
+  const previous = storedState(source)
+  storeState(nextCollectorLegState(previous, source, at))
   return { logRecovery: previous?.failingSince != null }
 }
 
@@ -133,12 +144,7 @@ export function trackerCollectorStreakDecision(
   const error =
     [input.error, ...recurring.map(({ reason }) => reason)].filter(Boolean).join('; ') || undefined
   const state: CollectorLegState = {
-    source: input.source,
-    lastSuccessAt: error ? (previous?.lastSuccessAt ?? null) : at,
-    lastError: error ?? previous?.lastError ?? null,
-    lastErrorAt: error ? at : (previous?.lastErrorAt ?? null),
-    failingSince: error ? (previous?.failingSince ?? at) : null,
-    consecutiveFailures: error ? (previous?.consecutiveFailures ?? 0) + 1 : 0,
+    ...nextCollectorLegState(previous, input.source, at, error),
     ...(streaks.length
       ? {
           deferredTaskStreaks: Object.fromEntries(

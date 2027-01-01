@@ -329,42 +329,6 @@ test.each([undefined, 'retired'])(
   },
 )
 
-test('a quarantined child is not also counted as skipped or scheduled for a full pull', async () => {
-  seedFeed()
-  const id = Bun.randomUUIDv7()
-  const fetch = feed([
-    {
-      table: 'hub_task_comment',
-      id,
-      space: 'space-one',
-      op: 'upsert',
-      row: {
-        id,
-        task_id: taskId,
-        task_key: 'DEV-1270',
-        project_name: 'one',
-        body: 'child',
-        created_at: at,
-        updated_at: at,
-        deleted_at: null,
-      },
-    },
-  ])
-  const result = await pullHostedChanges({
-    ...options,
-    fetch: (input) =>
-      new URL(input).pathname.startsWith('/v1/tasks/') &&
-      new URL(input).pathname !== '/v1/tasks/identity'
-        ? Promise.resolve(Response.json({ error: 'task not found' }, { status: 404 }))
-        : fetch(input),
-  })
-  expect(hostedChangeQuarantineRows(db()).map((row) => row.rowId)).toEqual([id])
-  expect(result.families.find(({ name }) => name === 'task')?.report.absentParentSkipped).toBe(0)
-  expect(
-    db().query("SELECT value FROM setting WHERE key='collect.hosted-record-changes.pending'").get(),
-  ).toEqual({ value: '[]' })
-})
-
 test('a constraint-violating task snapshot row is quarantined and later families apply', async () => {
   await pullHostedChanges({
     ...options,

@@ -12,6 +12,7 @@ export const collectionLeaseSchema = z.object({
   watcher: z.object({ holder: z.string(), ageSeconds: z.number() }).nullable(),
   revision: z.object({ current: z.boolean(), startedAt: z.string() }).nullable(),
   expectedCollectors: z.array(z.string().min(1)).min(1),
+  skippedCollectors: z.array(z.object({ project: z.string().min(1), reason: z.string().min(1) })),
 })
 
 const quarantineFields = {

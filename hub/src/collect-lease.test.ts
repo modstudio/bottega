@@ -21,6 +21,7 @@ import { db, writeTransaction } from './db.ts'
 import { trackerProjects } from './ingest/trackers.ts'
 import type { HostedOutboxReport } from './outbox.ts'
 import type { HostedOutboxDrainSchedule } from './outbox-fast-cycle.ts'
+import type { RegisteredProject } from './projects.ts'
 import { acquireStoredLeaseIntent, releaseStoredLease } from './store-lease.ts'
 import { hostedCreateTask } from './task-client.ts'
 
@@ -435,6 +436,7 @@ describe('explicit request start decision', () => {
 })
 
 describe('collect lease', () => {
+  const localCollectors = ['runs', 'transcripts', 'git', 'tasks']
   test('an expired stored waiter intent lets the watcher acquire', () => {
     const intentKey = 'collect.lease.intent'
     try {
@@ -447,21 +449,59 @@ describe('collect lease', () => {
     }
   })
 
-  test('collection lease facts give the command its holder and expected collectors', () => {
+  test('collection lease facts give the command its holder and exact local collectors', async () => {
     const now = Date.now()
     expect(acquireLease('fixture-holder')).toBeTrue()
     try {
-      expect(collectionLeaseSchema.parse(collectionLeaseFacts(now))).toMatchObject({
+      expect(
+        collectionLeaseSchema.parse(
+          await collectionLeaseFacts(now, {
+            hostedUrl: () => undefined,
+            trackerProjects: () => [],
+          }),
+        ),
+      ).toMatchObject({
         free: false,
         holder: 'fixture-holder',
-        watcher: null,
-        revision: null,
-        expectedCollectors: expect.arrayContaining(['runs', 'transcripts', 'git', 'tasks']),
+        expectedCollectors: localCollectors,
+        skippedCollectors: [],
       })
     } finally {
       releaseLease('fixture-holder')
     }
-    expect(collectionLeaseSchema.parse(collectionLeaseFacts()).free).toBeTrue()
+    expect(collectionLeaseSchema.parse(await collectionLeaseFacts()).free).toBeTrue()
+  })
+
+  test('hosted lease expects the tracker with credentials and names the skipped tracker', async () => {
+    const tracker = (name: string): RegisteredProject => ({
+      record_id: Bun.randomUUIDv7(),
+      name,
+      path: '/fixture',
+      stack: null,
+      canon: true,
+      repository: true,
+      settings: { tracker: { protocol: 'array-mcp' } },
+    })
+    const lease = collectionLeaseSchema.parse(
+      await collectionLeaseFacts(Date.now(), {
+        hostedUrl: () => 'https://record.example.test',
+        trackerProjects: () => [tracker('ready'), tracker('missing')],
+        readCredentials: async (project) =>
+          project === 'ready' ? { url: 'https://tracker.example.test', token: 'fixture' } : null,
+      }),
+    )
+    expect(lease.expectedCollectors).toEqual([
+      ...localCollectors,
+      'hosted outbox',
+      'hosted changes',
+      'tasks:ready',
+    ])
+    expect(lease.skippedCollectors).toEqual([
+      {
+        project: 'missing',
+        reason: 'no missing/mcp/url and missing/mcp/token in the config store',
+      },
+    ])
   })
 
   test('only one holder at a time', () => {

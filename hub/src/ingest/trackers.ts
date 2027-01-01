@@ -118,11 +118,15 @@ export async function trackerCredentials(
   project: Project,
   read: typeof credentials = credentials,
 ): Promise<
-  | { project: Project; credentials: { url: string; token: string } | null }
+  | { project: Project; credentials: { url: string; token: string } }
+  | { project: Project; skipped: string }
   | { project: Project; error: string }
 > {
   try {
-    return { project, credentials: await read(project) }
+    const credentials = await read(project)
+    if (credentials) return { project, credentials }
+    const [url, token] = trackerCredentialPaths(project)
+    return { project, skipped: `no ${url.path} and ${token.path} in the config store` }
   } catch (cause) {
     return {
       project,
@@ -984,30 +988,12 @@ async function collectTracker(
   listHostedTrackerCandidates?: Parameters<typeof fetchTrackerTasks>[5],
   readCredentials: typeof credentials = credentials,
 ): Promise<CollectedTracker> {
-  if ('error' in tracker)
-    return {
-      result: { project: tracker.project, tasks: 0, changed: 0, error: tracker.error },
-      filled: 0,
-    }
-  const s = tracker.source
-  const resolved = await trackerCredentials(s.project, readCredentials)
-  if ('error' in resolved)
-    return {
-      result: { project: s.project, tasks: 0, changed: 0, error: resolved.error },
-      filled: 0,
-    }
-  if (!resolved.credentials) {
-    const [url, token] = trackerCredentialPaths(s.project)
-    return {
-      result: {
-        project: s.project,
-        tasks: 0,
-        changed: 0,
-        skipped: `no ${url.path} and ${token.path} in the config store`,
-      },
-      filled: 0,
-    }
-  }
+  const { project } = tracker
+  if (!tracker.source)
+    return { result: { project, error: tracker.error, tasks: 0, changed: 0 }, filled: 0 }
+  const resolved = await trackerCredentials(project, readCredentials)
+  if (!('credentials' in resolved))
+    return { result: { ...resolved, tasks: 0, changed: 0 }, filled: 0 }
   const m = new Mcp(resolved.credentials.url, resolved.credentials.token)
   let collected: CollectedTracker
   try {
@@ -1015,7 +1001,7 @@ async function collectTracker(
     collected = await collectTrackerSource(tracker, missing, at, m, listHostedTrackerCandidates)
   } catch (cause) {
     collected = {
-      result: { project: s.project, tasks: 0, changed: 0, error: String((cause as Error).message) },
+      result: { project, tasks: 0, changed: 0, error: String((cause as Error).message) },
       filled: 0,
     }
   } finally {

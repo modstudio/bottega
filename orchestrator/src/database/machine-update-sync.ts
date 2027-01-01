@@ -136,13 +136,14 @@ async function observeCollection(
     )
     const pending = outcome.filter((result) => !result.checked).length
     const now = deps.now()
-    if (!observation.watcher || pending === 0 || now >= deadline) return { outcome, pull }
+    if (!observation.watcher || pending === 0 || now >= deadline)
+      return { outcome, pull, skipped: observation.skippedCollectors }
     if (now - lastReport >= PROGRESS_INTERVAL_MS) {
       log(`Waiting for collector results from the installed code (${pending} pending)`)
       lastReport = now
     }
     await deps.sleep(Math.min(POLL_INTERVAL_MS, deadline - now))
-    if (deps.now() >= deadline) return { outcome, pull }
+    if (deps.now() >= deadline) return { outcome, pull, skipped: observation.skippedCollectors }
   }
 }
 
@@ -151,7 +152,8 @@ async function verifyCollection(
   since: number,
   deps: SyncDependencies,
 ) {
-  const { outcome, pull } = await observeCollection(log, since, deps)
+  const { outcome, pull, skipped } = await observeCollection(log, since, deps)
+  for (const { project, reason } of skipped) log(`Sync check skipped for ${project}. ${reason}`)
   const failed = outcome.some((result) => result.failed)
   const lines = outcome.map(({ message }) => message).filter(Boolean)
   if (pull && pull.exitCode !== 0 && !failed) {
