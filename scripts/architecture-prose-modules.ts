@@ -38,6 +38,11 @@ export const proseModules: ProseModule[] = [
     '../refusal-override/refusal-override-pass.ts',
   ]),
   module('shared/commit-shape.ts', ['./refusal.ts']),
+  module('shared/commit-shape-standalone.ts', [
+    'node:child_process',
+    'node:fs',
+    './commit-shape.ts',
+  ]),
   module('orchestrator/src/doc/doc-prose.ts', [
     '../prose-service.ts',
     './doc-article-fields.ts',

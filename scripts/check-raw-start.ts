@@ -13,6 +13,8 @@ const PRIMITIVES = new Set([
   'shared/bounded-fetch.ts',
   'orchestrator/src/release/release-rung-process.ts',
   'orchestrator/src/release/release-rung-runner.ts',
+  // Runs under plain node in other projects, where bounded-process cannot load; it bounds its own.
+  'shared/commit-shape-standalone.ts',
 ])
 const TEST_INFRASTRUCTURE = new Set(['shared/test-git-repository.ts'])
 const BASELINE_PATH = resolve(ROOT, 'scripts/quality/raw-start.json')

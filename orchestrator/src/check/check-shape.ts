@@ -13,6 +13,8 @@ import {
   renderShapeRefusals,
   type ShapeCode,
   type ShapeViolation,
+  type ViewedPullRequest,
+  viewedPullRequestText,
 } from '../../../shared/commit-shape.ts'
 import { gitAt } from '../../../shared/git.ts'
 import { renderOverrideRemedy } from '../../../shared/override-vocabulary.ts'
@@ -108,25 +110,6 @@ function rangeFound(cwd: string, range: string): Found[] {
     })
   }
   return found
-}
-
-type ViewedPullRequest = {
-  title: string
-  body: string
-  headRefName: string
-  baseRefName: string
-  author: { login: string; is_bot?: boolean }
-}
-
-/** `gh` names a bot `app/<name>` and flags it, where Git and the API name it `<name>[bot]`. */
-export function viewedPullRequestText(viewed: ViewedPullRequest): PullRequestText {
-  return {
-    title: viewed.title,
-    body: viewed.body,
-    head: viewed.headRefName,
-    base: viewed.baseRefName,
-    author: viewed.author.is_bot ? `${viewed.author.login}[bot]` : viewed.author.login,
-  }
 }
 
 async function githubEnvironment(cwd: string) {
