@@ -1,9 +1,10 @@
 // concern: on-demand services owned by a change tree
 /** Starts declared tree services and safely stops their recorded process groups. */
 
+import { randomUUID } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, rmSync } from 'node:fs'
 import { createConnection } from 'node:net'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { startBoundedSync, startDetachedProcessGroup } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
@@ -14,10 +15,11 @@ import { type TerminateResult, terminateProcessGroup } from '../idle-kill.ts'
 import type { PhaseService } from '../recipe/recipe-schema.ts'
 import { stepCommandPlan } from '../recipe/recipe-step.ts'
 import type { RecipeAllocations } from '../recipe/tracked-recipe-types.ts'
+import { ancestorChain } from '../resources/session-process-anchoring.ts'
 import { type ChangeTreeChild, writeChangeTreeChild } from './change-tree-child-write.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
-import { type TreeServiceConfinement, treeServiceLinuxParent } from './tree-service-confinement.ts'
-import { treeServiceLinuxWrapper } from './tree-service-linux-wrapper.ts'
+import type { TreeServiceConfinement } from './tree-service-confinement.ts'
+import { treeServiceLinuxParent, treeServiceLinuxWrapper } from './tree-service-linux-wrapper.ts'
 
 const DEFAULT_READY_TIMEOUT_SECONDS = 30
 const SERVICE_STOP_GRACE_MS = 5_000
@@ -109,17 +111,19 @@ const pathInside = (path: string, tree: string) => path === tree || path.startsW
 export function filterProcessClaims(input: {
   tree: string
   cwdByPid: ReadonlyMap<number, string>
-  processFacts: readonly { pid: number; pgid: number }[]
+  processFacts: readonly { pid: number; ppid: number; pgid: number }[]
   excludedPids: ReadonlySet<number>
   ownGroups: ReadonlySet<number>
 }): string[] {
   const processFacts = new Map(input.processFacts.map((fact) => [fact.pid, fact]))
+  const inOwnGroup = (pid: number) => input.ownGroups.has(processFacts.get(pid)?.pgid ?? Number.NaN)
+  const isOwn = (pid: number) =>
+    input.ownGroups.size > 0 &&
+    (inOwnGroup(pid) || ancestorChain(pid, input.processFacts).some(inOwnGroup))
   return [...input.cwdByPid]
     .filter(
       ([pid, cwd]) =>
-        !input.excludedPids.has(pid) &&
-        !input.ownGroups.has(processFacts.get(pid)?.pgid ?? Number.NaN) &&
-        pathInside(resolve(cwd), input.tree),
+        !input.excludedPids.has(pid) && pathInside(resolve(cwd), input.tree) && !isOwn(pid),
     )
     .map(([pid]) => String(pid))
 }
@@ -447,7 +451,7 @@ async function launchLinuxService(
 ) {
   const { launch, readiness } = plans
   const log = deps.logPath(input.treeName || basename(input.treeRoot), declared.name)
-  const marker = `${log}.ready`
+  const marker = join(dirname(log), `${randomUUID()}.ready`)
   const portNumbers = [...new Set(declared.ports ?? [])].map(
     (name) => input.allocations.ports[name]!,
   )
@@ -470,7 +474,7 @@ async function launchLinuxService(
       log,
       listeners.map(({ fd }) => fd),
     )
-    return { spawned, log, probe: () => existsSync(marker) }
+    return { spawned, log, probe: () => existsSync(marker), marker }
   } finally {
     for (const listener of listeners) listener.stop(true)
   }
@@ -494,7 +498,7 @@ async function launchService(
     'tcp' in declared.ready
       ? deps.probeTcp(input.allocations.ports[declared.ready.tcp]!)
       : deps.probeExec(readinessPlan!.argv, readinessPlan!.cwd, env)
-  return { spawned, log, probe }
+  return { spawned, log, probe, marker: null }
 }
 
 async function readinessFailure(
@@ -523,15 +527,12 @@ async function readinessFailure(
   )
 }
 
-async function startOneService(
+async function recordAndWaitForService(
   input: StartTreeServicesInput,
   declared: PhaseService,
-  existing: ServiceChild | undefined,
+  { spawned, log, probe }: Awaited<ReturnType<typeof launchService>>,
   deps: StartTreeServicesDeps,
-): Promise<StartTreeServiceResult> {
-  if (serviceAlreadyRunning(existing, deps))
-    return { name: declared.name, status: 'already running' }
-  const { spawned, log, probe } = await launchService(input, declared, deps)
+): Promise<ServiceChild> {
   const startedAt = deps.startTime(spawned.pid)
   if (!startedAt) {
     const stopped = await deps.terminateSpawn(spawned.pid)
@@ -553,6 +554,24 @@ async function startOneService(
     await waitUntilReady(declared, spawned, probe, deps)
   } catch (cause) {
     return readinessFailure(input, declared, written, undo, cause, deps)
+  }
+  return written
+}
+
+async function startOneService(
+  input: StartTreeServicesInput,
+  declared: PhaseService,
+  existing: ServiceChild | undefined,
+  deps: StartTreeServicesDeps,
+): Promise<StartTreeServiceResult> {
+  if (serviceAlreadyRunning(existing, deps))
+    return { name: declared.name, status: 'already running' }
+  const launched = await launchService(input, declared, deps)
+  let written: ServiceChild
+  try {
+    written = await recordAndWaitForService(input, declared, launched, deps)
+  } finally {
+    if (launched.marker) rmSync(launched.marker, { force: true })
   }
   await input.lifecycle.writeResourceObservation(
     written.id,

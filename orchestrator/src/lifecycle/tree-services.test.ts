@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { teardownHostedChangeTreeChildren } from './change-tree-teardown.ts'
 import { ipv6LoopbackAvailable } from './ipv6-loopback.fixture.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
+import { treeServiceLinuxParent } from './tree-service-linux-wrapper.ts'
 import {
   ownServiceGroups,
   serviceReadinessDecision,
@@ -508,22 +509,32 @@ function linuxStartInput() {
   }
 }
 
+function launchMarker(directory: string, wrapper: string): string {
+  const name = wrapper.match(/\/[a-f0-9-]+\.ready/)?.[0]
+  if (!name) throw new Error('wrapper did not name its launch marker')
+  return join(directory, name.slice(1))
+}
+
 test('Linux removes stale readiness and waits for a new marker before reporting ready', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'tree-service-'))
   const log = join(directory, 'web.log')
-  const marker = `${log}.ready`
+  let marker = ''
   const closed: number[] = []
   let polls = 0
-  writeFileSync(marker, '')
   try {
     await expect(
       startTreeServices(linuxStartInput(), {
         platform: 'linux',
         logPath: () => log,
         listen: (port) => ({ fd: port + 10, stop: () => closed.push(port) }),
+        confine: async (argv) => {
+          marker = launchMarker(directory, argv[2]!)
+          writeFileSync(marker, '')
+          return argv
+        },
         spawn: (argv, _cwd, _env, _log, descriptors) => {
           expect(existsSync(marker)).toBe(false)
-          expect(argv.slice(0, 6)).toEqual(['sh', '-c', '"$@"; exit "$?"', 'sh', 'bash', '-c'])
+          expect(argv).toEqual(treeServiceLinuxParent(['bash', '-c', argv.at(-1)!]))
           expect(descriptors).toEqual([3010, 3011])
           expect(closed).toEqual([])
           return { pid: 42, exitCode: () => null }
@@ -539,6 +550,40 @@ test('Linux removes stale readiness and waits for a new marker before reporting 
       }),
     ).resolves.toEqual([{ name: 'web', status: 'started' }])
     expect(polls).toBe(1)
+    expect(existsSync(marker)).toBe(false)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('Linux assigns each launch its own marker and cleans it up even on readiness failure', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'tree-service-'))
+  const markers = new Set<string>()
+  try {
+    for (let launch = 0; launch < 2; launch++) {
+      let marker = ''
+      await expect(
+        startTreeServices(linuxStartInput(), {
+          platform: 'linux',
+          logPath: () => join(directory, 'web.log'),
+          listen: (port) => ({ fd: port, stop() {} }),
+          confine: async (argv) => {
+            marker = launchMarker(directory, argv[2]!)
+            markers.add(marker)
+            return argv
+          },
+          spawn: () => ({ pid: 42, exitCode: () => 42 }),
+          alive: () => false,
+          startTime: () => 'birth',
+          stop: async () => {
+            writeFileSync(marker, '')
+            return { ok: true }
+          },
+        }),
+      ).rejects.toThrow('service web exited with 42')
+      expect(existsSync(marker)).toBe(false)
+    }
+    expect(markers.size).toBe(2)
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

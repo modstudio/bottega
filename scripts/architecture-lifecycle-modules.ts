@@ -606,6 +606,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/tree-services.ts',
     allowed: [
+      'node:crypto',
       'node:fs',
       'node:net',
       'node:path',
@@ -619,6 +620,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/recipe/recipe-schema.ts',
       'orchestrator/src/recipe/recipe-step.ts',
       'orchestrator/src/recipe/tracked-recipe-types.ts',
+      'orchestrator/src/resources/session-process-anchoring.ts',
       'orchestrator/src/lifecycle/change-tree-child-write.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/lifecycle/tree-service-confinement.ts',

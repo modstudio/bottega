@@ -44,11 +44,3 @@ export function createTreeServiceConfinement(input: {
       sandboxLaunchArgv(profile, argv[0]!, argv.slice(1), temporaryDirectory, environment),
   }
 }
-
-/** Keep a parent alive for the runtime's bwrap --die-with-parent. */
-export function treeServiceLinuxParent(argv: string[]): string[] {
-  // Stop signals this recorded group, which contains the bwrap monitor. The
-  // sandbox starts a new session. The monitor's death kills its namespace init
-  // through --die-with-parent, and Linux then kills the remaining sandbox processes.
-  return ['sh', '-c', '"$@"; exit "$?"', 'sh', ...argv]
-}

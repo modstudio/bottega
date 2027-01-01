@@ -464,6 +464,22 @@ jobs:
         run: bun run --cwd orchestrator check:checkout-cli-confinement
       - name: Prove source-launch mutation fails
         run: bun run --cwd orchestrator check:checkout-cli-confinement -- --force-source
+      - name: Prove Linux tree service confinement and relay cleanup
+        shell: bash
+        env:
+          NO_COLOR: '1'
+        run: |
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          bun run test:focused \
+            orchestrator/src/lifecycle/tree-service-confinement-linux.test.ts \
+            orchestrator/src/lifecycle/tree-service-linux-wrapper.test.ts 2>&1 | tee "$report"
+          if grep -q '^(skip)' "$report"; then
+            echo "Linux tree service tests skipped"
+            exit 1
+          fi
+          grep -q '^(pass) confined tree service exposes only its declared port' "$report"
+          grep -q '^(pass) real shell relays two ports' "$report"
 
   ssh-key-transaction:
     needs: retrieval

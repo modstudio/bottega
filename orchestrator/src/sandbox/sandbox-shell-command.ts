@@ -1,4 +1,4 @@
-/** Quote argv into the command input that sandbox-runtime wraps behind an argv shell launch; mirrors the runtime's unexported utils/shell-quote so the srt CLI and this adapter re-parse identically. */
+/** Quote shell words. sandbox.ts uses this exact form to agree with sandbox-runtime's own quoting. */
 export function shellCommand(argv: readonly string[]): string {
   return argv
     .map((arg) => {

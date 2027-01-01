@@ -110,7 +110,10 @@ export function processDescendsFrom(
   return false
 }
 
-export function ancestorChain(pid: number, processes: readonly ProcessTreeSample[]): number[] {
+export function ancestorChain(
+  pid: number,
+  processes: readonly Pick<ProcessTreeSample, 'pid' | 'ppid'>[],
+): number[] {
   const parents = new Map(processes.map((process) => [process.pid, process.ppid]))
   const chain: number[] = []
   const visited = new Set<number>()
