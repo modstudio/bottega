@@ -237,6 +237,7 @@ test.each([
   ['empty', ['space alpha not checked'], false],
   ['no source catalogue', [`space ${PLATFORM_SLUG} not checked`], false],
   ['catalogue changed', ['space alpha catalogue differs'], true],
+  ['personal space', [], false],
   ['no membership', ['not checked because membership'], false],
 ] as const)('production definition parity handles %s', async (scenario, expected, failed) => {
   using database = new Database(':memory:')
@@ -261,7 +262,7 @@ test.each([
     database.run(
       `UPDATE step_catalogue_version SET definition='{"steps":[],"sequences":[]}' WHERE catalogue_record_id='alpha-cat'`,
     )
-  if (scenario !== 'empty' && scenario !== 'missing') {
+  if (scenario !== 'empty' && scenario !== 'missing' && scenario !== 'personal space') {
     database.run("INSERT INTO workflow VALUES ('alpha-work','space-a','work')")
     database.run("INSERT INTO workflow_version VALUES ('alpha-work',?,'production',NULL)", [
       JSON.stringify({ steps: [scenario === 'changed' ? 'close' : 'frame'] }),
@@ -283,7 +284,11 @@ test.each([
   const exitCodes: number[] = []
   await reportRecordDoctor(
     { log: (line) => lines.push(line), exitCode: (code) => exitCodes.push(code) },
-    async () => ({ ...activeIdentity, memberships }),
+    async () => ({
+      ...activeIdentity,
+      memberships,
+      personalSpaceId: scenario === 'personal space' ? 'space-a' : null,
+    }),
     async () => ({ lines: [], failed: false }),
     () => true,
     (action) => action(database),
