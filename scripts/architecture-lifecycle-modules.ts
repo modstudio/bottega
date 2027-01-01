@@ -100,6 +100,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'shared/brand.ts',
       'orchestrator/src/hook-tree/tree.ts',
+      'orchestrator/src/run/run-hook-tree-provision.ts',
       'orchestrator/src/landing-tree/tree.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/workflow/workflow-cursor-binding.ts',
@@ -138,7 +139,6 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/workflow/workflow-cursor-worktrees.ts',
       'orchestrator/src/worktree/snapshotless-tracked-recipe.ts',
       'orchestrator/src/hook-tree/claimed-tree-release.ts',
-      'orchestrator/src/run/run-hook-tree-provision.ts',
     ],
   },
   {

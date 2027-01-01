@@ -493,6 +493,12 @@ export async function abandonRun(
   const { cleanupRow } = abandoned
   finishAbandonedRun(abandoned, helpers, options)
 
+  const flow = await stoppedConversationFlow(authority.rootId)
+  if (flow) {
+    const retained = await releaseStoppedReaderClone(authority.rootId, [], flow)
+    options.presentation.log(retained.detail ?? flow.detail)
+    return
+  }
   if (cleanupRow.worktree) {
     await discardWorktree(cleanupRow as CleanupRow, 'abandoned', options.force, undefined, options)
     return

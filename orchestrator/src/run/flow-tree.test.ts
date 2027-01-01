@@ -28,7 +28,6 @@ import { addRun } from '../../test/fixtures/store.ts'
 import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
 import { closeOutRun } from '../close/close-out.ts'
 import { db } from '../database/db.ts'
-import { createHookTree } from '../hook-tree/tree.ts'
 import { treeCreateCommand, treeStartCommand } from '../hook-tree/tree-commands.ts'
 import { reconcileMachineChangeTrees } from '../lifecycle/reconciler-adapter.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
@@ -37,12 +36,17 @@ import { stopRecordedTreeService } from '../lifecycle/tree-services.ts'
 import { projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
+import * as dockerResources from '../resources/docker-resources.ts'
+import * as resourceOwnership from '../resources/resource-ownership.ts'
 import { closeOutSessionChangeTree } from '../session/session-change-tree-release.ts'
 import { seedDefinitions } from '../workflow/flow-command-contract.fixture.ts'
 import { assignFlowTask } from '../workflow/flow-task.ts'
 import { changesIn } from '../worktree/worktree-remove.ts'
 import { claimRunChangeTree } from './run-change-tree-claim.ts'
 import { claimRunFlowWorkspace, selectRunFlowWorkspace } from './run-flow-workspace.ts'
+import { createHookTree } from './run-hook-tree-provision.ts'
+import { abandonRun, stopRun } from './run-stop.ts'
+import { attachTaskWorktree } from './run-task-worktree-attachment.ts'
 
 // Every case here creates real Git worktrees.
 setDefaultTimeout(20_000)
@@ -284,6 +288,77 @@ describe('flow review worktree', () => {
       })
       expect(git(tree.path, 'rev-parse', 'HEAD')).toBe(tip)
       expect(git(repo, 'rev-parse', tree.branch)).toBe(tip)
+    },
+  )
+
+  test('a resumed turn counts only the work since its run took the flow tree', async () => {
+    const tree = await runWorkspace('DEV-3161')
+    git(tree.path, 'commit', '--allow-empty', '-m', 'flow work before the run')
+    writeFileSync(join(tree.path, 'before.txt'), 'flow')
+    git(tree.path, 'add', 'before.txt')
+    git(tree.path, 'commit', '-m', 'flow file before the run')
+    const base = git(tree.path, 'rev-parse', 'HEAD')
+    const { path, branch } = tree
+    writeFileSync(join(path, 'run.txt'), 'run')
+    expect(changesIn({ path, branch, base, repoRoot: repo }).files).toEqual(['run.txt'])
+  })
+
+  test('the locked attach refuses files and writers that arrived after selection', async () => {
+    const key = 'DEV-3162'
+    await runWorkspace(key)
+    const selected = await asSession(() => selectRunFlowWorkspace({ cwd: repo, key }))
+    if (selected.kind !== 'attach' || !selected.candidate.worktree) throw new Error('not ready')
+    const { candidate } = selected
+    const tree = selected.candidate.worktree
+    const id = addRun({ agent: 'codex', job: 'implement', projectRecordId: projectId })
+    const record = mock(() => {})
+    const attach = () =>
+      attachTaskWorktree(id, tree, { ...candidate, worktree: tree }, true, record)
+    const file = join(tree.path, 'arrived.txt')
+    writeFileSync(file, 'session work')
+    expect(attach).toThrow('arrived.txt')
+    git(tree.path, 'clean', '-f', 'arrived.txt')
+    recordBorrower(tree, 'running')
+    expect(attach).toThrow('run wait')
+    expect(record).not.toHaveBeenCalled()
+  })
+
+  test.each(['stop', 'abandon'] as const)(
+    'a forced %s leaves the flow its worktree and says so',
+    async (action) => {
+      spyOn(resourceOwnership, 'teardownTerminalRunResources').mockReturnValue({
+        complete: true,
+        errors: [],
+        removed: 0,
+        skipped: false,
+        outcome: 'nothing',
+        reason: null,
+      })
+      spyOn(dockerResources, 'resourcesForRuns').mockReturnValue({
+        ascertainable: true,
+        resources: [],
+      })
+      const tree = await runWorkspace(action === 'stop' ? 'DEV-3163' : 'DEV-3164')
+      const id = recordBorrower(tree, action === 'stop' ? 'running' : 'asking')
+      db().run('UPDATE run SET session_id=? WHERE record_id=?', [session, id])
+      const lines: string[] = []
+      const log = (...values: unknown[]) => lines.push(values.join(' '))
+      const presentation = { log, error: log, setExitCode() {}, keptBranchLine: String }
+      const options = { force: true, auditReason: null, presentation }
+      const helpers = {
+        lifecycleCheckpoint() {},
+        planRunProcessTermination: () => ({ outcome: 'no-pid' as const }),
+        terminateRunProcesses: () => ({ outcome: 'no-pid' as const }),
+        checkSharedGitConfig: () => null,
+      }
+      await asSession(() =>
+        action === 'stop' ? stopRun(id, options, helpers) : abandonRun(id, options, helpers),
+      )
+      expect(lines.join('\n')).toContain(`flow ${tree.flow.number} keeps its worktree`)
+      expect(existsSync(tree.path)).toBe(true)
+      expect(db().query('SELECT worktree FROM run WHERE record_id=?').get(id)).toEqual({
+        worktree: null,
+      })
     },
   )
 

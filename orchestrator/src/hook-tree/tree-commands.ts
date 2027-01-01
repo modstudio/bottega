@@ -4,8 +4,9 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { openLandingTree } from '../landing-tree/tree.ts'
 import { projectAt } from '../project/projects.ts'
+import { createHookTree } from '../run/run-hook-tree-provision.ts'
 import { bindTaskKeyWorktree } from '../workflow/workflow-cursor-binding.ts'
-import { createHookTree, removeHookTree } from './tree.ts'
+import { removeHookTree } from './tree.ts'
 export async function treeCreateCommand(
   options: {
     cwd: string

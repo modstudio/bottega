@@ -119,7 +119,7 @@ export async function selectRunFlowWorkspace(request: Request): Promise<Workspac
     liveWriter,
     dirtyPaths: ready && !explicitBase && liveWriter === null ? flowTreeDirtyPaths(path) : [],
   }
-  switch (decideFlowWorkspace({ flow: facts, explicitBase, continued: false })) {
+  switch (decideFlowWorkspace({ flow: facts, explicitBase })) {
     case 'foreign-lease':
       throw lifecycleLeaseHeldRefusal(
         null,

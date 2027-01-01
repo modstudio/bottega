@@ -11,19 +11,18 @@ const ready = {
 } satisfies FlowWorkspaceFacts['flow']
 
 test.each([
-  [null, false, false, 'legacy'],
-  [ready, false, true, 'legacy'],
-  [{ ...ready, foreignLease: true, landed: true }, false, false, 'foreign-lease'],
-  [{ ...ready, landed: true }, false, false, 'landed'],
-  [ready, true, false, 'base'],
-  [{ ...ready, liveWriter: 42, dirtyPaths: ['one'] }, false, false, 'writer'],
-  [{ ...ready, ready: false, recoveryNeeded: true }, false, false, 'recover'],
-  [{ ...ready, dirtyPaths: ['one'] }, false, false, 'dirty'],
-  [ready, false, false, 'attach'],
-  [{ ...ready, ready: false }, true, false, 'make'],
-] satisfies [FlowWorkspaceFacts['flow'], boolean, boolean, string][])(
-  'selects the workspace outcome for %j with base=%s and continue=%s',
-  (flow, explicitBase, continued, outcome) => {
-    expect(decideFlowWorkspace({ flow, explicitBase, continued })).toBe(outcome)
+  [null, false, 'legacy'],
+  [{ ...ready, foreignLease: true, landed: true }, false, 'foreign-lease'],
+  [{ ...ready, landed: true }, false, 'landed'],
+  [ready, true, 'base'],
+  [{ ...ready, liveWriter: 42, dirtyPaths: ['one'] }, false, 'writer'],
+  [{ ...ready, ready: false, recoveryNeeded: true }, false, 'recover'],
+  [{ ...ready, dirtyPaths: ['one'] }, false, 'dirty'],
+  [ready, false, 'attach'],
+  [{ ...ready, ready: false }, true, 'make'],
+] satisfies [FlowWorkspaceFacts['flow'], boolean, string][])(
+  'selects the workspace outcome for %j with base=%s',
+  (flow, explicitBase, outcome) => {
+    expect(decideFlowWorkspace({ flow, explicitBase })).toBe(outcome)
   },
 )

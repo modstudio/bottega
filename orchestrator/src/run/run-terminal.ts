@@ -779,8 +779,8 @@ export async function finishRun(input: TerminalInput): Promise<TerminalResult> {
   if (worktree) {
     try {
       changes = provisionedMcpConfig
-        ? provisionedMcpConfig.measure(() => changesIn(worktree, worktree.borrowedFlow))
-        : changesIn(worktree, worktree.borrowedFlow)
+        ? provisionedMcpConfig.measure(() => changesIn(worktree))
+        : changesIn(worktree)
     } catch (e) {
       changes = null
       console.error(`orch: could not read the diff for run ${claim.id}: ${e}`)

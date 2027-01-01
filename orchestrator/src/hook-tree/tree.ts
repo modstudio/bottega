@@ -21,8 +21,6 @@ import {
   clearOtherClaims,
 } from './claimed-tree-release.ts'
 
-export { createHookTree } from '../run/run-hook-tree-provision.ts'
-
 function canonicalPath(path: string): string {
   try {
     return existsSync(path) ? realpathSync(path) : resolve(path)

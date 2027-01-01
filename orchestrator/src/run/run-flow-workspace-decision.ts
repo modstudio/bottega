@@ -1,7 +1,6 @@
 // concern: workspace choice for a writing run on a numbered flow
 
 export type FlowWorkspaceFacts = {
-  continued: boolean
   flow: {
     foreignLease: boolean
     landed: boolean
@@ -13,8 +12,8 @@ export type FlowWorkspaceFacts = {
   explicitBase: boolean
 }
 
-export function decideFlowWorkspace({ continued, flow, explicitBase }: FlowWorkspaceFacts) {
-  if (continued || !flow) return 'legacy'
+export function decideFlowWorkspace({ flow, explicitBase }: FlowWorkspaceFacts) {
+  if (!flow) return 'legacy'
   if (flow.foreignLease) return 'foreign-lease'
   if (flow.landed) return 'landed'
   if (flow.ready && explicitBase) return 'base'
