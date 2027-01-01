@@ -18,7 +18,7 @@ export async function selectHookFlow(project: Project, cursor: number, session: 
   const row = (await openProjectFlowRows(db(), project.name)).find(({ id }) => id === cursor)
   if (!row)
     throw new Error(
-      `no open flow ${cursor} in ${project.name}; run ${PLATFORM_SLUG} workflow cursors --project ${project.name}`,
+      `no open flow ${cursor} in ${project.name}; run ${PLATFORM_SLUG} workflow cursors --project ${project.name} or use --key <KEY> for a legacy cursor`,
     )
   if (!row.listed_flow || row.workflow_key) {
     const key = row.workflow_key || '<KEY>'
@@ -68,11 +68,12 @@ export async function readyHookFlowTree(
   const identity = treeIdentity(flow.change, project)
   const resources = await flow.service.resources({ changeId: flow.change.id }, flow.destination)
   const tree = resources.find(({ kind }) => kind === 'tree')
-  if (tree?.desired !== 'present' || tree.observed !== 'present') return null
+  if (tree?.desired !== 'present') return null
   if (tree.machine !== machineId())
     throw new Error(
       `flow ${flow.change.number} has its worktree on ${tree.machine}; run ${PLATFORM_SLUG} tree start there`,
     )
+  if (tree.observed !== 'present') return null
   const observed = observedChangeWorktree(worktreeListPorcelainZ(project.path), identity.path)
   if (adoptDecision(identity, observed).kind !== 'adopt') return null
   const attempts = await flow.service.attempts({ changeId: flow.change.id }, flow.destination)

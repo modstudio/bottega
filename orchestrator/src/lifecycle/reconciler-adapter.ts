@@ -11,7 +11,11 @@ import type {
 import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
 import { db, sessionId, tryWriteContention } from '../database/db.ts'
 import { git, worktreeListPorcelainZ } from '../git/git-environment.ts'
-import { type Project, projectByName, projectsIncludingRetired } from '../project/project-read.ts'
+import {
+  type Project,
+  projectRowByName,
+  projectsIncludingRetired,
+} from '../project/project-read.ts'
 import {
   lifecycleProjectClient,
   selectLifecycleClient,
@@ -381,7 +385,7 @@ async function acquireRowLease(input: {
     input.row.tree.path &&
     existsSync(input.row.tree.path)
   ) {
-    const project = projectByName(input.row.projectName)
+    const project = projectRowByName(input.row.projectName)
     if (project)
       await finishFlowTreeRename({
         change,

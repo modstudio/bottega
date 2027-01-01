@@ -4,21 +4,27 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { resolveRequestSession, withRequestSession } from '../../../shared/request-session.ts'
 import {
   addProject,
   git,
   gitRepository,
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
-import { installRecordApiClient } from '../../test/fixtures/record-api.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
 import { db } from '../database/db.ts'
 import { reconcileMachineChangeTrees } from '../lifecycle/reconciler-adapter.ts'
+import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
 import { claimRunChangeTree } from '../run/run-change-tree-claim.ts'
+import { closeOutSessionChangeTree } from '../session/session-change-tree-release.ts'
 import { seedDefinitions } from '../workflow/flow-command-contract.fixture.ts'
 import { assignFlowTask } from '../workflow/flow-task.ts'
 import { createHookTree } from './tree.ts'
@@ -27,15 +33,21 @@ import { treeCreateCommand, treeStartCommand } from './tree-commands.ts'
 const session = 'flow-review-test'
 const destination = { destinationSpaceId: '' }
 
+function asSession<T>(action: () => T): T {
+  const caller = resolveRequestSession({
+    meta: { sessionId: session },
+    published: { kind: 'absent' },
+  })
+  if (caller.kind !== 'session') throw new Error(caller.reason)
+  return withRequestSession(caller.value, action)
+}
+
 describe('flow review worktree', () => {
   let repo: string
   let projectId: string
-  let previous: string | undefined
   const project = 'flow-review-tree'
 
   beforeEach(() => {
-    previous = process.env.CLAUDE_CODE_SESSION_ID
-    process.env.CLAUDE_CODE_SESSION_ID = session
     repo = gitRepository('flow-review')
     projectId = addProject(project, repo)
     const sample = new Database(join(repo, 'base.sqlite'), { create: true })
@@ -71,8 +83,6 @@ describe('flow review worktree', () => {
   })
 
   afterEach(() => {
-    if (previous === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
-    else process.env.CLAUDE_CODE_SESSION_ID = previous
     removeGitRepository(repo)
   })
 
@@ -95,7 +105,9 @@ describe('flow review worktree', () => {
       destination,
     )
     const create = () =>
-      createHookTree({ cwd: repo, name: 'review', cursor: flow.number!, base: 'HEAD' })
+      asSession(() =>
+        createHookTree({ cwd: repo, name: 'review', cursor: flow.number!, base: 'HEAD' }),
+      )
     const resources = async () =>
       (await store.listLifecycleResources({ changeId: flow.id }, destination)).items
     const close = () =>
@@ -116,20 +128,21 @@ describe('flow review worktree', () => {
   }
 
   const sweep = (id: string) =>
-    reconcileMachineChangeTrees({
-      selector: id,
-      readTreeHolders: async () => () => [],
-    })
+    asSession(() =>
+      reconcileMachineChangeTrees({ selector: id, readTreeHolders: async () => () => [] }),
+    )
 
   const assign = (key: string) =>
-    assignFlowTask({
-      project,
-      key,
-      session,
-      database: db(),
-      kind: 'fix',
-      lookup: async () => ({ key, project, record_id: newRecordId(), status_category: 'open' }),
-    })
+    asSession(() =>
+      assignFlowTask({
+        project,
+        key,
+        session,
+        database: db(),
+        kind: 'fix',
+        lookup: async () => ({ key, project, record_id: newRecordId(), status_category: 'open' }),
+      }),
+    )
 
   function runCount() {
     return db().query('SELECT COUNT(*) AS count FROM run WHERE project_record_id=?').get(projectId)
@@ -218,10 +231,20 @@ describe('flow review worktree', () => {
         flow.resources().then((rows) => rows.find(({ kind }) => kind === 'service'))
       const started = await service()
       expect(started).toMatchObject({ name: 'web', observed: 'present' })
+      const owner = db()
+        .query<{ record_id: string }, [string]>(
+          'SELECT record_id FROM run WHERE worktree=? AND project_record_id IS NOT NULL',
+        )
+        .get(tree.path)!
+      expect(await asSession(() => closeOutSessionChangeTree(owner.record_id))).toMatchObject({
+        outcome: 'held',
+      })
       await sweep(flow.flow.id)
       expect(await flow.create()).toEqual(tree)
       const displayed: string[] = []
-      await treeStartCommand(tree.path, undefined, { log: (line) => displayed.push(line) })
+      await asSession(() =>
+        treeStartCommand(tree.path, undefined, { log: (line) => displayed.push(line) }),
+      )
       expect(displayed).toEqual([`flow ${flow.flow.number} web: already running`])
       await assign('DEV-314707')
       expect(await service()).toEqual(started)
@@ -238,6 +261,52 @@ describe('flow review worktree', () => {
     }
     expect((await flow.resources()).find(({ kind }) => kind === 'service')?.observed).toBe('absent')
   }, 20_000)
+
+  test('a repeat finishes provisioning a flow tree left by an interrupted setup', async () => {
+    const { store, flow, fence, create, resources } = await open()
+    const identity = treeIdentity(flow, { path: repo })
+    git(repo, 'worktree', 'add', '-b', identity.branch, identity.path)
+    git(repo, 'worktree', 'lock', '--reason', identity.lockReason, identity.path)
+    const file = join(identity.path, 'state.txt')
+    writeFileSync(file, 'kept during recovery\n')
+    const original = await store.writeLifecycleResourceIntent(
+      flow.id,
+      {
+        ...fence,
+        kind: 'tree',
+        branch: identity.branch,
+        path: identity.path,
+        machine: machineId(),
+        desired: 'present',
+        observed: 'unknown',
+      },
+      destination,
+    )
+    await store.writeLifecycleAttempt(
+      flow.id,
+      {
+        ...fence,
+        stage: 'provision',
+        attempt: 1,
+        status: 'running',
+        idempotencyKey: addRun({ agent: 'fixture', job: 'hook-tree', status: 'stopped' }),
+        outputs: { treeMode: 'setup' },
+      },
+      destination,
+    )
+    expect(await create()).toEqual({
+      path: identity.path,
+      branch: identity.branch,
+      changeId: flow.id,
+    })
+    expect(readFileSync(file, 'utf8')).toBe('kept during recovery\n')
+    const rows = await resources()
+    expect(rows.find(({ kind }) => kind === 'tree')).toMatchObject({
+      id: original.id,
+      observed: 'present',
+    })
+    expect(rows.find(({ kind }) => kind === 'ports')).toMatchObject({ observed: 'present' })
+  })
 
   test('a branch collision refuses assignment before changing the flow or tree', async () => {
     const { store, flow, create, resources } = await open()
@@ -262,30 +331,32 @@ describe('flow review worktree', () => {
     )
     const record = projectByName(project)!
     const runId = addRun({ agent: 'fixture', job: 'hook-tree', status: 'running' })
-    installRecordApiClient(store)
+    installRecordApiClient({ ...createMemoryRecordApiClient(), ...store })
     try {
-      const claim = await claimRunChangeTree({
-        destination,
-        project: record,
-        launchKey: key,
-        callerCwd: repo,
-        repoRoot: repo,
-        tool: resolvedWorktreeTool(record),
-        existingBranch: true,
-        branchOwnerCandidate: tree.branch,
-        seed: undefined,
-        runId,
-        conversationRootId: runId,
-        runProjectId: projectId,
-        prepareBranch: () => {},
-        record: () => {},
-        recordRecipeResource: () => {
-          throw new Error('adoption must not provision resources')
-        },
-        claimRecipePort: () => {
-          throw new Error('adoption must not allocate ports')
-        },
-      })
+      const claim = await asSession(() =>
+        claimRunChangeTree({
+          destination,
+          project: record,
+          launchKey: key,
+          callerCwd: repo,
+          repoRoot: repo,
+          tool: resolvedWorktreeTool(record),
+          existingBranch: true,
+          branchOwnerCandidate: tree.branch,
+          seed: undefined,
+          runId,
+          conversationRootId: runId,
+          runProjectId: projectId,
+          prepareBranch: () => {},
+          record: () => {},
+          recordRecipeResource: () => {
+            throw new Error('adoption must not provision resources')
+          },
+          claimRecipePort: () => {
+            throw new Error('adoption must not allocate ports')
+          },
+        }),
+      )
       await claim.clearClaim()
       const branch = `${key}-orch-${flow.id}`
       expect(claim.worktree).toMatchObject({ path: tree.path, branch })
@@ -318,6 +389,29 @@ describe('flow review worktree', () => {
         )
         .get(projectId),
     ).toEqual({ allocation_key: `refs/heads/${branch}` })
+  })
+
+  test('assignment leaves a remote machine to rename its own worktree', async () => {
+    const { store, flow, fence, create, resources } = await open()
+    const identity = treeIdentity(flow, { path: '/remote/checkout' })
+    const remote = await store.writeLifecycleResourceIntent(
+      flow.id,
+      {
+        ...fence,
+        machine: 'remote-review-host',
+        kind: 'tree',
+        path: identity.path,
+        branch: identity.branch,
+        desired: 'present',
+        observed: 'unknown',
+      },
+      destination,
+    )
+    const count = runCount()
+    await expect(create()).rejects.toThrow('has its worktree on remote-review-host')
+    expect(runCount()).toEqual(count)
+    expect((await assign('DEV-314709')).rename).toContain('Machine remote-review-host will rename')
+    expect(await resources()).toEqual([remote])
   })
 
   test('an interrupted assignment can release while Git still uses the flow branch', async () => {
@@ -362,7 +456,7 @@ describe('flow review worktree', () => {
     const before = runCount()
     const presentation = { writePath: () => {}, error: () => {} }
     const run = (options: { key?: string; cursor?: string }) =>
-      treeCreateCommand({ cwd: repo, name: 'review', ...options }, presentation)
+      asSession(() => treeCreateCommand({ cwd: repo, name: 'review', ...options }, presentation))
     await expect(run({ key: 'DEV-314704', cursor: String(flow.flow.number) })).rejects.toThrow(
       'exactly one',
     )
@@ -374,9 +468,13 @@ describe('flow review worktree', () => {
       destination,
     )
     await expect(flow.create()).rejects.toThrow('--key DEV-314708')
-    addOpenCursorWorktree(db(), { project, worktree: repo })
     const oldCursor = addOpenCursorWorktree(db(), { project, worktree: repo })
-    await expect(run({ cursor: String(oldCursor) })).rejects.toThrow('--key <KEY>')
+    const legacyNumber = 3147
+    db().run(
+      'UPDATE workflow_cursor SET project_record_id=?,number=? WHERE project=? AND number=?',
+      [projectId, legacyNumber, project, oldCursor],
+    )
+    await expect(run({ cursor: String(legacyNumber) })).rejects.toThrow('--key <KEY>')
     expect(runCount()).toEqual(before)
     expect(await flow.resources()).toEqual([])
   })

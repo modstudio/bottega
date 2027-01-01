@@ -83,7 +83,8 @@ export function decideChangeClose(
   if (branch?.state === 'unreadable') return keep(`branch ${branch.name} could not be read`)
   if (change.taskKey === null) return tasklessFlowFinish(facts.flowAttempts, flowLease, now)
   const decision = finishedEvidence(facts)
-  if (decision.kind === 'close' || !facts.pinnedFlow) return decision
+  if (decision.kind === 'close' || decision.reason !== 'no finish evidence' || !facts.pinnedFlow)
+    return decision
   const flow = tasklessFlowFinish(facts.flowAttempts, flowLease, now, true)
   return flow.kind === 'close' ? flow : decision
 }

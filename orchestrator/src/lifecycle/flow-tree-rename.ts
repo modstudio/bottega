@@ -35,11 +35,13 @@ async function flowBranchTree(input: FlowTree, taskKey: string) {
       branchTemplate: resolvedWorktreeTool(project)?.branch,
     },
   )
+  const localMachine = machineId()
   const tree = (await service.resources({ changeId: change.id }, destination)).find(
     (row) =>
       row.kind === 'tree' &&
       row.branch === from &&
-      row.path === identity.path &&
+      row.path !== null &&
+      (row.machine !== localMachine || row.path === identity.path) &&
       row.desired === 'present' &&
       row.observed !== 'absent',
   )
