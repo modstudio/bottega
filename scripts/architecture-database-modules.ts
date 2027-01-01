@@ -98,12 +98,11 @@ export const databaseModules: ArchitectureModule[] = [
     './migration-drop-decision.ts',
   ]),
   module('orchestrator/src/database/machine-update-sync.ts', [
-    '../../../shared/bounded-fetch.ts',
     '../../../shared/bounded-process.ts',
     '../../../shared/brand.ts',
     '../../../shared/hosted-url.ts',
-    '../../../shared/record-call-trace.ts',
-    '../../../shared/record-request-headers.ts',
+    '../../../shared/collector-command-schema.ts',
+    '../record/record-api-client.ts',
     '../record/record-session.ts',
   ]),
   module('orchestrator/src/database/post-update-steps.ts', [

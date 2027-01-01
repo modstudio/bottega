@@ -1,48 +1,68 @@
 import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { db } from './db.ts'
 import type { MirrorAdoption } from './hosted-tasks.ts'
+import { pendingHostedEdit } from './pending-hosted-edit.ts'
 
 const COLLISION_COUNT_KEY = 'task.adoption_collisions'
 
-export function taskAdoptionCollisionOn(
-  transaction: Database,
-  adoption: Extract<MirrorAdoption, { table: 'task' }>,
-): { project: string; key: string } | null {
-  const existing = transaction
-    .query<{ project: string; key: string }, [string]>(
-      `SELECT project,key FROM task WHERE record_id=?`,
+type TaskAdoption = Extract<MirrorAdoption, { table: 'task' }>
+type AdoptionResult =
+  | { kind: 'adopted' | 'ready' }
+  | { kind: 'refused'; reason: string; collision: boolean }
+
+export function adoptTaskIdOn(
+  conn: Database,
+  adoption: TaskAdoption,
+  mode: 'pull' | 'check' | 'persist' = 'persist',
+): AdoptionResult {
+  const { project, key, id } = adoption
+  const localId = conn
+    .query<{ record_id: string }, [string, string]>(
+      'SELECT record_id FROM task WHERE project=? AND key=?',
     )
-    .get(adoption.id)
-  return existing && (existing.project !== adoption.project || existing.key !== adoption.key)
-    ? existing
-    : null
+    .get(project, key)?.record_id
+  if (localId === id || (!localId && mode === 'pull')) return { kind: 'adopted' }
+
+  const holder = conn
+    .query<{ project: string; key: string }, [string]>(
+      'SELECT project,key FROM task WHERE record_id=?',
+    )
+    .get(id)
+  if (holder && (holder.project !== project || holder.key !== key)) {
+    const local = localId ? ` (${localId})` : ''
+    const reason =
+      `cannot adopt ${project} ${key}${local}: hosted id ${id} already belongs locally to ${holder.project} ${holder.key}; ` +
+      `inspect with \`${PLATFORM_SLUG} record collector-legs --quarantined\``
+    if (mode === 'persist') {
+      conn
+        .query(
+          `INSERT INTO setting(key,value) VALUES (?,1)
+           ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`,
+        )
+        .run(COLLISION_COUNT_KEY)
+      console.error(`hub: ${reason}`)
+    }
+    return { kind: 'refused', reason, collision: true }
+  }
+  if (localId && pendingHostedEdit(conn, 'hub_task', localId)) {
+    return {
+      kind: 'refused',
+      reason: `cannot adopt hosted id ${id} for ${project} ${key} (${localId}) with unsent edits; retry with \`${PLATFORM_SLUG} record sync\``,
+      collision: false,
+    }
+  }
+  if (mode === 'check') return { kind: 'ready' }
+  conn.query('UPDATE task SET record_id=? WHERE project=? AND key=?').run(id, project, key)
+  return { kind: 'adopted' }
 }
 
-export function persistTaskAdoptionsOn(
-  transaction: Database,
-  adoptions: readonly Extract<MirrorAdoption, { table: 'task' }>[],
-): number {
+export function persistTaskAdoptionsOn(conn: Database, adoptions: readonly TaskAdoption[]): number {
   let collisions = 0
-  const update = transaction.query(`UPDATE task SET record_id=? WHERE project=? AND key=?`)
   for (const adoption of adoptions) {
-    const existing = taskAdoptionCollisionOn(transaction, adoption)
-    if (existing) {
-      collisions++
-      console.error(
-        `hub: task adoption skipped: hosted id ${adoption.id} for ${adoption.project} ${adoption.key} ` +
-          `already belongs locally to ${existing.project} ${existing.key}`,
-      )
-      continue
-    }
-    update.run(adoption.id, adoption.project, adoption.key)
+    const result = adoptTaskIdOn(conn, adoption)
+    if (result.kind === 'refused' && result.collision) collisions++
   }
-  if (collisions)
-    transaction
-      .query(
-        `INSERT INTO setting(key,value) VALUES (?,?)
-           ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+excluded.value`,
-      )
-      .run(COLLISION_COUNT_KEY, collisions)
   return collisions
 }
 

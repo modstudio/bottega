@@ -13,8 +13,10 @@ import {
   readCollectLeaseContentionSince,
   readCollectLeaseHoldsSince,
 } from '../../shared/collect-lease-log.ts'
+import { collectionLeaseSchema } from '../../shared/collector-command-schema.ts'
 import { STATE_HOME_ENV } from '../../shared/state-directory.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
+import { collectionLeaseFacts } from './collect-lease-facts.ts'
 import { db, writeTransaction } from './db.ts'
 import { trackerProjects } from './ingest/trackers.ts'
 import type { HostedOutboxReport } from './outbox.ts'
@@ -443,6 +445,23 @@ describe('collect lease', () => {
       releaseLease('watcher-after-abandoned-waiter')
       releaseStoredLease(intentKey, 'abandoned-waiter')
     }
+  })
+
+  test('collection lease facts give the command its holder and expected collectors', () => {
+    const now = Date.now()
+    expect(acquireLease('fixture-holder')).toBeTrue()
+    try {
+      expect(collectionLeaseSchema.parse(collectionLeaseFacts(now))).toMatchObject({
+        free: false,
+        holder: 'fixture-holder',
+        watcher: null,
+        revision: null,
+        expectedCollectors: expect.arrayContaining(['runs', 'transcripts', 'git', 'tasks']),
+      })
+    } finally {
+      releaseLease('fixture-holder')
+    }
+    expect(collectionLeaseSchema.parse(collectionLeaseFacts()).free).toBeTrue()
   })
 
   test('only one holder at a time', () => {

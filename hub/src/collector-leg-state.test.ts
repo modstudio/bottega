@@ -10,6 +10,7 @@ import {
   recordCollectorLegFailure,
   recordCollectorLegSuccess,
   recordTrackerCollectorState,
+  trackerCollectorStreakDecision,
 } from './collector-leg-state.ts'
 import { writeTransaction } from './db.ts'
 import type { HostedOutboxReport } from './outbox.ts'
@@ -399,4 +400,43 @@ test('the same deferred task fails its collector on the third consecutive pass',
   recordTrackerCollectorState({ project, deferred: [] }, at)
   record('EX-2')
   expect(failing()).toMatchObject({ failingSince: null })
+})
+
+test('tracker streaks merge by key, keep recurring tasks within the cap, and clear on recovery', () => {
+  const source = 'tasks:example'
+  const reasons = [{ key: 'EX-1', reason: 'changed twice' }]
+  const first = trackerCollectorStreakDecision(null, { source, deferred: reasons }, 'first')
+  const second = trackerCollectorStreakDecision(
+    first.state,
+    { source, deferred: reasons },
+    'second',
+  )
+  expect(second.state.failingSince).toBeNull()
+  const third = trackerCollectorStreakDecision(
+    second.state,
+    {
+      source,
+      error: 'read failed',
+      deferred: [
+        ...Array.from({ length: 260 }, (_, index) => ({
+          key: `other-${index}`,
+          reason: 'deferred',
+        })),
+        ...reasons,
+        ...reasons,
+      ],
+    },
+    'third',
+  )
+  expect(third.error).toBe('read failed; changed twice')
+  expect(third.state.failingSince).toBe('third')
+  expect(third.state.deferredTaskStreaks?.['EX-1']).toBe(3)
+  expect(Object.keys(third.state.deferredTaskStreaks!)).toHaveLength(256)
+  const recovery = trackerCollectorStreakDecision(third.state, { source }, 'fourth')
+  expect(recovery.state).toMatchObject({
+    lastSuccessAt: 'fourth',
+    failingSince: null,
+    consecutiveFailures: 0,
+  })
+  expect(recovery.state.deferredTaskStreaks).toBeUndefined()
 })

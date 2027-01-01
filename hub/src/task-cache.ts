@@ -10,14 +10,10 @@ import { applyHostedRow, HostedRowDataError } from './hosted-change-family.ts'
 import { otherTaskDocumentIdentityByNumber } from './identity/identity.ts'
 import { persistInstallBinding } from './install-binding.ts'
 import { adoptPendingHostedRow } from './outbox.ts'
-import {
-  HOSTED_MACHINE_TABLES,
-  pendingHostedEdit,
-  reconcilePulledRow,
-} from './pending-hosted-edit.ts'
+import { HOSTED_MACHINE_TABLES, reconcilePulledRow } from './pending-hosted-edit.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
 import { isSameStatusEvent, statusEventIdentity } from './status-event-identity.ts'
-import { persistTaskAdoptionsOn, taskAdoptionCollisionOn } from './task-adoption.ts'
+import { adoptTaskIdOn } from './task-adoption.ts'
 import type { hostedTaskChanges } from './task-client.ts'
 import { demoteOtherTaskDocumentRoleHolders } from './task-document-demotion.ts'
 import { formatTaskDocumentLabel } from './task-document-label.ts'
@@ -166,28 +162,6 @@ function deleteHostedTask(conn: Database, row: HostedChanges['tasks'][number]) {
   conn.query(`DELETE FROM task WHERE record_id=?`).run(row.id)
 }
 
-function adoptPulledTaskId(conn: Database, row: HostedChanges['tasks'][number]): void {
-  const local = conn
-    .query<{ record_id: string }, [string, string]>(
-      'SELECT record_id FROM task WHERE project=? AND key=?',
-    )
-    .get(row.project, row.key)
-  if (!local || local.record_id === row.id) return
-
-  const adoption = { table: 'task' as const, project: row.project, key: row.key, id: row.id }
-  const remedy = `inspect with \`${PLATFORM_SLUG} record collector-legs --quarantined\``
-  const holder = taskAdoptionCollisionOn(conn, adoption)
-  if (holder)
-    throw new HostedRowDataError(
-      `cannot adopt ${row.project} ${row.key} (${local.record_id}): hosted id ${row.id} already belongs to ${holder.project} ${holder.key}; ${remedy}`,
-    )
-  if (pendingHostedEdit(conn, 'hub_task', local.record_id))
-    throw new HostedRowDataError(
-      `cannot adopt hosted id ${row.id} for ${row.project} ${row.key} (${local.record_id}) with unsent edits; retry with \`${PLATFORM_SLUG} record sync\``,
-    )
-  persistTaskAdoptionsOn(conn, [adoption])
-}
-
 export function applyHostedTask(conn: Database, row: HostedChanges['tasks'][number]) {
   persistInstallBinding(conn)
   if (typeof row.source === 'string' && !TASK_SOURCES.includes(row.source as TaskSource)) {
@@ -198,7 +172,12 @@ export function applyHostedTask(conn: Database, row: HostedChanges['tasks'][numb
     deleteHostedTask(conn, row)
     return true
   }
-  adoptPulledTaskId(conn, row)
+  const adoption = adoptTaskIdOn(
+    conn,
+    { table: 'task', project: row.project, key: row.key, id: row.id },
+    'pull',
+  )
+  if (adoption.kind === 'refused') throw new HostedRowDataError(adoption.reason)
   const parentRecordId = parentTaskRecordId(conn, row)
   conn
     .query(
@@ -495,17 +474,17 @@ export function applyHostedTaskSnapshotRow(
   conn: Database,
   table: HostedTaskChangeTable,
   row: HostedChangeRow,
-): boolean {
-  return (
-    applySnapshotRow(
-      conn,
-      'hosted task change',
-      table,
-      row.id,
-      row,
-      hostedTaskChangeTables[table].apply as (conn: Database, row: never) => void,
-    ).kind !== 'skipped'
+): boolean | 'pending-edit' {
+  const result = applySnapshotRow(
+    conn,
+    'hosted task change',
+    table,
+    row.id,
+    row,
+    hostedTaskChangeTables[table].apply as (conn: Database, row: never) => void,
   )
+  if (result.kind !== 'skipped') return true
+  return row.deleted_at ? false : 'pending-edit'
 }
 
 export const HOSTED_TASK_CHANGE_TABLE_QUERY = (

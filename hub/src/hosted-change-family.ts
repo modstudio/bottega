@@ -39,7 +39,7 @@ export type HostedPreparedChangePage = { changes: HostedPreparedChange[] }
 
 type HostedRowApply = {
   change: HostedPreparedChange
-  apply: (conn: Database) => boolean
+  apply: (conn: Database) => boolean | 'pending-edit'
   skipOnQuarantine?: readonly string[]
 }
 

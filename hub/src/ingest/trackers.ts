@@ -17,7 +17,6 @@ import { credentials, Mcp, trackerCredentialPaths } from '../mcp.ts'
 import { queueHostedChange } from '../outbox.ts'
 import { projectRecordIdFor } from '../project-record-id.ts'
 import { projects } from '../projects.ts'
-import { persistTaskAdoptionsOn, taskAdoptionCollisionOn } from '../task-adoption.ts'
 import { reconcileParentRecordId, resolveParentRecordId } from '../task-cache.ts'
 import { collectorTaskShouldQueue } from '../task-hosted-row.ts'
 import { claimTaskIdentity } from '../task-identity.ts'
@@ -26,7 +25,12 @@ import {
   type HostedTaskWriteOptions,
   hostedTaskChangeSendOptions,
 } from '../task-write-destination.ts'
-import { applyHostedCollectorPass, sendTrackerPlans } from './tracker-hosted-collector.ts'
+import {
+  adoptTrackerPlansOn,
+  applyHostedCollectorPass,
+  planAdoptionRefusal,
+  sendTrackerPlans,
+} from './tracker-hosted-collector.ts'
 import { dropLocalTrackerRows, retireLocalTrackerRows } from './tracker-local-collector.ts'
 import {
   type ExistingTrackerTask,
@@ -265,34 +269,20 @@ export function planTrackerTaskOn(
   })
 }
 
-/** The other local task, if any, that already holds the hosted id this plan would adopt. */
-export function planAdoptionCollision(plan: TrackerTaskRowPlan, id: string) {
-  const { project, key } = plan.stored ?? plan.row
-  return taskAdoptionCollisionOn(db(), { table: 'task', project, key, id })
+export function applyTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): string | undefined {
+  let refusal: string | undefined
+  applyTrackerPlansOn(conn, [plan], (_, reason) => {
+    refusal = reason
+  })
+  return refusal
 }
 
-function adoptTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): boolean {
-  if (plan.stored?.source === 'local') return false
-  if (!plan.stored || plan.stored.record_id === plan.row.record_id) return true
-  return (
-    persistTaskAdoptionsOn(conn, [
-      {
-        table: 'task',
-        project: plan.stored.project,
-        key: plan.stored.key,
-        id: plan.row.record_id,
-      },
-    ]) === 0
-  )
-}
-
-export function applyTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): void {
-  applyTrackerPlansOn(conn, [plan])
-}
-
-export function applyTrackerPlansOn(conn: Database, plans: TrackerTaskRowPlan[]): void {
-  const adopted = plans.filter((plan) => adoptTrackerPlanOn(conn, plan))
-  for (const plan of adopted) writeTrackerPlanOn(conn, plan)
+export function applyTrackerPlansOn(
+  conn: Database,
+  plans: TrackerTaskRowPlan[],
+  reject: (plan: TrackerTaskRowPlan, reason: string) => void,
+): void {
+  for (const plan of adoptTrackerPlansOn(conn, plans, reject)) writeTrackerPlanOn(conn, plan)
 }
 
 function writeTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): void {
@@ -584,14 +574,15 @@ export async function observeTrackerTask(
   const hosted = hostedWriteMode(options?.baseUrl ?? resolveHostedUrl()) === 'hosted-configured'
   if (hosted) {
     const plan = planTrackerTaskOn(db(), task, at)
-    const sent = await sendTrackerPlans([plan], planAdoptionCollision, options)
+    const sent = await sendTrackerPlans([plan], planAdoptionRefusal, options)
     if (sent.rejected.length)
       throw new Error(
         `hosted tracker changes were refused: ${sent.rejected.map(({ id, reason }) => `${id}: ${reason}`).join('; ')}; ` +
           `refresh the task with \`${hostedTaskChangeSendOptions(task.key, task.project, options).conflictRemedy}\` and retry`,
       )
     options?.afterTrackerSend?.()
-    writeTransaction((conn) => applyTrackerPlanOn(conn, plan))
+    const refusal = writeTransaction((conn) => applyTrackerPlanOn(conn, plan))
+    if (refusal) throw new Error(refusal)
     return {
       at,
       taskRecordId: plan.stored?.source === 'local' ? null : plan.row.record_id,
@@ -841,9 +832,11 @@ function hostedCollectorPorts(prefixes: readonly string[], at: string) {
   return {
     conn: db(),
     planTask: (task: TrackerTask) => planTrackerTaskOn(db(), task, at),
-    applyPlans: (plans: TrackerTaskRowPlan[]) =>
-      writeTransaction((conn) => applyTrackerPlansOn(conn, plans)),
-    adoptionCollision: planAdoptionCollision,
+    applyPlans: (
+      plans: TrackerTaskRowPlan[],
+      reject: (plan: TrackerTaskRowPlan, reason: string) => void,
+    ) => writeTransaction((conn) => applyTrackerPlansOn(conn, plans, reject)),
+    adoptionRefusal: planAdoptionRefusal,
     inScope: (key: string) => trackerKeyInScope(key, prefixes),
     prefix: trackerKeyPrefix,
   }

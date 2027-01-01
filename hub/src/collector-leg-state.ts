@@ -1,7 +1,7 @@
 // concern: collector leg health
 /** Persists collector-leg outcomes and projects their freshness for public read surfaces. */
 
-import type { CollectorLegHealth } from '@bottega/hub-views/work-summary'
+import type { CollectorLeg } from '../../shared/collector-command-schema.ts'
 import { isTrackerLegSource, trackerLegSource } from '../../shared/collector-leg-source.ts'
 import { collectionStaleness, trackerCollectionStaleness } from './collect-slow-health.ts'
 import { db, writeTransaction } from './db.ts'
@@ -117,6 +117,39 @@ export function recordCollectorLegSuccess(source: string, at: string): { logReco
   return { logRecovery: previous?.failingSince != null }
 }
 
+export function trackerCollectorStreakDecision(
+  previous: CollectorLegState | null,
+  input: { source: string; error?: string; deferred?: readonly DeferredTrackerTask[] },
+  at: string,
+) {
+  const deferred = [...new Map(input.deferred?.map((task) => [task.key, task])).values()]
+  const streaks = deferred
+    .map(({ key, reason }) => {
+      const count = previous?.deferredTaskStreaks?.[key]
+      return { key, reason, count: Number.isInteger(count) ? count! + 1 : 1 }
+    })
+    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
+  const recurring = streaks.filter(({ count }) => count >= TRACKER_CONFLICT_FAILURE_PASSES)
+  const error =
+    [input.error, ...recurring.map(({ reason }) => reason)].filter(Boolean).join('; ') || undefined
+  const state: CollectorLegState = {
+    source: input.source,
+    lastSuccessAt: error ? (previous?.lastSuccessAt ?? null) : at,
+    lastError: error ?? previous?.lastError ?? null,
+    lastErrorAt: error ? at : (previous?.lastErrorAt ?? null),
+    failingSince: error ? (previous?.failingSince ?? at) : null,
+    consecutiveFailures: error ? (previous?.consecutiveFailures ?? 0) + 1 : 0,
+    ...(streaks.length
+      ? {
+          deferredTaskStreaks: Object.fromEntries(
+            streaks.slice(0, TRACKER_CONFLICT_STREAK_LIMIT).map(({ key, count }) => [key, count]),
+          ),
+        }
+      : {}),
+  }
+  return { state, error, deferredReasons: streaks.map(({ reason }) => reason) }
+}
+
 export function recordTrackerCollectorState(
   result: {
     project: string
@@ -130,36 +163,13 @@ export function recordTrackerCollectorState(
   const source = trackerLegSource(result.project)
   let error = result.error
   try {
-    const previous = storedState(source)
-    const deferred = [...new Map(result.deferred?.map((task) => [task.key, task])).values()]
-    const streaks = deferred
-      .map(({ key, reason }) => {
-        const count = previous?.deferredTaskStreaks?.[key]
-        return { key, reason, count: Number.isInteger(count) ? count! + 1 : 1 }
-      })
-      .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
-    const recurring = streaks.filter(({ count }) => count >= TRACKER_CONFLICT_FAILURE_PASSES)
-    error =
-      [error, ...recurring.map(({ reason }) => reason)].filter(Boolean).join('; ') || undefined
-    if (streaks.length)
+    const decision = trackerCollectorStreakDecision(storedState(source), { ...result, source }, at)
+    error = decision.error
+    if (decision.deferredReasons.length)
       console.error(
-        `hub: ${source} deferred ${streaks.length} tasks: ${streaks.map(({ reason }) => reason).join('; ')}`,
+        `hub: ${source} deferred ${decision.deferredReasons.length} tasks: ${decision.deferredReasons.join('; ')}`,
       )
-    storeState({
-      source,
-      lastSuccessAt: error ? (previous?.lastSuccessAt ?? null) : at,
-      lastError: error ?? previous?.lastError ?? null,
-      lastErrorAt: error ? at : (previous?.lastErrorAt ?? null),
-      failingSince: error ? (previous?.failingSince ?? at) : null,
-      consecutiveFailures: error ? (previous?.consecutiveFailures ?? 0) + 1 : 0,
-      ...(streaks.length
-        ? {
-            deferredTaskStreaks: Object.fromEntries(
-              streaks.slice(0, TRACKER_CONFLICT_STREAK_LIMIT).map(({ key, count }) => [key, count]),
-            ),
-          }
-        : {}),
-    })
+    storeState(decision.state)
   } catch (stateError) {
     console.error(
       `hub: ${source} collector state failed: ${stateError instanceof Error ? stateError.message : String(stateError)}`,
@@ -218,25 +228,16 @@ export function collectorLegView(
   states: readonly CollectorLegObservation[],
   now: number,
   hostedChangeQuarantine: HostedChangeQuarantineSummary,
-): { collectedAt: string | null; collectorLegs: CollectorLegHealth[] } {
-  const collectorLegs = states.map((state): CollectorLegHealth => {
-    if ('unreadable' in state) {
-      return {
-        source: sourceFromSettingKey(state.key),
-        lastSuccessAt: null,
-        lastError: 'stored collector leg state is unreadable',
-        lastErrorAt: null,
-        failingSince: null,
-        status: 'unreadable',
-        ageMs: null,
-      }
-    }
-    const staleness = isTrackerLegSource(state.source)
-      ? trackerCollectionStaleness(now, state.lastSuccessAt)
-      : collectionStaleness(now, state.lastSuccessAt)
-    const quarantine =
-      state.source === 'hosted changes'
+): { collectedAt: string | null; collectorLegs: CollectorLeg[] } {
+  const collectorLegs = states.map((state): CollectorLeg => {
+    const source = 'unreadable' in state ? sourceFromSettingKey(state.key) : state.source
+    const project = (
+      leg: Omit<CollectorLeg, 'quarantinedRows' | 'oldestQuarantinedRow'>,
+    ): CollectorLeg =>
+      source === 'hosted changes'
         ? {
+            ...leg,
+            source,
             quarantinedRows: hostedChangeQuarantine.count,
             oldestQuarantinedRow: hostedChangeQuarantine.oldest
               ? {
@@ -246,9 +247,24 @@ export function collectorLegView(
                 }
               : null,
           }
-        : {}
+        : leg
+    if ('unreadable' in state) {
+      const unreadable = {
+        source,
+        lastSuccessAt: null,
+        lastError: 'stored collector leg state is unreadable',
+        lastErrorAt: null,
+        failingSince: null,
+        status: 'unreadable' as const,
+        ageMs: null,
+      }
+      return project(unreadable)
+    }
+    const staleness = isTrackerLegSource(state.source)
+      ? trackerCollectionStaleness(now, state.lastSuccessAt)
+      : collectionStaleness(now, state.lastSuccessAt)
     const { deferredTaskStreaks: _deferredTaskStreaks, ...visible } = state
-    return {
+    return project({
       ...visible,
       status:
         state.failingSince !== null
@@ -257,8 +273,7 @@ export function collectorLegView(
             ? 'current'
             : 'stale',
       ageMs: staleness.ageMs,
-      ...quarantine,
-    }
+    })
   })
   const successes = collectorLegs.flatMap((leg) =>
     leg.lastSuccessAt === null ? [] : [leg.lastSuccessAt],

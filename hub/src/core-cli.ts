@@ -1,6 +1,5 @@
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { trackerLegSource } from '../../shared/collector-leg-source.ts'
 import { human } from '../../shared/interval.ts'
 import { readMachineValue } from '../../shared/machine-config.ts'
 import {
@@ -14,7 +13,6 @@ import {
   type CollectLegResult,
   collectHostedOutboxOnce,
   collectIncremental,
-  collectLease,
   collectOnce,
   currentLiveWatcher,
   formatCollectLeaseRefusal,
@@ -24,6 +22,7 @@ import {
   watch,
   withLease,
 } from './collect.ts'
+import { COLLECT_LEGS, collectionLeaseFacts } from './collect-lease-facts.ts'
 import { collectorLegStates, collectorLegView } from './collector-leg-state.ts'
 import {
   db,
@@ -38,7 +37,6 @@ import {
   hostedChangeQuarantineRows,
   hostedChangeQuarantineSummary,
 } from './hosted-change-quarantine.ts'
-import { trackerProjects } from './ingest/trackers.ts'
 import { LocalHubAuth } from './local-auth.ts'
 import {
   readQuestionIdentityMap,
@@ -63,11 +61,10 @@ import {
   reportServeDown,
   stopRecordedServe,
 } from './serve-lifecycle.ts'
-import { startRevisionMonitor, watcherRevision } from './service-revision.ts'
+import { startRevisionMonitor } from './service-revision.ts'
 import { hoursAgo } from './time.ts'
 
 /** The legs `--only` may name. */
-const COLLECT_LEGS = ['runs', 'transcripts', 'git', 'tasks']
 
 export async function collectOneShot(
   guard: import('./collect.ts').LeaseGuard | undefined,
@@ -214,33 +211,16 @@ function printRulingStats(days: number | undefined, spaceId?: string): void {
 
 function printCollectLease(json: boolean): void {
   requireDatabase()
-  const lease = collectLease()
-  if (lease && 'unreadable' in lease) {
+  const lease = collectionLeaseFacts()
+  if ('unreadable' in lease) {
     console.error(
       `collect lease setting ${lease.key} cannot be parsed; inspect or delete that row in the hub store`,
     )
     process.exitCode = 1
     return
   }
-  const payload = lease
-    ? { free: false, ...lease }
-    : { free: true, holder: null, since: null, age: null, until: null }
-  if (json) {
-    const watcher = currentLiveWatcher()
-    const hosted = resolveHostedUrl() ? ['hosted outbox', 'hosted changes'] : []
-    console.log(
-      JSON.stringify({
-        ...payload,
-        watcher,
-        revision: watcher ? watcherRevision(watcher.holder) : null,
-        expectedCollectors: [
-          ...COLLECT_LEGS,
-          ...hosted,
-          ...trackerProjects().map(trackerLegSource),
-        ],
-      }),
-    )
-  } else if (!lease) console.log('collect lease is free')
+  if (json) console.log(JSON.stringify(lease))
+  else if (lease.free) console.log('collect lease is free')
   else
     console.log(
       `collect lease held by ${lease.holder}; since ${lease.since ?? 'unknown'}; age ${lease.age ?? 'unknown'}ms; until ${lease.until}`,

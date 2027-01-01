@@ -9,6 +9,7 @@ import {
   type ServiceIdentity,
   serviceRevisionStatus,
   startRevisionMonitor,
+  watcherRevision,
 } from './service-revision.ts'
 
 const identity: ServiceIdentity = {
@@ -248,5 +249,33 @@ describe('revision monitor failures', () => {
     expect(harness.logs).toContain('hub: serve drain failed: drain unavailable')
     expect(releases).toBe(1)
     expect(harness.exits).toEqual([0])
+  })
+})
+
+test('watcher revision requires the matching holder and a readable equal revision', () => {
+  const read = () => ({ status: 'valid' as const, identity })
+  const live = () => ({ status: 'live' as const })
+  const readRevision = () => ({ revision: 'aaaa', error: null })
+  const dependencies = {
+    readIdentity: read,
+    readInstalledBuildRevision: readRevision,
+    processIdentityRead: live,
+  }
+  expect(watcherRevision('other-holder', dependencies)).toBeNull()
+  expect(
+    watcherRevision(identity.holder, {
+      ...dependencies,
+      readInstalledBuildRevision: () => ({ revision: 'bbbb', error: null }),
+    }),
+  ).toEqual({ current: false, startedAt: identity.startedAt })
+  expect(
+    watcherRevision(identity.holder, {
+      ...dependencies,
+      readInstalledBuildRevision: () => ({ revision: null, error: 'unreadable' }),
+    }),
+  ).toEqual({ current: false, startedAt: identity.startedAt })
+  expect(watcherRevision(identity.holder, dependencies)).toEqual({
+    current: true,
+    startedAt: identity.startedAt,
   })
 })

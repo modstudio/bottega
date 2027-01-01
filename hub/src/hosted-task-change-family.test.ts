@@ -473,26 +473,43 @@ test('a constraint-violating fetched parent is quarantined while an independent 
   )
 })
 
-test('a child without a live hosted parent is skipped while the record cursor advances', async () => {
-  seedFeed()
-  const report = await pullHostedChanges({
-    ...options,
-    fetch: route({
-      feed: () =>
-        page('after', [
-          {
-            table: 'hub_task_comment',
-            id: commentId,
-            space: 'space-one',
-            op: 'upsert',
-            row: taskComment(),
-          },
-        ]),
-      getTask: () => Response.json({ error: 'task not found' }, { status: 404 }),
-    }),
-    registeredProjects: registered,
-  })
-  expect(db().query('SELECT 1 FROM task_comment').get()).toBeNull()
-  expect(stored('collect.hosted-record-changes.cursor')).toBe('after')
-  expect(familyReport(report, 'task').absentParentSkipped).toBe(1)
-})
+test.each([false, true])(
+  'counts an absent-parent skip only if the child is not quarantined %s',
+  async (pending) => {
+    seedFeed()
+    if (pending)
+      writeTransaction((conn) => {
+        conn
+          .query(
+            "INSERT INTO hosted_outbox(id,table_name,row_id,operation,queued_at) VALUES (?,'hub_task_comment',?,'upsert',?)",
+          )
+          .run(Bun.randomUUIDv7(), commentId, at)
+      })
+    const report = await pullHostedChanges({
+      ...options,
+      fetch: route({
+        feed: () =>
+          page('after', [
+            {
+              table: 'hub_task_comment',
+              id: commentId,
+              space: 'space-one',
+              op: 'upsert',
+              row: taskComment(),
+            },
+          ]),
+        getTask: () => Response.json({ error: 'task not found' }, { status: 404 }),
+      }),
+      registeredProjects: registered,
+    })
+    expect(db().query('SELECT 1 FROM task_comment').get()).toBeNull()
+    expect(stored('collect.hosted-record-changes.cursor')).toBe('after')
+    expect(familyReport(report, 'task').absentParentSkipped).toBe(pending ? 1 : 0)
+    expect(JSON.parse(stored('collect.hosted-record-changes.pending')!)).toEqual(
+      pending ? ['task:space-one'] : [],
+    )
+    expect(hostedChangeQuarantineRows(db())).toEqual(
+      pending ? [] : [expect.objectContaining({ rowId: commentId })],
+    )
+  },
+)

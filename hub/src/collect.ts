@@ -609,7 +609,7 @@ export function leaseHolder(): string | null {
   return storedLeaseHolder(COLLECT_LEASE_KEY)
 }
 
-export type CollectLeaseStatus = {
+type CollectLeaseStatus = {
   holder: string
   since: number | null
   age: number | null

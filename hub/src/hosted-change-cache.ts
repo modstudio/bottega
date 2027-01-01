@@ -172,7 +172,7 @@ function applyOneChangeUnchecked(
   spaceId: string,
   family: HostedChangeFamily,
   counts: SpaceCounts,
-): boolean {
+): boolean | 'pending-edit' {
   if (!family.accepts(change.table)) return false
   if (
     change.op === 'upsert' &&
@@ -184,7 +184,7 @@ function applyOneChangeUnchecked(
   const pending = pendingHostedEdit(conn, change.table, change.id)
   if (change.op !== 'delete' && pendingEditSkipsPull(pending)) {
     counts.upsertsNoop += 1
-    return false
+    return 'pending-edit'
   }
   if (change.op === 'delete') {
     return applyDeleteChange(conn, change, spaceId, family, counts)
@@ -228,7 +228,7 @@ function applyOneChange(
   spaceId: string,
   family: HostedChangeFamily,
   counts: SpaceCounts,
-): boolean {
+): boolean | 'pending-edit' {
   return applyHostedRow(family.failureLabel, change.table, change.id, () =>
     applyOneChangeUnchecked(conn, change, spaceId, family, counts),
   )
@@ -405,8 +405,8 @@ function applyFeedChange(
   feed: FeedFamily,
   change: HostedRecordChange,
   counts: SpaceCounts,
-): void {
-  applyQuarantinableRow(conn, feed.name, change.space, change, (rowConn) =>
+) {
+  return applyQuarantinableRow(conn, feed.name, change.space, change, (rowConn) =>
     applyOneChange(rowConn, change, change.space, feed.family, counts),
   )
 }
@@ -416,15 +416,15 @@ function applyQuarantinableRow(
   feed: FamilyName,
   space: string,
   change: HostedPreparedChange,
-  apply: (conn: Database) => boolean,
-): boolean {
+  apply: (conn: Database) => boolean | 'pending-edit',
+) {
   conn.exec('SAVEPOINT hosted_change_row')
   try {
-    const wrote = apply(conn)
-    if (wrote) clearHostedChangeQuarantine(conn, feed, space, change)
-    else retainSkippedQuarantinedChange(conn, feed, space, change)
+    const result = apply(conn)
+    if (result === 'pending-edit') retainSkippedQuarantinedChange(conn, feed, space, change)
+    else clearHostedChangeQuarantine(conn, feed, space, change)
     conn.exec('RELEASE SAVEPOINT hosted_change_row')
-    return false
+    return result === true ? 'applied' : 'skipped'
   } catch (cause) {
     const constraint = rowDataError(cause)
     conn.exec('ROLLBACK TO SAVEPOINT hosted_change_row')
@@ -434,7 +434,7 @@ function applyQuarantinableRow(
     }
     recordHostedChangeQuarantine(conn, feed, space, change, constraint.message)
     conn.exec('RELEASE SAVEPOINT hosted_change_row')
-    return true
+    return 'quarantined'
   }
 }
 
@@ -501,7 +501,10 @@ function applyPreparedRows(
   const quarantinedDependents = new Set<string>()
   for (const space of feed.spaces) {
     for (const action of prepared.get(pair(feed.name, space))!.apply) {
-      if (!applyQuarantinableRow(conn, feed.name, space, action.change, action.apply)) continue
+      if (
+        applyQuarantinableRow(conn, feed.name, space, action.change, action.apply) !== 'quarantined'
+      )
+        continue
       for (const dependent of action.skipOnQuarantine ?? []) quarantinedDependents.add(dependent)
     }
   }
@@ -557,14 +560,15 @@ async function applyFeedPage(
       for (const { change } of ordered) {
         const familyCounts = countFor(counts, feed.name, change.space)
         const prep = prepared.get(pair(feed.name, change.space))!
+        const outcome = applyFeedChange(conn, feed, change, familyCounts)
+        const child = `${change.table}:${change.id}`
         if (
-          prep.skippedForAbsentParent.has(`${change.table}:${change.id}`) ||
-          quarantinedParentDependents.has(`${change.table}:${change.id}`)
+          outcome === 'skipped' &&
+          (prep.skippedForAbsentParent.has(child) || quarantinedParentDependents.has(child))
         ) {
           familyCounts.absentParentSkipped += 1
           pending.add(pair(feed.name, change.space))
         }
-        applyFeedChange(conn, feed, change, familyCounts)
       }
     }
     putSetting(conn, FEED_PENDING, JSON.stringify([...pending].sort()))
@@ -710,40 +714,43 @@ function finishFeed(pass: FeedPass): HostedChangesReport {
 
 const MAX_QUARANTINE_RETRIES_PER_PASS = 256
 
-function retryQuarantinedRows(pass: FeedPass, candidates: Map<string, number>) {
-  if (!candidates.size) return
+function quarantineRetries(pass: FeedPass) {
+  return hostedChangeQuarantineRows(db())
+    .flatMap((row) => {
+      const feed = pass.families.find(
+        (entry) => entry.name === row.feed && entry.spaces.includes(row.spaceId),
+      )
+      return feed ? [{ row, feed }] : []
+    })
+    .sort((a, b) => a.row.lastQuarantinedAt.localeCompare(b.row.lastQuarantinedAt))
+    .slice(0, MAX_QUARANTINE_RETRIES_PER_PASS)
+    .sort(
+      (a, b) =>
+        a.feed.name.localeCompare(b.feed.name) ||
+        a.feed.family.tableOrder(a.row.table) - b.feed.family.tableOrder(b.row.table),
+    )
+}
+
+function retryQuarantinedRows(pass: FeedPass, candidates: ReturnType<typeof quarantineRetries>) {
+  if (!candidates.length) return
   writeTransaction((conn) => {
-    for (const feed of pass.families) {
-      const rows = hostedChangeQuarantineRows(conn)
-        .filter(
-          (row) =>
-            row.feed === feed.name &&
-            feed.spaces.includes(row.spaceId) &&
-            candidates.get(row.id) === row.sightings,
-        )
-        .sort((a, b) => feed.family.tableOrder(a.table) - feed.family.tableOrder(b.table))
-      for (const row of rows) {
-        const change = JSON.parse(row.rawChange) as HostedPreparedChange
-        const counts = countFor(pass.counts, feed.name, row.spaceId)
-        applyQuarantinableRow(conn, feed.name, row.spaceId, change, (rowConn) =>
-          applyOneChange(rowConn, change, row.spaceId, feed.family, counts),
-        )
-      }
+    const sightings = new Map(
+      hostedChangeQuarantineRows(conn).map((row) => [row.id, row.sightings]),
+    )
+    for (const { row, feed } of candidates) {
+      if (sightings.get(row.id) !== row.sightings) continue
+      const change = JSON.parse(row.rawChange) as HostedPreparedChange
+      const counts = countFor(pass.counts, feed.name, row.spaceId)
+      applyQuarantinableRow(conn, feed.name, row.spaceId, change, (rowConn) =>
+        applyOneChange(rowConn, change, row.spaceId, feed.family, counts),
+      )
     }
   })
 }
 
 export async function pullHostedChanges(options: PullOptions = {}): Promise<HostedChangesReport> {
   const pass = await prepareFeedPass(options)
-  const candidates = new Map(
-    hostedChangeQuarantineRows(db())
-      .filter((row) =>
-        pass.families.some((feed) => feed.name === row.feed && feed.spaces.includes(row.spaceId)),
-      )
-      .sort((a, b) => a.lastQuarantinedAt.localeCompare(b.lastQuarantinedAt))
-      .slice(0, MAX_QUARANTINE_RETRIES_PER_PASS)
-      .map((row) => [row.id, row.sightings]),
-  )
+  const candidates = quarantineRetries(pass)
   let restarted = false
   for (;;) {
     await establishFeedCursor(pass)

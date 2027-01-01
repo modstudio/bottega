@@ -13,7 +13,6 @@ import type {
 import { hostedTaskReference } from './hosted-task-reference.ts'
 import {
   applyHostedChangeUpsert,
-  applyHostedTaskRows,
   applyHostedTaskSnapshotRow,
   childTaskRecordId,
   deleteHostedChangeRow,
@@ -126,14 +125,7 @@ async function prepareTaskParents(
   return {
     apply: [...fetched.values()].map((task) => ({
       change: { table: 'hub_task', id: task.id, op: 'upsert' as const, row: task },
-      apply: (conn: Database) => {
-        applyHostedTaskRows(
-          conn,
-          { tasks: [task], comments: [], documents: [], statusEvents: [], cursor: '' },
-          TASK_CHANGE_FAILURE_LABEL,
-        )
-        return true
-      },
+      apply: (conn: Database) => applyHostedTaskSnapshotRow(conn, 'hub_task', task),
       skipOnQuarantine: fetchedDependents.get(task.id) ?? [],
     })),
     skippedForAbsentParent: absent,

@@ -1,9 +1,18 @@
 import { Database } from 'bun:sqlite'
 import { beforeEach, expect, test } from 'bun:test'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
+import {
+  collectorLegStates,
+  collectorLegView,
+  recordCollectorLegSuccess,
+} from './collector-leg-state.ts'
 import { db, writeTransaction } from './db.ts'
 import { pullHostedChanges } from './hosted-change-cache.ts'
-import { hostedChangeQuarantineRows } from './hosted-change-quarantine.ts'
+import {
+  hostedChangeQuarantineRows,
+  hostedChangeQuarantineSummary,
+  recordHostedChangeQuarantine,
+} from './hosted-change-quarantine.ts'
 import type { HostedNote } from './hosted-notes.ts'
 import type { HostedSend } from './hosted-reports.ts'
 import type { HostedTask } from './hosted-tasks.ts'
@@ -288,6 +297,72 @@ test('a pending-edit skip leaves the newest row available for replay', async () 
   expect(db().query('SELECT status_category FROM task WHERE record_id=?').get(taskId)).toEqual({
     status_category: 'open',
   })
+})
+
+test.each([undefined, 'retired'])(
+  'a task with an absent row or unsupported source clears quarantine %s',
+  async (source) => {
+    seedFeed()
+    writeTransaction((conn) =>
+      recordHostedChangeQuarantine(
+        conn,
+        'task',
+        'space-one',
+        {
+          ...badChange(),
+          op: 'upsert',
+          row: source ? ({ ...task('open'), source } as unknown as HostedTask) : undefined,
+        },
+        'prior failure',
+        at,
+      ),
+    )
+    await pullHostedChanges({ ...options, fetch: feed([]) })
+    recordCollectorLegSuccess('hosted changes', at)
+    expect(hostedChangeQuarantineRows(db())).toEqual([])
+    expect(
+      collectorLegView(collectorLegStates(), Date.parse(at), hostedChangeQuarantineSummary(db()))
+        .collectorLegs,
+    ).toEqual([
+      expect.objectContaining({ source: 'hosted changes', status: 'current', quarantinedRows: 0 }),
+    ])
+  },
+)
+
+test('a quarantined child is not also counted as skipped or scheduled for a full pull', async () => {
+  seedFeed()
+  const id = Bun.randomUUIDv7()
+  const fetch = feed([
+    {
+      table: 'hub_task_comment',
+      id,
+      space: 'space-one',
+      op: 'upsert',
+      row: {
+        id,
+        task_id: taskId,
+        task_key: 'DEV-1270',
+        project_name: 'one',
+        body: 'child',
+        created_at: at,
+        updated_at: at,
+        deleted_at: null,
+      },
+    },
+  ])
+  const result = await pullHostedChanges({
+    ...options,
+    fetch: (input) =>
+      new URL(input).pathname.startsWith('/v1/tasks/') &&
+      new URL(input).pathname !== '/v1/tasks/identity'
+        ? Promise.resolve(Response.json({ error: 'task not found' }, { status: 404 }))
+        : fetch(input),
+  })
+  expect(hostedChangeQuarantineRows(db()).map((row) => row.rowId)).toEqual([id])
+  expect(result.families.find(({ name }) => name === 'task')?.report.absentParentSkipped).toBe(0)
+  expect(
+    db().query("SELECT value FROM setting WHERE key='collect.hosted-record-changes.pending'").get(),
+  ).toEqual({ value: '[]' })
 })
 
 test('a constraint-violating task snapshot row is quarantined and later families apply', async () => {

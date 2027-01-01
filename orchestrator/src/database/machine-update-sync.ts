@@ -1,10 +1,14 @@
 // concern: machine update collection verification
-import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
 import { type BoundedResult, startBounded } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import {
+  type CollectionLease,
+  type CollectorLeg,
+  collectionLeaseSchema,
+  collectorLegsSchema,
+} from '../../../shared/collector-command-schema.ts'
 import { resolveHostedUrl } from '../../../shared/hosted-url.ts'
-import { tracedRecordFetch } from '../../../shared/record-call-trace.ts'
-import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
+import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { recordSessionPresent } from '../record/record-session.ts'
 
 export const UPDATE_SYNC_EXIT_CODE = 78
@@ -21,41 +25,26 @@ export class MachineUpdateSyncError extends Error {
   }
 }
 
-type Collector = {
-  source: string
-  status: string
-  lastSuccessAt: string | null
-  lastError: string | null
-  lastErrorAt: string | null
-  quarantinedRows?: number
-  oldestQuarantinedRow?: { constraintError: string } | null
-}
-
-type CollectionLease = {
-  watcher: { holder: string } | null
-  revision: { current: boolean; startedAt: string } | null
-  expectedCollectors: string[]
-}
-
 type SyncDependencies = {
   hostedUrl: () => string | undefined
   hasSession: () => boolean
-  reachable: (url: string) => Promise<boolean>
+  reachable: () => Promise<boolean>
   command: (args: string[], signal: AbortSignal) => Promise<BoundedResult>
   now: () => number
   sleep: (ms: number) => Promise<void>
 }
 
-function fresh(leg: Collector | undefined, since: number): boolean {
+function fresh(leg: CollectorLeg | undefined, since: number): boolean {
   return [leg?.lastSuccessAt, leg?.lastErrorAt].some((value) =>
     value ? Date.parse(value) >= since : false,
   )
 }
 
-function collectorOutcome(leg: Collector | undefined, source: string, checked: boolean) {
-  const failed = leg?.status === 'failing' || leg?.status === 'unreadable'
-  const count = leg?.quarantinedRows ?? 0
-  const reason = failed ? leg?.lastError : leg?.oldestQuarantinedRow?.constraintError
+function collectorOutcome(leg: CollectorLeg | undefined, source: string, checked: boolean) {
+  if (!leg) return { failed: true, message: `${source}: could not read collector state` }
+  const failed = leg.status === 'failing' || leg.status === 'unreadable'
+  const count = leg.source === 'hosted changes' ? leg.quarantinedRows! : 0
+  const reason = failed ? leg.lastError : leg.oldestQuarantinedRow?.constraintError
   const status = checked ? '' : 'not checked yet'
   const detail = [status, reason].filter(Boolean).join(', ')
   return {
@@ -67,37 +56,53 @@ function collectorOutcome(leg: Collector | undefined, source: string, checked: b
   }
 }
 
-async function hostedReachable(base: string): Promise<boolean> {
+async function hostedReachable(): Promise<boolean> {
   try {
-    const response = await tracedRecordFetch(
-      new URL('/v1/tasks/identity', base).href,
-      { signal: AbortSignal.timeout(POLL_INTERVAL_MS), headers: recordRequestHeaders({}) },
-      hostedApiFetch,
-    )
-    await response.body?.cancel()
-    return ![502, 503, 504].includes(response.status)
-  } catch {
-    return false
+    await recordApiClient().whoami()
+    return true
+  } catch (error) {
+    return error instanceof RecordApiRequestError && error.kind === 'refused'
   }
 }
 
 function collectionReader(command: SyncDependencies['command'], signal: AbortSignal) {
-  async function read<T>(verb: 'lease' | 'collector-legs'): Promise<T> {
+  async function read(verb: 'lease' | 'collector-legs'): Promise<unknown> {
     const result = await command(['record', verb, '--json'], signal)
     if (result.exitCode !== 0)
       throw new MachineUpdateSyncError(
-        `could not read ${verb} (exit ${result.exitCode}) ${result.stderr.trim()}; ${COLLECTOR_REMEDY}`,
+        `could not read ${verb} (exit ${result.exitCode}) ${result.stderr.trim()}`,
       )
-    return JSON.parse(result.stdout) as T
+    return JSON.parse(result.stdout)
   }
   return {
-    lease: () => read<CollectionLease>('lease'),
-    legs: () => read<Collector[]>('collector-legs'),
+    lease: async () => {
+      const value = await read('lease')
+      const result = collectionLeaseSchema.safeParse(value)
+      if (result.success) return result.data
+      const sources = collectionLeaseSchema.pick({ expectedCollectors: true }).safeParse(value)
+      const names = sources.success
+        ? sources.data.expectedCollectors.join(', ')
+        : 'expected collectors'
+      throw new MachineUpdateSyncError(
+        `${names}: invalid record lease data (${result.error.issues[0]?.path.join('.')})`,
+      )
+    },
+    legs: async (sources: readonly string[]) => {
+      const result = collectorLegsSchema.safeParse(await read('collector-legs'))
+      if (result.success) return result.data
+      throw new MachineUpdateSyncError(
+        `${sources.join(', ')}: invalid record collector-legs data (${result.error.issues[0]?.path.join('.')})`,
+      )
+    },
     pull: () => command(['record', 'pull'], signal),
   }
 }
 
-function collectorResults(observation: CollectionLease, legs: readonly Collector[], since: number) {
+function collectorResults(
+  observation: CollectionLease,
+  legs: readonly CollectorLeg[],
+  since: number,
+) {
   const startedAt = Date.parse(observation.revision?.startedAt ?? '')
   const checkedSince = Number.isFinite(startedAt) ? Math.max(since, startedAt) : since
   const current = !observation.watcher || observation.revision?.current === true
@@ -124,7 +129,11 @@ async function observeCollection(
       pull = await read.pull()
       observation = await read.lease()
     }
-    const outcome = collectorResults(observation, await read.legs(), since)
+    const outcome = collectorResults(
+      observation,
+      await read.legs(observation.expectedCollectors),
+      since,
+    )
     const pending = outcome.filter((result) => !result.checked).length
     const now = deps.now()
     if (!observation.watcher || pending === 0 || now >= deadline) return { outcome, pull }
@@ -182,14 +191,14 @@ export async function verifyMachineUpdateSync(
     return
   }
   const unreachable = `Sync was not checked. The hosted record could not be reached. Run ${PLATFORM_SLUG} record doctor.`
-  if (!(await deps.reachable(url))) {
+  if (!(await deps.reachable())) {
     presentation.log(unreachable)
     return
   }
   try {
     await verifyCollection((line) => presentation.log(line), since, deps)
   } catch (error) {
-    if (!(await deps.reachable(url))) {
+    if (!(await deps.reachable())) {
       presentation.log(unreachable)
       return
     }
