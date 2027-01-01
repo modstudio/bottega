@@ -34,7 +34,7 @@ test.each(LIFECYCLE_FLOW_KINDS)('numbered %s flow answers the phase questions', 
       shipping.includes(stage),
       kind === 'fix',
       kind === 'epic',
-      (kind === 'feature' || kind === 'fix') && ['open', 'plan'].includes(stage),
+      kind === 'feature' || kind === 'fix',
       stage === 'explore',
     ])
   }
@@ -50,6 +50,15 @@ test('a flow returned to plan reads the open attempt and ignores its furthest st
   } as const
   expect(shipsBranch({ workflow: 'ship-task', flow })).toBeFalse()
   expect(plansTask({ workflow: 'ship-task', flow })).toBeTrue()
+})
+
+test('a finished feature flow still counts as planned work', () => {
+  const flow = {
+    change: { kind: 'feature', taskKey: 'DEV-3157', outcome: 'done' },
+    attempts: [{ stage: 'close', step: 'close-task', status: 'done' }],
+  } as const
+  expect(plansTask({ workflow: 'new-flow', flow })).toBeTrue()
+  expect(shipsBranch({ workflow: 'new-flow', flow })).toBeFalse()
 })
 
 test('an unassigned explore flow never ships and cleanup ends a shipping tree hold', () => {

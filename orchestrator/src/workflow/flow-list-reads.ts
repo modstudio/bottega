@@ -112,14 +112,14 @@ type ReadFlowTree = (
 async function shippingFlowsForBranch(
   rows: TaskFlowListedStageRow[],
   branch: string,
-  readTree?: ReadFlowTree,
+  readTree: ReadFlowTree,
 ): Promise<TaskFlowCloseOutStageRow[]> {
   const matching = await Promise.all(
     rows
       .filter((row) => shipsBranch(listedWork(row)))
       .map(async (row) => {
         const args = JSON.parse(row.args) as Record<string, unknown>
-        const tree = await readTree?.(row.project, row.record_id)
+        const tree = await readTree(row.project, row.record_id)
         if ((tree?.branch ?? args.branch) !== branch) return null
         return {
           ...row,
@@ -132,7 +132,7 @@ async function shippingFlowsForBranch(
 
 export function flowListReads(
   cursor: CursorLists & { listFlows: ListFlows },
-  readTree?: ReadFlowTree,
+  readTree: ReadFlowTree,
 ) {
   const list = cursor.listFlows.bind(cursor)
   const stages = async (input: Selector, spaceIds?: readonly string[]) =>

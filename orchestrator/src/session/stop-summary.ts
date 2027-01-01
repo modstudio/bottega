@@ -11,6 +11,7 @@ import { UNSCORED_WHERE } from '../evidence/pending-score-sql.ts'
 import { LANDING_TREE_JOB, shipCursorWorksTree } from '../landing-tree/landing-tree.ts'
 import { questionInboxCountsForSession } from '../run/question-inbox-counts.ts'
 import { RUN_LIVE_STATUSES } from '../run/run-status.ts'
+import { listedWork, shipsBeforeCleanup } from '../workflow/work-phase.ts'
 import {
   listWorkflowCursors,
   type WorkflowCursorListRow,
@@ -60,7 +61,12 @@ export function landingTreeIsActive(
   const treePath = tree.worktree
   if (!treePath) return false
   return cursors.some((cursor) =>
-    shipCursorWorksTree({ treePath, project: tree.repo, branch: tree.branch }, cursorFacts(cursor)),
+    cursor.listed_flow?.treePaths.includes(treePath)
+      ? cursor.project === tree.repo && shipsBeforeCleanup(listedWork(cursor))
+      : shipCursorWorksTree(
+          { treePath, project: tree.repo, branch: tree.branch },
+          cursorFacts(cursor),
+        ),
   )
 }
 

@@ -245,6 +245,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../../../shared/lifecycle-contract.ts',
     '../../../shared/lifecycle-stages.ts',
     './task-flow-store-types.ts',
+    './work-phase.ts',
   ]),
   module('orchestrator/src/workflow/flow-cursor-move.ts', [
     'node:util',

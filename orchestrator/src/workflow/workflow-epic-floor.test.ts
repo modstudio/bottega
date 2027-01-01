@@ -33,6 +33,23 @@ test('selects one start floor from whether the task is an epic', () => {
   ).toEqual(['tracker-transition', 'recorded-artifact'])
 })
 
+test.each(['feature', 'fix', 'epic'] as const)(
+  'a %s flow at start keeps one start floor',
+  (kind) => {
+    const floors = [floor('tracker-transition'), floor('descendants-closed')]
+    const flow = {
+      change: { kind, taskKey: 'DEV-1', outcome: null },
+      attempts: [{ stage: 'open' as const, step: 'start', status: 'running' as const }],
+    }
+    const select = (hasChildren: boolean) =>
+      selectEpicStartFloors(floors, { workflow: 'new-flow', step: 'start', hasChildren, flow }).map(
+        ({ kind }) => kind,
+      )
+    expect(select(false)).toEqual(['tracker-transition'])
+    expect(select(true)).toEqual(['descendants-closed'])
+  },
+)
+
 test('finds unfinished descendants recursively', () => {
   const rows = [
     { key: 'DEV-2', parentKey: 'DEV-1', status: 'Done', statusCategory: 'done' },

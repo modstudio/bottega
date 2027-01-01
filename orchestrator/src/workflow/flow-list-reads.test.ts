@@ -54,7 +54,7 @@ async function fixtureFlow(
   keyed: boolean,
   taskKey = 'DEV-3135',
   step = 'start',
-  stage: 'explore' | 'land' = 'explore',
+  stage: 'explore' | 'pull request' | 'land' = 'explore',
 ) {
   const client = localLifecycleClient(d)
   const projectId = projectByName(project, d)!.recordId
@@ -111,11 +111,11 @@ function admitPullRequest(d: ReturnType<typeof database>) {
 test('a pull request is admitted by the step its flow is at', async () => {
   const d = database()
   defineTwoSteps(d)
-  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'open-pr')
+  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'open-pr', 'pull request')
   await expect(admitPullRequest(d)).rejects.toThrow(`cursor ${change.number} (ship-task, DEV-3135)`)
   const merging = database()
   defineTwoSteps(merging)
-  await fixtureFlow(merging, true, 'DEV-3135', 'merge-pr')
+  await fixtureFlow(merging, true, 'DEV-3135', 'merge-pr', 'land')
   expect(await admitPullRequest(merging)).toBeUndefined()
 })
 
@@ -147,7 +147,7 @@ test('a listed flow supplies its own closed steps and arguments', async () => {
 test('the workflow list shows a flow with its position and next step', async () => {
   const d = database()
   defineTwoSteps(d)
-  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'open-pr')
+  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'open-pr', 'pull request')
   const [row] = await listWorkflowCursors({ project, session }, d)
   expect(row).toMatchObject({ ordinal: 0, total_steps: 2, next_slug: 'merge-pr' })
   expect(row!.line).toBe(
@@ -246,7 +246,7 @@ test('session close-out keeps an open taskless flow', async () => {
 
 test('a session renews its flow lease and the flow owns the task claim and branch', async () => {
   const d = database()
-  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'start', 'land')
+  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'merge-pr', 'land')
   const soon = new Date(Date.now() + 60_000).toISOString()
   d.query('UPDATE lifecycle_change SET lease_until=? WHERE id=?').run(soon, change.id)
   await renewSessionBoundCursorLeases({ project, session, database: d })
@@ -395,7 +395,7 @@ test('the change close pass keeps an open flow even when its task is done', asyn
 
 test('merged reads interleave flows with cursors in the order of each read', async () => {
   const d = database()
-  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'start', 'land')
+  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'merge-pr', 'land')
   const before = addOpenCursorWorktree(d, { project, worktree: '/trees/before' })
   const after = addOpenCursorWorktree(d, { project, worktree: '/trees/after' })
   d.query(`UPDATE workflow_cursor SET number=?, session_id=?, workflow_key='DEV-3135',
@@ -463,6 +463,7 @@ test('keyed history requests only open or recently updated flows and joins them 
         return rows
       },
     }),
+    async () => null,
   )
   const history = await store.keyedStageHistory({ since })
   expect(requests).toEqual([{ open: true }, { updatedSince: since }])
@@ -475,4 +476,78 @@ test('branch lookup excludes a flow at explore even with the old ship workflow a
   const d = database()
   await fixtureFlow(d, true, 'DEV-3158')
   expect(await openShipTaskFlowsForBranch(d, session, project, 'dev-proof')).toEqual([])
+})
+
+async function writeTree(
+  d: ReturnType<typeof database>,
+  change: { id: string; epoch: number },
+  tree: { branch: string | null; observed: 'present' | 'absent' },
+) {
+  await localLifecycleClient(d).writeLifecycleResourceIntent(
+    change.id,
+    {
+      ...owner,
+      epoch: change.epoch,
+      kind: 'tree',
+      path: '/trees/recorded',
+      desired: tree.observed === 'present' ? 'present' : 'released',
+      ...tree,
+    },
+    target,
+  )
+}
+
+test.each([
+  [
+    'its recorded branch wins over the saved one',
+    'outside',
+    'present',
+    'outside',
+    '/trees/recorded',
+  ],
+  [
+    'the saved branch is used when none is recorded',
+    null,
+    'present',
+    'dev-proof',
+    '/trees/recorded',
+  ],
+  ['a removed worktree keeps its branch', 'outside', 'absent', 'outside', '/trees/argument'],
+] as const)(
+  'branch lookup reads the real worktree record: %s',
+  async (_name, branch, observed, found, worktree) => {
+    const d = database()
+    const { change } = await fixtureFlow(d, true, 'DEV-3159', 'merge-pr', 'land')
+    await writeTree(d, change, { branch, observed })
+    const [row] = await openShipTaskFlowsForBranch(d, session, project, found)
+    expect(row?.id).toBe(change.number!)
+    expect(JSON.parse(row!.args)).toMatchObject({ branch: found, worktree })
+    const other = found === 'outside' ? 'dev-proof' : 'outside'
+    expect(await openShipTaskFlowsForBranch(d, session, project, other)).toEqual([])
+  },
+)
+
+test('a listed flow that went back is listed at the step it is at now', async () => {
+  const d = database()
+  const { change } = await fixtureFlow(d, true, 'DEV-3160', 'design')
+  const { items } = await localLifecycleClient(d).listLifecycleFlows({ session }, target)
+  const flow = items.find(({ id }) => id === change.id)!
+  const now = { ...flow.attempts[0]!, stage: 'plan' as const }
+  const finished = {
+    ...now,
+    id: newRecordId(),
+    stage: 'review' as const,
+    step: 'lenses',
+    status: 'done' as const,
+  }
+  const store = flowListReads(
+    Object.assign(resolveTaskFlowReadStore(d), {
+      listFlows: async () => [{ ...flow, attempts: [now, finished] }],
+    }),
+    async () => null,
+  )
+  expect(await store.listOpenStages({ sessionId: session, project })).toMatchObject([
+    { step_slug: 'design', state: 'running' },
+  ])
+  expect(await store.closeOutShipTaskStage(session, project, 'dev-proof')).toEqual([])
 })

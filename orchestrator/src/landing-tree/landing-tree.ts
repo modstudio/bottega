@@ -6,7 +6,7 @@ import { isOperatorSession } from '../../../shared/caller-classification.ts'
 import { guardedTreeReleaseCommand } from '../lifecycle/run-tree-holder.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
-import { shipsBeforeCleanup } from '../workflow/work-phase.ts'
+import { shipsBeforeCleanup, type WorkFlow } from '../workflow/work-phase.ts'
 
 export { LANDING_TREE_JOB }
 export const LANDING_TREE_AGENT = '(architect)'
@@ -182,7 +182,7 @@ export function landingTreeHoldDecision<T>(
  */
 export type HeldTreeCursorFacts = {
   flow?: true
-  listed_flow?: Parameters<typeof shipsBeforeCleanup>[0]['flow']
+  listed_flow?: WorkFlow
   id: number
   workflow: string | null
   step: string | null

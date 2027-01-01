@@ -1,12 +1,12 @@
 // concern: session start
 /** Pure idempotence and entry decision for a session's explore workflow. */
 
-import { explores } from '../workflow/work-phase.ts'
+import { explores, type WorkFlow } from '../workflow/work-phase.ts'
 export type SessionStartCursor = {
   id: number
   workflow: string
   workflowKey: string
-  flow?: Parameters<typeof explores>[0]['flow']
+  flow?: WorkFlow
 }
 
 export type SessionStartDecision =

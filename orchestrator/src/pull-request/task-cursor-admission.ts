@@ -20,7 +20,7 @@ import {
   flowClosedStepsAndArguments,
   openSessionFlowsInMemberSpaces,
 } from '../workflow/current-flow.ts'
-import { fixesDefect } from '../workflow/work-phase.ts'
+import { fixesDefect, type WorkFlow } from '../workflow/work-phase.ts'
 import {
   classMeasurementExecCwd,
   classMeasurementExecsForSession,
@@ -38,7 +38,7 @@ type HeldTaskCursor = {
   workflowKey: string
   stepSlug: string
   actions: readonly string[]
-  flow?: Parameters<typeof fixesDefect>[0]['flow']
+  flow?: WorkFlow
   closed?: string
   args?: string
 }

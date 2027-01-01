@@ -62,3 +62,14 @@ test('refuses a workflow name comparison and allows a compose remedy', () => {
     `${path}: decide through workflow/work-phase.ts (${comparison})`,
   ])
 })
+
+test.each([
+  "const SHIP = 'ship-task'\nif (cursor.workflow === SHIP) ship()",
+  "const names = { ship: 'ship-task' }\nif (workflow === names.ship) ship()",
+  "const names = ['ship-task', 'fix-defect']\nnames.includes(workflow)",
+  "switch (workflow) { case 'ship-task': ship() }",
+])('refuses a workflow name kept one step away: %s', (source) => {
+  const path = 'orchestrator/src/workflow/example.ts'
+  const { violations } = scanCurrentFlowReads({ [path]: source })
+  expect(violations.filter((item) => item.startsWith(path))).toHaveLength(1)
+})

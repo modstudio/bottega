@@ -3,10 +3,10 @@ import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
-import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
+import { LIFECYCLE_STAGES, type LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 
 type Attempt = Pick<LifecycleAttemptRecord, 'stage' | 'step' | 'status'>
-type Flow = {
+export type WorkFlow = {
   change: Pick<LifecycleChangeRecord, 'kind' | 'taskKey' | 'outcome'>
   attempts: readonly Attempt[]
 }
@@ -14,27 +14,24 @@ type Flow = {
 type Work = {
   workflow: string | null
   step?: string | null
-  flow?: Flow
+  flow?: WorkFlow
 }
 
-const shipStages = new Set<LifecycleStage>([
-  'review',
-  'gate',
-  'pull request',
-  'land',
-  'release',
-  'update',
-  'clean',
-  'close',
-])
+const shipStages = new Set<LifecycleStage>(
+  LIFECYCLE_STAGES.slice(LIFECYCLE_STAGES.indexOf('review')),
+)
 const afterLegacyCleanup = new Set(['finish-ship-cleanup', 'promote-release', 'close-task'])
 
-export function activeWorkAttempt(flow: Flow | undefined): Attempt | undefined {
-  if (!flow || flow.change.outcome !== null) return undefined
-  return flow.attempts.find(
-    (attempt) =>
-      attempt.step != null && (attempt.status === 'running' || attempt.status === 'waiting'),
+/** The step a flow is at: the one rule every reader of a flow's attempts uses. */
+export function openAttempt<T extends Attempt>(attempts: readonly T[]): T | undefined {
+  return attempts.find(
+    ({ step, status }) => step != null && (status === 'running' || status === 'waiting'),
   )
+}
+
+export function activeWorkAttempt(flow: WorkFlow | undefined): Attempt | undefined {
+  if (!flow || flow.change.outcome !== null) return undefined
+  return openAttempt(flow.attempts)
 }
 
 export function shipsBranch({ workflow, flow }: Work): boolean {
@@ -62,13 +59,18 @@ export function epicWaitsForChildren({ workflow, step, flow }: Work): boolean {
     : workflow === 'plan-task' && step === 'start'
 }
 
+/** A single task and an epic both start here, so the kind of flow does not decide it. */
+export function atPlannedStart({ workflow, step, flow }: Work): boolean {
+  return flow
+    ? activeWorkAttempt(flow)?.step === 'start'
+    : workflow === 'plan-task' && step === 'start'
+}
+
+/** Whether this work is planned as a task, at any step and after it has ended. */
 export function plansTask({ workflow, flow }: Work): boolean {
-  if (!flow) return workflow === 'plan-task'
-  const stage = activeWorkAttempt(flow)?.stage
-  return (
-    (flow.change.kind === 'feature' || flow.change.kind === 'fix') &&
-    (stage === 'open' || stage === 'plan')
-  )
+  return flow
+    ? flow.change.kind === 'feature' || flow.change.kind === 'fix'
+    : workflow === 'plan-task'
 }
 
 export function explores({ workflow, flow }: Work): boolean {
@@ -78,7 +80,7 @@ export function explores({ workflow, flow }: Work): boolean {
 export function listedWork(row: {
   workflow_slug: string
   step_slug?: string
-  listed_flow?: Flow
+  listed_flow?: WorkFlow
 }): Work {
   return { workflow: row.workflow_slug, step: row.step_slug, flow: row.listed_flow }
 }

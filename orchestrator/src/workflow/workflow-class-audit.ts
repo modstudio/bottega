@@ -1,7 +1,7 @@
 // concern: workflows
 /** Pure class-audit decision over cursor, promotion, and implement-run facts. */
 
-import { fixesDefect, plansTask } from './work-phase.ts'
+import { fixesDefect, plansTask, type WorkFlow } from './work-phase.ts'
 import {
   CLASS_MEASUREMENT_EVIDENCE,
   CLASS_MEASUREMENT_STEP,
@@ -16,7 +16,7 @@ export type ClassAuditCursor = {
   recordId: string
   project: string
   workflow: string
-  flow?: Parameters<typeof fixesDefect>[0]['flow']
+  flow?: WorkFlow
   key: string
   taskRecordId: string | null
   createdAt: string

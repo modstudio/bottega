@@ -1,7 +1,7 @@
 // concern: workflow epic floor
 /** Purely selects the start floor and classifies recursive descendant completion. */
 
-import { epicWaitsForChildren } from './work-phase.ts'
+import { atPlannedStart, type WorkFlow } from './work-phase.ts'
 import type { Floor, FloorKind } from './workflow-floor.ts'
 import { descendantTaskKeys } from './workflow-task-tree.ts'
 
@@ -26,10 +26,10 @@ export function selectEpicStartFloors(
     workflow: string
     step: string
     hasChildren: boolean
-    flow?: Parameters<typeof epicWaitsForChildren>[0]['flow']
+    flow?: WorkFlow
   },
 ): Floor[] {
-  if (!epicWaitsForChildren(input)) return [...floors]
+  if (!atPlannedStart(input)) return [...floors]
   const unselected: FloorKind = input.hasChildren ? 'tracker-transition' : 'descendants-closed'
   return floors.filter(({ kind }) => kind !== unselected)
 }

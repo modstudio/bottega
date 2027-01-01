@@ -9,12 +9,12 @@ const exceptions: Record<string, { count: number; reason: string }> = {
     reason: 'The set lists CLI command names.',
   },
   'orchestrator/src/workflow/workflow-built-ins.ts': {
-    count: 3,
+    count: 4,
     reason: 'Built-in seed metadata is keyed by workflow name.',
   },
   'orchestrator/src/workflow/workflow-child-service.ts': {
-    count: 1,
-    reason: 'Child start selects a legacy cursor for legacy composition.',
+    count: 2,
+    reason: 'Child start selects and composes legacy cursors by name.',
   },
   'hub/src/friction-report/queries.ts': {
     count: 1,
@@ -24,6 +24,7 @@ const exceptions: Record<string, { count: number; reason: string }> = {
 
 const name = `['"](?:plan-task|ship-task|fix-defect|explore)['"]`
 const field = String.raw`(?:\b(?:\w+\.)*workflow(?:_slug|Slug)?(?:\.slug)?\b|\b(?:seed|w)\.slug\b)`
+const taskWorkflowName = `['"](?:plan-task|ship-task|fix-defect)['"]`
 const comparison = '(?:={2,3}|!={1,2}|<>)'
 const namedDecision = new RegExp(
   [
@@ -34,6 +35,11 @@ const namedDecision = new RegExp(
     String.raw`\bworkflow(?:Slug|_slug)?:\s*${name}`,
     String.raw`\bnew\s+Set(?:<[^>]+>)?\s*\(\s*\[[^\]]*${name}[^\]]*\]`,
     String.raw`\[[^\]]*${name}[^\]]*\]\s*\.includes\(\s*${field}`,
+    // A name kept in a constant, a map, a list or a case is the same decision one step away.
+    String.raw`\bconst\s+\w+(?:\s*:[^=\n]+)?\s*=\s*${name}`,
+    `\\bcase\\s+${taskWorkflowName}`,
+    String.raw`\b\w+\s*:\s*${taskWorkflowName}`,
+    String.raw`\[[^\]]*${taskWorkflowName}[^\]]*\]`,
     String.raw`\b(?:eq|ne|inArray|notInArray)\(\s*${field}\s*,\s*(?:\[\s*)?${name}`,
   ].join('|'),
   'gi',
