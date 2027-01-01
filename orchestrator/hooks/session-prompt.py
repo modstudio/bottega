@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from hook_paths import bottega_bin, state_root
-from registered_scope import orch_worker_session, should_hook_act
+from registered_scope import should_hook_act, orch_worker_session
 
 CLI_TIMEOUT_SECONDS = 5
 MARKER_LIFETIME_SECONDS = 3600
@@ -42,7 +42,9 @@ def main():
         cwd = payload.get("cwd")
         if not isinstance(session, str) or not session or not isinstance(cwd, str) or not cwd:
             return
-        if marker_is_current(session) or not should_hook_act(payload):
+        if marker_is_current(session):
+            return
+        if not should_hook_act(payload):
             return
         result = subprocess.run(
             [bottega_bin(), "session", "start", "--source", "user-prompt"],

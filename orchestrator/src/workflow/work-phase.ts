@@ -21,6 +21,7 @@ type Work = {
 const shipStages = new Set<LifecycleStage>(
   LIFECYCLE_STAGES.slice(LIFECYCLE_STAGES.indexOf('review')),
 )
+export const exploreFlowMode = 'explore'
 export const legacyPlanWorkflow = 'plan-task'
 const afterLegacyCleanup = new Set(['finish-ship-cleanup', 'promote-release', 'close-task'])
 
@@ -119,5 +120,6 @@ export function refuseFreshLegacyCompose(
 ): void {
   if (!trial) return
   const remedy = legacyComposeRemedy(workflow, project, hasChildren)
-  if (remedy) throw new Error(`new ${workflow} cursors are unavailable in ${project}; run ${remedy}`)
+  if (remedy)
+    throw new Error(`new ${workflow} cursors are unavailable in ${project}; run ${remedy}`)
 }

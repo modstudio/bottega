@@ -550,7 +550,12 @@ export async function insertWorkflowCursor(
 ): Promise<SelectableCursorRow> {
   const trial = projectTrialsFlows(composition.project, database)
   refuseLegacyFlowDefinition(composition, trial)
-  refuseFreshLegacyCompose(trial, composition.workflow.slug, composition.project, context.taskHasChildren)
+  refuseFreshLegacyCompose(
+    trial,
+    composition.workflow.slug,
+    composition.project,
+    context.taskHasChildren,
+  )
   const refusal = workflowComposeBranchRefusal({
     workflow: composition.workflow.slug,
     project: composition.project,

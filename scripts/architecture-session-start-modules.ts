@@ -37,6 +37,13 @@ export const sessionStartBoundarySpecs = [
     reason: 'Keep the session explore idempotence decision pure over observed cursor facts.',
   },
   {
+    name: 'session-prompt-marker-boundary',
+    file: 'orchestrator/src/session/session-prompt-marker.ts',
+    allowed: ['node:crypto', 'node:fs', 'node:path', '../../../shared/state-directory.ts'],
+    typeOnlyAllowed: [],
+    reason: 'Keep machine-local prompt marker storage behind one adapter.',
+  },
+  {
     name: 'session-start-boundary',
     file: 'orchestrator/src/session/session-start.ts',
     allowed: [
@@ -51,6 +58,8 @@ export const sessionStartBoundarySpecs = [
       '../project/projects.ts',
       '../resources/process-inventory.ts',
       '../workflow/current-flow.ts',
+      '../workflow/work-phase.ts',
+      '../workflow/workflow-cursor-format.ts',
       '../workflow/workflow-compose-flow.ts',
       '../workflow/workflow-cursor-live-autonomy.ts',
       '../workflow/workflow-cursor.ts',

@@ -162,7 +162,7 @@ Unanswered questions use the durable open-question predicate: neither answered n
 
 **Synopsis:** `bottega session start [--harness-pid <pid>] [--source <source>]`
 
-open explore for a session that holds no open cursor, name the explore it holds, or name its open task cursor and open none
+publish the harness session and name its open workflow or start legacy explore
 
 ### Options
 

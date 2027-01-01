@@ -370,12 +370,23 @@ async function seedLifecycleFlows(sql: SQL, machine: string) {
     FROM workflow_version w CROSS JOIN step_catalogue_version c CROSS JOIN generate_series(1,4) AS series(number)
     WHERE w.space_id=${a}::uuid AND c.space_id=${a}::uuid`
   await sql`
+    UPDATE lifecycle_change SET task_key='FIX-1',kind='feature',current_stage='open'
+    WHERE space_id=${a}::uuid AND number=4`
+  await sql`
+    INSERT INTO lifecycle_change
+      (id,space_id,project_id,task_key,kind,number,attempt,mode,current_stage,outcome,
+       owner_machine,workflow_version_id,catalogue_version_id,created_at,updated_at)
+    SELECT gen_random_uuid(),space_id,project_id,task_key,kind,6,series.attempt,'feature','open','done',
+      owner_machine,workflow_version_id,catalogue_version_id,created_at + series.attempt * interval '1 second',updated_at
+    FROM lifecycle_change CROSS JOIN generate_series(2,3) AS series(attempt)
+    WHERE space_id=${a}::uuid AND number=4`
+  await sql`
     INSERT INTO lifecycle_stage_attempt
       (id,space_id,project_id,change_id,stage,step,attempt,status,epoch,created_at,updated_at)
     SELECT gen_random_uuid(),space_id,project_id,id,
       CASE number WHEN 2 THEN 'land' ELSE 'explore' END,'start',1,
       CASE number WHEN 1 THEN 'running' ELSE 'done' END,1,created_at,updated_at
-    FROM lifecycle_change WHERE space_id=${a}::uuid AND number IN (1,2,4)
+    FROM lifecycle_change WHERE space_id=${a}::uuid AND number IN (1,2,4,6)
     UNION ALL
     SELECT gen_random_uuid(),space_id,project_id,id,'land','land-retry',2,'done',1,
       created_at + interval '1 second',updated_at + interval '1 second'
@@ -390,7 +401,7 @@ test('hosted friction counts a stuck flow and a finished flow once and omits an 
       counts.find((row) => row.measure === measure && row.scope === 'total' && row.work > 0)
     expect(total('stuck')).toMatchObject({ raw: 2, work: 4, unattributed: 2 })
     expect(total('notes')).toMatchObject({ work: 2 })
-    expect(total('unlinked')).toMatchObject({ raw: 1, work: 4 })
+    expect(total('unlinked')).toMatchObject({ raw: 2, work: 8 })
     expect(
       (await hostedFriction(sql, { userId, spaceId: b }, input)).counts.some(
         ({ measure }) => measure === 'stuck' || measure === 'notes',

@@ -1,0 +1,172 @@
+import { expect, test } from 'bun:test'
+import { newRecordId } from '../../../shared/record-id.ts'
+import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
+import type {
+  LifecycleConversion,
+  LifecycleConversionResult,
+} from './record-lifecycle-conversion-input.ts'
+
+type Pin = NonNullable<LifecycleConversion['pin']>
+type Seed = (input: LifecycleConversion, number: number, pin: Pin) => void
+const destination = { destinationSpaceId: '' }
+const note = {
+  n: 1,
+  slug: 'research',
+  note: 'Research recorded.',
+  at: '2026-12-25T12:00:00.000Z',
+  evidence: [{ flag: 'artifact', value: 'test-proof' }],
+}
+
+export function lifecycleConversionContract(
+  client: () => RecordLifecycleClient,
+  project: () => string,
+  pinIds: () => Pick<Pin, 'workflowVersionId' | 'catalogueVersionId'>,
+  seed: Seed,
+  fault: (table: string, verb: 'INSERT' | 'UPDATE') => () => void,
+) {
+  let number = 42_000
+  const plan = (kind: LifecycleConversion['kind'] = 'feature') => {
+    const cursorId = newRecordId()
+    const taskKey = `DEV-CONVERT-${cursorId}`
+    const input: LifecycleConversion = {
+      projectId: project(),
+      cursorId,
+      taskKey,
+      revision: 1,
+      state: 'active',
+      kind,
+      localRun: false,
+      apply: false,
+      pin: { ...pinIds(), arguments: { key: taskKey }, stage: 'open', stepPlan: [], trail: [note] },
+    }
+    const cursor = number++
+    seed(input, cursor, input.pin!)
+    const record = client()
+    return {
+      input,
+      cursor,
+      record,
+      convert: (changes: Partial<LifecycleConversion> = {}) =>
+        record.convertLifecyclePlan({ ...input, ...changes }, destination),
+      changes: () =>
+        record.listLifecycleChanges({ projectId: project(), number: cursor }, destination),
+    }
+  }
+
+  test.each(['feature', 'epic'] as const)(
+    'conversion lists and opens a %s at the same number once',
+    async (kind) => {
+      const fixture = plan(kind)
+      expect(await fixture.convert()).toEqual({ action: 'convert', kind })
+      expect((await fixture.changes()).items).toEqual([])
+      expect(await fixture.convert({ localRun: true, apply: true })).toEqual({
+        action: 'skip',
+        reason: 'live run',
+      })
+      expect(await fixture.convert({ revision: 0, apply: true })).toMatchObject({
+        action: 'failed',
+      })
+      expect(await fixture.convert({ apply: true })).toEqual({ action: 'convert', kind })
+      const {
+        items: [change],
+      } = await fixture.changes()
+      expect(change).toMatchObject({
+        number: fixture.cursor,
+        taskKey: fixture.input.taskKey,
+        kind,
+        mode: kind,
+        ownerSession: 'conversion-owner',
+        leaseUntil: '1970-01-01T00:00:00.000Z',
+      })
+      expect(
+        await fixture.record.listLifecycleAttempts({ changeId: change!.id }, destination),
+      ).toMatchObject({
+        items: [{ step: 'start', status: 'running', outputs: [note] }],
+      })
+      expect(await fixture.convert({ apply: true })).toMatchObject({ action: 'failed' })
+      expect((await fixture.changes()).items).toHaveLength(1)
+    },
+  )
+
+  test.each(['done', 'dropped'])('conversion abandons a plan whose task is %s', async (state) => {
+    const fixture = plan()
+    expect(await fixture.convert({ state })).toEqual({
+      action: 'abandon',
+      reason: `task is ${state}`,
+    })
+    expect(await fixture.convert({ state, apply: true })).toMatchObject({ action: 'abandon' })
+    expect((await fixture.changes()).items).toEqual([])
+    expect(await fixture.convert()).toMatchObject({ action: 'failed' })
+  })
+
+  existingChangeCases(plan, fault)
+}
+
+function existingChangeCases(
+  plan: (kind?: LifecycleConversion['kind']) => {
+    input: LifecycleConversion
+    cursor: number
+    record: RecordLifecycleClient
+    convert(changes?: Partial<LifecycleConversion>): Promise<LifecycleConversionResult>
+    changes(): ReturnType<RecordLifecycleClient['listLifecycleChanges']>
+  },
+  fault: (table: string, verb: 'INSERT' | 'UPDATE') => () => void,
+) {
+  test.each([null, 'plan', 'provision', 'review'] as const)(
+    'conversion checks an existing unnumbered change at stage %s',
+    async (stage) => {
+      const fixture = plan()
+      const { projectId, taskKey } = fixture.input
+      const change = await fixture.record.openLifecycleChange(
+        { projectId, taskKey, mode: 'default' },
+        destination,
+      )
+      const holder = { session: 'conversion-owner', machine: 'conversion-machine', ttlSeconds: 30 }
+      const lease = await fixture.record.takeLifecycleLease(change.id, holder, destination)
+      if (stage)
+        await fixture.record.writeLifecycleAttempt(
+          change.id,
+          {
+            ...holder,
+            epoch: lease.epoch,
+            stage,
+            attempt: 1,
+            status: 'done',
+          },
+          destination,
+        )
+      const result = await fixture.convert({ apply: true })
+      if (stage === 'review') {
+        expect(result).toEqual({ action: 'skip', reason: 'change is at review' })
+        expect((await fixture.changes()).items).toEqual([])
+        return
+      }
+      expect(result).toMatchObject({ action: 'convert' })
+      expect((await fixture.changes()).items).toMatchObject([
+        { id: change.id, attempt: change.attempt, currentStage: stage ?? 'open' },
+      ])
+      expect(
+        (await fixture.record.listLifecycleAttempts({ changeId: change.id }, destination)).items,
+      ).toEqual(
+        expect.arrayContaining([
+          ...(stage ? [expect.objectContaining({ step: null, stage, status: 'done' })] : []),
+          expect.objectContaining({ step: 'start', stage: 'open', status: 'running' }),
+        ]),
+      )
+    },
+  )
+
+  test('a write failure rolls back one plan without blocking another conversion', async () => {
+    const first = plan()
+    const second = plan()
+    const restore = fault('lifecycle_stage_attempt', 'INSERT')
+    try {
+      await expect(first.convert({ apply: true })).rejects.toThrow('forced lifecycle move failure')
+    } finally {
+      restore()
+    }
+    expect((await first.changes()).items).toEqual([])
+    expect(await second.convert({ apply: true })).toMatchObject({ action: 'convert' })
+    expect(await first.convert({ apply: true })).toMatchObject({ action: 'convert' })
+  })
+}

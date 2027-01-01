@@ -117,7 +117,7 @@ export const workflowComposeWithCursor =
     if (!reusesLegacy(existing))
       refuseFreshLegacyCompose(trial, slug, project, context.taskHasChildren)
     const taskLinkNotice = trial ? await linkResolvedWorkflowTask(project, context, d) : earlyLink
-    if (trial && shape.flowOnly && !reusesLegacy(existing)) {
+    if (shape.flowOnly && !reusesLegacy(existing)) {
       return composeTrialResult(composeFresh(flowArgs), context, d, {
         args: flowArgs,
         live,

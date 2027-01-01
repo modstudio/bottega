@@ -126,6 +126,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-api-lifecycle-routes.ts',
     allowed: [
+      'orchestrator/src/record/record-lifecycle-conversion-input.ts',
       'orchestrator/src/record/record-lifecycle-move-read.ts',
       'hono',
       'shared/lifecycle-contract.ts',
@@ -139,6 +140,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-api-client-lifecycle.ts',
     allowed: [
+      'orchestrator/src/record/record-lifecycle-conversion-input.ts',
       'orchestrator/src/record/record-task-flow-contract.ts',
       'shared/lifecycle-contract.ts',
       'shared/record-paging-contract.ts',
@@ -240,8 +242,18 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
+    file: 'orchestrator/src/record/lifecycle-conversion-contract.fixture.ts',
+    allowed: [
+      'bun:test',
+      'shared/record-id.ts',
+      'orchestrator/src/record/record-lifecycle-conversion-input.ts',
+      'orchestrator/src/record/record-api-client-lifecycle.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/record/lifecycle-client-contract.fixture.ts',
     allowed: [
+      'orchestrator/src/record/lifecycle-conversion-contract.fixture.ts',
       'orchestrator/src/lifecycle/change-close.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/record/lifecycle-flow-list-contract.fixture.ts',
@@ -297,8 +309,55 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     allowed: ['bun:sqlite', 'orchestrator/src/database/db.ts'],
   },
   {
+    file: 'orchestrator/src/workflow/workflow-convert.ts',
+    allowed: [
+      'bun:sqlite',
+      'shared/brand.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/record/record-lifecycle-conversion-input.ts',
+      'orchestrator/src/record/record-command-space.ts',
+      'orchestrator/src/run/run-status.ts',
+      'orchestrator/src/workflow/current-flow.ts',
+      'orchestrator/src/workflow/flow-cursor-store.ts',
+      'orchestrator/src/workflow/flow-cursor-move.ts',
+      'orchestrator/src/workflow/flow-kind-steps.ts',
+      'orchestrator/src/workflow/task-read-port.ts',
+      'orchestrator/src/workflow/task-flow-store-types.ts',
+      'orchestrator/src/workflow/work-phase.ts',
+      'orchestrator/src/workflow/workflow-compose-flow.ts',
+      'orchestrator/src/workflow/workflow-cursor-trail.ts',
+      'orchestrator/src/workflow/workflows.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/record-lifecycle-conversion-input.ts',
+    allowed: ['zod', 'shared/lifecycle-contract.ts', 'shared/lifecycle-stages.ts'],
+  },
+  {
+    file: 'orchestrator/src/record/record-lifecycle-conversion.ts',
+    allowed: [
+      'shared/lifecycle-stages.ts',
+      'shared/record-id.ts',
+      'orchestrator/src/record/record-lifecycle-conversion-input.ts',
+      'orchestrator/src/record/record-lifecycle-move-sql.ts',
+      'orchestrator/src/record/record-task-flow-conversion.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/record-task-flow-conversion.ts',
+    allowed: [
+      'orchestrator/src/workflow/work-phase.ts',
+      'orchestrator/src/record/record-lifecycle-conversion-input.ts',
+      'orchestrator/src/record/record-task-flow-contract.ts',
+      'orchestrator/src/record/record-lifecycle-move-sql.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/record/record-lifecycle-move.ts',
     allowed: [
+      'orchestrator/src/record/record-task-flow-reservation.ts',
+      'orchestrator/src/record/record-lifecycle-conversion.ts',
+      'orchestrator/src/record/record-lifecycle-conversion-input.ts',
       'bun',
       'shared/lifecycle-contract.ts',
       'shared/record/tenant.ts',
@@ -362,6 +421,8 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle-local-move.ts',
     allowed: [
+      'orchestrator/src/record/record-lifecycle-conversion.ts',
+      'orchestrator/src/record/record-lifecycle-conversion-input.ts',
       'shared/lifecycle-contract.ts',
       'bun:sqlite',
       'shared/record-paging-contract.ts',

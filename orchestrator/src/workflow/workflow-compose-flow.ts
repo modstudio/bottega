@@ -58,7 +58,11 @@ export function entryFromEpic(
   const start = epic ? entry.mode.steps.findIndex(({ slug }) => slug === 'start') : -1
   const closed = new Set(epic?.closed.map(({ slug }) => slug))
   const beforeStart = entry.mode.steps.slice(0, start)
-  if (!epic || start < entry.ordinal || (!epic.converting && !beforeStart.every(({ slug }) => closed.has(slug))))
+  if (
+    !epic ||
+    start < entry.ordinal ||
+    (!epic.converting && !beforeStart.every(({ slug }) => closed.has(slug)))
+  )
     return { ...entry, inheritedFrom: undefined }
   return {
     ...entry,

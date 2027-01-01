@@ -11,8 +11,8 @@ import { overrideRequestFacts, passRefusal } from '../refusal-override/refusal-o
 import { inheritedRunFacts } from '../run/run-claim-inheritance.ts'
 import { rootRunRecordId } from '../run/run-root-record.ts'
 import { openSessionExploreFlow } from '../session/session-start.ts'
-import { projectTrialsFlows } from '../workflow/workflow-compose-flow.ts'
 import { openSessionFlowsInMemberSpaces } from '../workflow/current-flow.ts'
+import { projectTrialsFlows } from '../workflow/workflow-compose-flow.ts'
 import {
   checkKeyedRunCursorAdmission,
   type KeyedRunTurn,

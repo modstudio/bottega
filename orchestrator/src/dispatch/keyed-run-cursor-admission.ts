@@ -83,11 +83,15 @@ const composeRemedy = (project: string | null, key: string, flowsOn?: boolean): 
   )
 }
 
-const unkeyedRemedy = (input: Pick<KeyedRunCursorAdmissionInput, 'project' | 'flowsOn'>): string => {
+const unkeyedRemedy = (
+  input: Pick<KeyedRunCursorAdmissionInput, 'project' | 'flowsOn'>,
+): string => {
   const project = input.project ?? '<project>'
   const explore = input.flowsOn ? 'work --mode explore' : 'explore'
-  return `for work without a task, run ${PLATFORM_SLUG} workflow compose ${explore} --project ${project}; ` +
+  return (
+    `for work without a task, run ${PLATFORM_SLUG} workflow compose ${explore} --project ${project}; ` +
     composeRemedy(input.project, '<key>', input.flowsOn)
+  )
 }
 
 /** An unbound-run refusal (keyed or unkeyed) the override entry can pass; the answer verb only carries a pass, so it offers none. */
@@ -102,8 +106,9 @@ const keyedRefusal = (
 })
 
 const canOverride = (turn: KeyedRunTurn): boolean => turn !== 'answer'
-const laterTurnRemedy = (input: Pick<KeyedRunCursorAdmissionInput, 'key' | 'project' | 'flowsOn'>): string =>
-  composeRemedy(input.project, input.key!, input.flowsOn)
+const laterTurnRemedy = (
+  input: Pick<KeyedRunCursorAdmissionInput, 'key' | 'project' | 'flowsOn'>,
+): string => composeRemedy(input.project, input.key!, input.flowsOn)
 
 function selectHeldCursor(
   input: KeyedRunCursorAdmissionInput,

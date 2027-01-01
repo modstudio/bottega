@@ -105,7 +105,7 @@ function app(
       listLifecycleObligations: async () => [],
       listLifecycleStepTexts: async () => [],
       convertLifecyclePlan: async () => ({ action: 'skip', reason: 'fixture' }),
-    moveLifecycleFlow: async () => ({
+      moveLifecycleFlow: async () => ({
         change: {
           ...change,
           ...unpinnedFlow,

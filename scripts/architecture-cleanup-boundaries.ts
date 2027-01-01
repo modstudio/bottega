@@ -459,6 +459,7 @@ export const cleanupBoundarySpecs = [
     name: 'session-close-out-boundary',
     file: 'orchestrator/src/session/session-close-out.ts',
     allowed: [
+      'orchestrator/src/session/session-prompt-marker.ts',
       'bun:sqlite',
       'node:fs',
       'node:path',

@@ -11,7 +11,7 @@ import { closeCursorResult } from './workflow-cursor-close.ts'
 
 type Pin = Parameters<typeof seedDefinitions>[1]
 const project = 'fixture'
-const slug = 'explore'
+const slug = 'compose-trial'
 const session = 'flow-compose-owner'
 const destination = { destinationSpaceId: '' }
 
@@ -23,12 +23,12 @@ function defineTwoSteps(d: Database, pin: Pin, space: string | null) {
     pin.catalogueVersionId,
   ])
   d.run('UPDATE workflow SET space_id=? WHERE record_id=?', [space, pin.workflowVersionId])
-  const steps = ['first', 'last'].map((slug) => ({
+  const steps = ['first', 'plan-first', 'last'].map((slug) => ({
     slug,
     title: slug,
     body: 'Review the workflow.',
     stage: 'review',
-    lifecycle: slug === 'first' ? 'plan' : 'close',
+    lifecycle: slug === 'last' ? 'close' : 'plan',
     step: 'record',
     floor: [],
     jobs: [],
@@ -48,11 +48,27 @@ function defineTwoSteps(d: Database, pin: Pin, space: string | null) {
         { name: 'key', description: 'Task key' },
         { name: 'branch', description: 'Branch', rebind: true },
       ],
-      modes: [{ slug: 'feature', title: 'Feature', default: true, steps: ['first', 'last'] }],
+      modes: [
+        { slug: 'explore', title: 'Explore', steps: ['first', 'last'] },
+        { slug: 'feature', title: 'Feature', steps: ['plan-first', 'last'] },
+      ],
     }),
     space,
     pin.workflowVersionId,
   ])
+  const legacy = newRecordId()
+  d.run('INSERT INTO workflow(record_id,slug,space_id,created_at) VALUES (?,?,?,?)', [
+    legacy,
+    'report',
+    space,
+    'now',
+  ])
+  d.run(
+    `INSERT INTO workflow_version(record_id,workflow_record_id,n,status,definition,author,reason,created_at,space_id)
+     SELECT ?,?,1,status,json_set(definition,'$.modes',json_array(json_extract(definition,'$.modes[1]'))),
+       author,reason,created_at,space_id FROM workflow_version WHERE record_id=?`,
+    [legacy, legacy, pin.workflowVersionId],
+  )
 }
 
 function setup(
@@ -85,7 +101,7 @@ function setup(
     composeWorkflowWithCursor(
       workflow,
       project,
-      'feature',
+      workflow === slug && !args.key ? 'explore' : 'feature',
       args,
       {
         session: sessionFor(owner),
@@ -106,7 +122,7 @@ function setup(
       {
         project,
         workflow: slug,
-        mode: 'feature',
+        mode: 'explore',
         cursor,
         context: { session: sessionFor(session), taskFlowClient },
         action: 'next',
@@ -122,17 +138,16 @@ function setup(
     ])
   const composeWith = (args: Record<string, string>, found = true) =>
     start(slug, { key: keyFor('DEV-3137'), ...args }, { found })
-  const renameWorkflow = (to: string, args: Record<string, string> = {}) => {
-    d.run('UPDATE workflow SET slug=? WHERE record_id=?', [to, pin.workflowVersionId])
-    return start(to, args)
-  }
+  const report = (args: Record<string, string> = {}) => start('report', args)
+  const legacy = (key: string, typed = keyFor(key)) => report({ key: typed })
   return Object.assign(compose, {
     next,
     setTrial,
     keyFor,
     sessionFor,
     composeWith,
-    renameWorkflow,
+    report,
+    legacy,
   })
 }
 
@@ -170,6 +185,21 @@ export function flowComposeContract(
         }
       }
     }
+
+  test(
+    'a plain report opens a legacy cursor beside an open explore flow',
+    run(async (compose, record) => {
+      const explore = await compose()
+      const report = await compose.report()
+      expect(report.cursor).toMatchObject({ opened: true })
+      expect(report.cursor!.id).not.toBe(explore.cursor!.id)
+      const { items } = await record.listLifecycleChanges(
+        { projectId: projectId(), number: report.cursor!.id },
+        destination,
+      )
+      expect(items).toEqual([])
+    }),
+  )
 
   if (localDatabase) localCursorCoexistence(run)
   typedKeyCase(run, projectId)
@@ -338,18 +368,6 @@ function composeRefusals(
   )
 
   test(
-    'any workflow started without a task stays in the explore stage',
-    run(async (compose, record) => {
-      const opened = await compose.renameWorkflow('review')
-      const { items } = await record.listLifecycleChanges(
-        { projectId: projectId(), number: opened.cursor!.id },
-        destination,
-      )
-      expect(items[0]).toMatchObject({ taskKey: null, currentStage: 'explore' })
-    }),
-  )
-
-  test(
     'taking over an unfinished start fences the start still in progress',
     run(async (compose, record) => {
       const start = { projectId: projectId(), session: compose.sessionFor(session), compose: true }
@@ -381,10 +399,10 @@ function localCursorCoexistence(
     'an open matching legacy cursor wins after opting into trial',
     run(async (compose) => {
       compose.setTrial(false)
-      const prior = await compose('DEV-CURSOR-FIRST')
+      const prior = await compose.legacy('DEV-CURSOR-FIRST')
       expect(prior.cursor).toMatchObject({ opened: true })
       compose.setTrial(true)
-      expect((await compose('DEV-CURSOR-FIRST')).cursor).toMatchObject({
+      expect((await compose.legacy('DEV-CURSOR-FIRST')).cursor).toMatchObject({
         id: prior.cursor!.id,
         opened: false,
       })
@@ -393,12 +411,12 @@ function localCursorCoexistence(
 
   test(
     'a cursor stored under a lower-case key is still reused',
-    run(async (compose, record) => {
+    run(async (compose) => {
       compose.setTrial(false)
       const lower = compose.keyFor('DEV-LOWER').toLowerCase()
-      const prior = await compose('DEV-LOWER', session, record, lower)
+      const prior = await compose.legacy('DEV-LOWER', lower)
       compose.setTrial(true)
-      expect((await compose('DEV-LOWER', session, record, lower)).cursor).toMatchObject({
+      expect((await compose.legacy('DEV-LOWER', lower)).cursor).toMatchObject({
         id: prior.cursor!.id,
         opened: false,
       })
@@ -407,14 +425,12 @@ function localCursorCoexistence(
 
   test(
     'a cursor stored under a mixed-case key blocks a flow for the same task',
-    run(async (compose, record) => {
+    run(async (compose) => {
       compose.setTrial(false)
       const key = compose.keyFor('DEV-MIXED')
-      const prior = await compose('DEV-MIXED', session, record, key.replace('DEV', 'Dev'))
+      const prior = await compose.legacy('DEV-MIXED', key.replace('DEV', 'Dev'))
       compose.setTrial(true)
-      await expect(compose.renameWorkflow('review', { key })).rejects.toThrow(
-        `cursor ${prior.cursor!.id}`,
-      )
+      await expect(compose('DEV-MIXED')).rejects.toThrow(`cursor ${prior.cursor!.id}`)
     }),
   )
 
@@ -423,7 +439,7 @@ function localCursorCoexistence(
     run(async (compose) => {
       const prior = await compose('DEV-FLOW-BEFORE-ADOPT')
       compose.setTrial(false)
-      await compose()
+      await compose.report()
       compose.setTrial(true)
       expect((await compose('DEV-FLOW-BEFORE-ADOPT')).cursor).toMatchObject({
         id: prior.cursor!.id,
@@ -434,12 +450,14 @@ function localCursorCoexistence(
 
   test(
     'turning the trial off cannot open a cursor for a task reserved by a flow',
-    run(async (compose, record) => {
+    run(async (compose) => {
       const prior = await compose('DEV-FLOW-FIRST')
       compose.setTrial(false)
-      await expect(compose('DEV-FLOW-FIRST')).rejects.toThrow(`open flow ${prior.cursor!.id}`)
+      await expect(compose.legacy('DEV-FLOW-FIRST')).rejects.toThrow(
+        `open flow ${prior.cursor!.id}`,
+      )
       const typed = compose.keyFor('DEV-FLOW-FIRST').toLowerCase()
-      await expect(compose('DEV-FLOW-FIRST', session, record, typed)).rejects.toThrow(
+      await expect(compose.legacy('DEV-FLOW-FIRST', typed)).rejects.toThrow(
         `open flow ${prior.cursor!.id}`,
       )
     }),

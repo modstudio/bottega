@@ -8,6 +8,7 @@ import {
 } from '../../../shared/lifecycle-contract.ts'
 import { projectByName } from '../project/project-read.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
+import { isClosedStageState } from '../record/record-task-flow-contract.ts'
 import { type FlowCursorRow, isFlowCursor } from './flow-cursor-row.ts'
 import { flowCursorStore, flowProjectClient, readFlowChange } from './flow-cursor-store.ts'
 import { flowListReads } from './flow-list-reads.ts'
@@ -245,8 +246,7 @@ export function flowReadStore<T extends CursorReads & Parameters<typeof flowList
       const stored = await cursor.stageByHandle(project, number)
       const target =
         scope && (!project || scope.project === project) ? scope : project ? { project } : undefined
-      if (!target || (stored && stored.state !== 'done' && stored.state !== 'abandoned'))
-        return stored
+      if (!target || (stored && !isClosedStageState(stored.state))) return stored
       const flow = await readFlow(target, { number }, database, client)
       return flow ? (flow.position.change.outcome === null || !stored ? flow : stored) : stored
     },

@@ -109,9 +109,7 @@ function registerReport(session: Command): void {
 function registerStart(session: Command): void {
   session
     .command('start')
-    .description(
-      'publish the harness session and name its open workflow or start legacy explore',
-    )
+    .description('publish the harness session and name its open workflow or start legacy explore')
     .addOption(
       new Option('--harness-pid <pid>', 'publish the harness process session').argParser(
         positivePid,

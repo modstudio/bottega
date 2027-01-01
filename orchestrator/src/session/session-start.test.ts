@@ -7,6 +7,7 @@ import { db } from '../database/db.ts'
 import { readHarnessSession } from '../harness-session/harness-session.ts'
 import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
 import { seedCurrentWorkflowTreeFixture } from '../workflow/workflow-store.fixture.ts'
+import { clearSessionPrompt } from './session-prompt-marker.ts'
 import { startSession } from './session-start.ts'
 
 const repositoryRoot = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
@@ -216,4 +217,30 @@ test('names the open task-bound cursor when composing no explore cursor', async 
     cursor: null,
     line: `cursor ${opened.cursor} plan-task DEV-2323 is open; session start composed no explore cursor`,
   })
+})
+
+test('trial SessionStart waits for the prompt and the prompt reuses its flow', async () => {
+  const session = newRecordId()
+  const database = db()
+  seedCurrentWorkflowTreeFixture(database, ['work'], 'prompt workflow fixture', repositoryRoot)
+  database.run(
+    `UPDATE project SET settings=json_set(settings,'$.flowTrial',json('true'),'$.trunk','main') WHERE name='fixture'`,
+  )
+  const dependencies = { database, cwd: repositoryRoot, session }
+  expect(await startSession(dependencies)).toMatchObject({ cursor: null })
+  const selector = { project: 'fixture', sessionId: session }
+  expect(await taskFlowReadStore(database).listOpenStages(selector)).toEqual([])
+  try {
+    const first = await startSession({ ...dependencies, source: 'user-prompt' })
+    expect(first.line).toContain(`${PLATFORM_SLUG} workflow step work`)
+    expect(await startSession({ ...dependencies, source: 'user-prompt' })).toEqual({
+      cursor: first.cursor,
+      line: '',
+    })
+    expect(await taskFlowReadStore(database).listOpenStages(selector)).toMatchObject([
+      { id: first.cursor, workflow_slug: 'work', mode_slug: 'explore' },
+    ])
+  } finally {
+    clearSessionPrompt(session)
+  }
 })

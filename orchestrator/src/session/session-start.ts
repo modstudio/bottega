@@ -12,8 +12,10 @@ import { harnessPidPastShells } from '../harness-session/harness-session-decisio
 import { projectAt, retiredProjectAt, retiredProjectRefusal } from '../project/projects.ts'
 import { processTableSnapshot } from '../resources/process-inventory.ts'
 import { openSessionFlowsInRegisteredProjects } from '../workflow/current-flow.ts'
+import { exploreFlowMode } from '../workflow/work-phase.ts'
 import { projectTrialsFlows } from '../workflow/workflow-compose-flow.ts'
 import { composeWorkflowWithCursor } from '../workflow/workflow-cursor.ts'
+import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import { resolveWorkflowLiveAutonomy } from '../workflow/workflow-cursor-live-autonomy.ts'
 import { markSessionPrompt } from './session-prompt-marker.ts'
 import { decideSessionStart } from './session-start-decision.ts'
@@ -131,12 +133,24 @@ async function sessionWorkflow(
   return legacySessionWorkflow(cwd, project?.name, session, database)
 }
 
-async function trialSessionWorkflow(project: string, session: string, database: Database, prompt: boolean) {
-  const [held] = await openSessionFlowsInRegisteredProjects(database, session, prompt ? undefined : project)
+async function trialSessionWorkflow(
+  project: string,
+  session: string,
+  database: Database,
+  prompt: boolean,
+) {
+  const [held] = await openSessionFlowsInRegisteredProjects(
+    database,
+    session,
+    prompt ? undefined : project,
+  )
   if (!prompt)
-    return held ? { cursor: held.number, line: cursorLine(held.number, held.workflow_slug) } :
-      { cursor: null, line: 'Session started.' }
-  const result = held ? { cursor: held.number, line: '' } : await openSessionExploreFlow(project, session, database)
+    return held
+      ? { cursor: held.number, line: cursorLine(held.number, held.workflow_slug) }
+      : { cursor: null, line: 'Session started.' }
+  const result = held
+    ? { cursor: held.number, line: '' }
+    : await openSessionExploreFlow(project, session, database)
   markSessionPrompt(session)
   return result
 }
@@ -147,7 +161,9 @@ async function legacySessionWorkflow(
   session: string | null,
   database: Database,
 ): Promise<SessionStartResult> {
-  const openCursors = session ? await openSessionFlowsInRegisteredProjects(database, session, project) : []
+  const openCursors = session
+    ? await openSessionFlowsInRegisteredProjects(database, session, project)
+    : []
   const cursors = openCursors.map((cursor) => ({
     id: cursor.number,
     workflow: cursor.workflow_slug,
@@ -215,20 +231,29 @@ export async function openSessionExploreFlow(
   database: Database,
 ): Promise<SessionStartResult> {
   const slug = 'work'
-  const mode = 'explore'
+  const mode = exploreFlowMode
   const context = { session }
   const live = await resolveWorkflowLiveAutonomy(
     { slug, project, mode, args: {}, context },
     database,
   )
   const { cursor } = await composeWorkflowWithCursor(
-    slug, project, mode, {}, context, database, {}, live,
+    slug,
+    project,
+    mode,
+    {},
+    context,
+    database,
+    {},
+    live,
   )
   if (!cursor)
-    throw new Error(`project ${project} has no usable work explore mode; run ${PLATFORM_SLUG} workflow import, then retry`)
+    throw new Error(
+      `project ${project} has no usable work explore mode; run ${PLATFORM_SLUG} workflow import, then retry`,
+    )
   return {
     cursor: cursor.id,
-    line: `Flow ${cursor.id} work. Read its step with ${PLATFORM_SLUG} workflow step work --project ${project} --cursor ${cursor.id}.`,
+    line: `Flow ${cursor.id} work. Read its step with ${PLATFORM_SLUG} workflow step work${workflowCursorReference(cursor.id, project).cli}.`,
   }
 }
 
@@ -245,7 +270,9 @@ export async function safeStartSession(
         refusal(
           'session.explore-cursor-unestablished',
           `session start could not establish an explore cursor: ${condition}`,
-          editRemedy(`clear the reported condition and run ${PLATFORM_SLUG} session start${dependencies.source === 'user-prompt' ? ' --source user-prompt' : ''} again`),
+          editRemedy(
+            `clear the reported condition and run ${PLATFORM_SLUG} session start${dependencies.source === 'user-prompt' ? ' --source user-prompt' : ''} again`,
+          ),
         ),
       ),
     }

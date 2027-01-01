@@ -58,6 +58,26 @@ describe('SQLite lifecycle client', () => {
       return () => database.exec('DROP TRIGGER fail_move')
     },
     () => database,
+    undefined,
+    undefined,
+    (input, number, pin) => {
+      database.run(
+        `INSERT INTO workflow_cursor
+         (record_id,number,project,project_record_id,workflow_slug,mode_slug,workflow_key,instance_id,
+          session_id,workflow_version_record_id,catalogue_version_record_id,args,ordinal,step_slug,state,
+          closed,total_steps,created_at,updated_at,revision)
+         VALUES (?,?,'fixture',?,'plan-task','feature',?,'','conversion-owner',?,?,'{}',0,'start',
+          'running','[]',1,'now','now',1)`,
+        [
+          input.cursorId,
+          number,
+          input.projectId,
+          input.taskKey,
+          pin.workflowVersionId,
+          pin.catalogueVersionId,
+        ],
+      )
+    },
   )
 
   test('project relink and purge cover the change and all three children', async () => {

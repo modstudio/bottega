@@ -7,6 +7,8 @@ import {
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
 import { pageRecordItems } from './record-cursor.ts'
+import { convertPlanStatements } from './record-lifecycle-conversion.ts'
+import { lifecycleConversionInput } from './record-lifecycle-conversion-input.ts'
 import { lifecycleInput as schema } from './record-lifecycle-input.ts'
 import {
   localLifecycleId,
@@ -14,8 +16,6 @@ import {
   parseLifecycleInput,
   writeLocalLifecycle,
 } from './record-lifecycle-local-support.ts'
-import { lifecycleConversionInput } from './record-lifecycle-conversion-input.ts'
-import { convertPlanStatements } from './record-lifecycle-conversion.ts'
 import { obligationStatements, textStatements } from './record-lifecycle-move-read.ts'
 import { type MoveRow, type MoveStatements, moveSql } from './record-lifecycle-move-sql.ts'
 import { moveFlowStatements } from './record-lifecycle-move-write.ts'
@@ -45,12 +45,16 @@ export function localLifecycleMoves(
   database: Database,
 ): Pick<
   RecordLifecycleClient,
-  'convertLifecyclePlan' | 'moveLifecycleFlow' | 'listLifecycleObligations' | 'listLifecycleStepTexts'
+  | 'convertLifecyclePlan'
+  | 'moveLifecycleFlow'
+  | 'listLifecycleObligations'
+  | 'listLifecycleStepTexts'
 > {
   return {
     async convertLifecyclePlan(body) {
       const input = lifecycleConversionInput.parse(body)
-      const statements = (now: string) => convertPlanStatements(input, { sqlite: true, spaceId: '' }, now)
+      const statements = (now: string) =>
+        convertPlanStatements(input, { sqlite: true, spaceId: '' }, now)
       return input.apply
         ? writeLocalLifecycle(database, (now) => run(database, statements(now)))
         : run(database, statements(new Date().toISOString()))

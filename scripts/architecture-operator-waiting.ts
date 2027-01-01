@@ -38,6 +38,8 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     '../workflow/workflow-cursor-format.ts',
   ]),
   module('orchestrator/src/dispatch/keyed-run-cursor-admission-adapter.ts', [
+    '../session/session-start.ts',
+    '../workflow/workflow-compose-flow.ts',
     '../caller-classification.ts',
     '../database/db.ts',
     '../events.ts',

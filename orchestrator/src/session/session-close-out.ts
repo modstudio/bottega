@@ -61,7 +61,6 @@ import {
 import { formatSessionCloseOutReport } from './session-close-out-format.ts'
 import { sessionCloseOutObligationItems } from './session-close-out-obligation-adapter.ts'
 import { closeOutSessionOutbox } from './session-close-out-outbox.ts'
-import { clearSessionPrompt } from './session-prompt-marker.ts'
 import type {
   SessionErrorLine,
   SessionProcessLine,
@@ -77,6 +76,7 @@ import {
   closeOutSessionContext,
   type SessionContextLifecycleReport,
 } from './session-context-lifecycle.ts'
+import { clearSessionPrompt } from './session-prompt-marker.ts'
 import { type SessionRunResidueCount, sessionRunResidueCounts } from './session-run-residue.ts'
 
 type ShipCleanupKeptItem = Awaited<ReturnType<typeof shipCleanup>>['kept'][number]

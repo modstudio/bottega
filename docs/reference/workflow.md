@@ -18,6 +18,7 @@ workflows and their cursors
 - [bottega workflow catalogue versions](#bottega-workflow-catalogue-versions)
 - [bottega workflow class-audit](#bottega-workflow-class-audit)
 - [bottega workflow compose](#bottega-workflow-compose)
+- [bottega workflow convert](#bottega-workflow-convert)
 - [bottega workflow cursor](#bottega-workflow-cursor)
 - [bottega workflow cursor help](#bottega-workflow-cursor-help)
 - [bottega workflow cursor identity-map](#bottega-workflow-cursor-identity-map)
@@ -69,6 +70,7 @@ workflows and their cursors
 - [bottega workflow catalogue](./workflow.md#bottega-workflow-catalogue)
 - [bottega workflow class-audit](./workflow.md#bottega-workflow-class-audit)
 - [bottega workflow compose](./workflow.md#bottega-workflow-compose)
+- [bottega workflow convert](./workflow.md#bottega-workflow-convert)
 - [bottega workflow cursor](./workflow.md#bottega-workflow-cursor)
 - [bottega workflow cursors](./workflow.md#bottega-workflow-cursors)
 - [bottega workflow dispatch](./workflow.md#bottega-workflow-dispatch)
@@ -327,6 +329,23 @@ compose a workflow for a project and create its cursor when ready
 - `--project <value>`: compose for this registered project
 - `--arg <value>`: supply a workflow argument as name=value
 - `--autonomy <value>`: override an autonomy scope
+- `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
+
+### Related
+
+- [bottega workflow](./workflow.md#bottega-workflow)
+
+## bottega workflow convert
+
+**Synopsis:** `bottega workflow convert --project <value> [--apply] [--json] [--space <slug|id>]`
+
+list waiting plans in a flow project and optionally convert them after draining dispatch
+
+### Options
+
+- `--project <value>`: registered project
+- `--apply`: perform the listed conversions
 - `--json`: print JSON output
 - `--space <slug|id>`: select a record space by slug or id
 

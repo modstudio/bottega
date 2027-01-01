@@ -12,14 +12,16 @@ export const lifecycleConversionInput = z.object({
   kind: z.enum(['feature', 'epic']),
   localRun: z.boolean(),
   apply: z.boolean(),
-  pin: z.object({
-    workflowVersionId: lifecycleIdSchema,
-    catalogueVersionId: lifecycleIdSchema,
-    arguments: z.record(z.string(), z.string()),
-    stepPlan: z.unknown(),
-    stage: z.enum(LIFECYCLE_STAGES),
-    trail: z.array(z.unknown()),
-  }).optional(),
+  pin: z
+    .object({
+      workflowVersionId: lifecycleIdSchema,
+      catalogueVersionId: lifecycleIdSchema,
+      arguments: z.record(z.string(), z.string()),
+      stepPlan: z.unknown(),
+      stage: z.enum(LIFECYCLE_STAGES),
+      trail: z.array(z.unknown()),
+    })
+    .optional(),
 })
 
 export type LifecycleConversion = z.infer<typeof lifecycleConversionInput>

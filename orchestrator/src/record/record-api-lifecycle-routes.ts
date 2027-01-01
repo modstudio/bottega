@@ -30,13 +30,17 @@ import type {
   LifecycleTenant,
   ListedLifecycleFlow,
 } from '../../../shared/lifecycle-contract.ts'
-import { type LifecycleConversion, type LifecycleConversionResult, lifecycleConversionInput } from './record-lifecycle-conversion-input.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { pageRecordItems } from './record-cursor.ts'
 import {
   LifecycleAttemptTaskRequiredError,
   LifecycleIdempotencyKeyUsedError,
 } from './record-lifecycle.ts'
+import {
+  type LifecycleConversion,
+  type LifecycleConversionResult,
+  lifecycleConversionInput,
+} from './record-lifecycle-conversion-input.ts'
 import { lifecycleInput as input, missingChildResourceName } from './record-lifecycle-input.ts'
 import type { LifecycleMovePage } from './record-lifecycle-move-read.ts'
 import {
@@ -555,7 +559,11 @@ export function registerRecordLifecycleRoutes(
   registerLifecycleResourceMutationRoutes(app, deps, helpers)
 }
 
-function registerLifecycleConversionRoute(app: Hono<Environment>, deps: RecordLifecycleRouteDeps, helpers: Helpers) {
+function registerLifecycleConversionRoute(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+) {
   app.post('/v1/lifecycle/plans/convert', async (context) => {
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)

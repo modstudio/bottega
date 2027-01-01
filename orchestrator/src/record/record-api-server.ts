@@ -146,9 +146,9 @@ import {
   writeLifecycleResourceObservation,
 } from './record-lifecycle.ts'
 import {
+  convertLifecyclePlan,
   listLifecycleObligations,
   listLifecycleStepTexts,
-  convertLifecyclePlan,
   moveLifecycleFlow,
 } from './record-lifecycle-move.ts'
 import {
