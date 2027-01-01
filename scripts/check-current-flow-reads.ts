@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { workflowNameDecisions } from './check-workflow-name-decisions.ts'
 import { sourceFiles } from './source-analysis.ts'
 
 const exceptions: Record<string, Record<string, string>> = {
@@ -148,6 +149,9 @@ export function scanCurrentFlowReads(files: Readonly<Record<string, string>>) {
   const outsideExceptions: string[] = []
   let engineReads = 0
   for (const path of [...paths].sort()) {
+    if (/^(?:hub|orchestrator)\/src\//.test(path))
+      violations.push(...workflowNameDecisions(path, files[path] ?? ''))
+    if (path.startsWith('hub/src/')) continue
     const relative = path.startsWith(prefix) ? path.slice(prefix.length) : path
     if (storeModules.test(relative)) continue
     const reads = readsIn(files[path] ?? '')
@@ -164,14 +168,20 @@ export function scanCurrentFlowReads(files: Readonly<Record<string, string>>) {
 }
 
 export function scanCurrentFlowSources() {
-  const files = sourceFiles(root, ['orchestrator/src', 'orchestrator/hooks'], productionSource)
+  const files = sourceFiles(
+    root,
+    ['orchestrator/src', 'orchestrator/hooks', 'hub/src'],
+    productionSource,
+  )
   return scanCurrentFlowReads(
     Object.fromEntries(files.map((path) => [path, readFileSync(resolve(root, path), 'utf8')])),
   )
 }
 
 if (import.meta.main) {
+  const started = performance.now()
   const { violations, outsideExceptions, engineReads } = scanCurrentFlowSources()
+  console.log(`Current-flow source scan took ${(performance.now() - started).toFixed(1)} ms`)
   for (const exception of outsideExceptions) console.log(exception)
   console.log(`Current-flow exceptions outside workflow: ${outsideExceptions.length}`)
   console.log(`Current-flow engine reads inside workflow: ${engineReads}`)

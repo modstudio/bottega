@@ -108,6 +108,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-task-reference.ts',
   ]),
   module('orchestrator/src/workflow/flow-list-reads.ts', [
+    './work-phase.ts',
     '../../../shared/lifecycle-contract.ts',
     './flow-cursor-row.ts',
     '../record/record-task-flow-contract.ts',
@@ -207,7 +208,12 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './step-catalogue-definition.ts',
     './workflow-definition.ts',
   ]),
+  module('orchestrator/src/workflow/work-phase.ts', [
+    '../../../shared/lifecycle-contract.ts',
+    '../../../shared/lifecycle-stages.ts',
+  ]),
   module('orchestrator/src/workflow/flow-read-store.ts', [
+    '../lifecycle/lifecycle-service.ts',
     './flow-list-reads.ts',
     '../../../shared/lifecycle-contract.ts',
     '../project/project-read.ts',
@@ -251,6 +257,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-cursor-trail.ts',
   ]),
   module('orchestrator/src/workflow/workflow-compose-flow.ts', [
+    './work-phase.ts',
     '../../../shared/brand.ts',
     '../../../shared/lifecycle-contract.ts',
     '../project/project-read.ts',
@@ -336,12 +343,15 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     'node:path',
   ]),
   module('orchestrator/src/workflow/workflow-class-audit.ts', [
+    './work-phase.ts',
     './workflow-class-measurement-trail.ts',
   ]),
   module('orchestrator/src/workflow/workflow-compose-note-provenance.ts', [
+    './work-phase.ts',
     '../../../shared/brand.ts',
   ]),
   module('orchestrator/src/workflow/workflow-class-audit-command.ts', [
+    './work-phase.ts',
     '../record/record-command-space.ts',
     '../cli/args.ts',
     '../database/db.ts',
@@ -367,6 +377,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-task-tree.ts',
   ]),
   module('orchestrator/src/workflow/workflow-child-facts.ts', [
+    './work-phase.ts',
     'bun:sqlite',
     '../board/board-operations.ts',
     '../record/record-task-flow-contract.ts',
@@ -376,6 +387,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-task-tree.ts',
   ]),
   module('orchestrator/src/workflow/workflow-child-service.ts', [
+    './work-phase.ts',
     'bun:sqlite',
     '../board/board-claim-policy.ts',
     '../board/board-operations.ts',
@@ -600,6 +612,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-task-flow-contract.ts',
   ]),
   module('orchestrator/src/workflow/task-flow-store-types.ts', [
+    './work-phase.ts',
     '../../../shared/lifecycle-contract.ts',
     '../record/record-task-flow-contract.ts',
     '../record/record-task-flow-write-contract.ts',
@@ -765,6 +778,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-cursor-transition.ts',
   ]),
   module('orchestrator/src/workflow/workflow-compose-change.ts', [
+    './work-phase.ts',
     'bun:sqlite',
     '../lifecycle/lifecycle-lease-refusal.ts',
     '../lifecycle/lifecycle-service.ts',
@@ -806,6 +820,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../project/projects.ts',
   ]),
   module('orchestrator/src/workflow/workflow-compose-branch.ts', [
+    './work-phase.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../database/db.ts',
@@ -813,6 +828,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../project/projects.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-compose.ts', [
+    './work-phase.ts',
     './workflow-step-plan.ts',
     'bun:sqlite',
     '../../../shared/record-id.ts',

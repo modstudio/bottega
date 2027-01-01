@@ -79,6 +79,7 @@ export type ListedFlow = {
   session_id: string | null
   updated_at: string
   question_number: number | null
+  listed_flow?: ListedStage['listed_flow']
   flow?: true
 }
 
@@ -103,7 +104,7 @@ function listedFlow(row: ListedStage): ListedFlow {
     session_id: row.session_id,
     updated_at: row.updated_at,
     question_number: row.question_number,
-    ...(row.listed_flow ? { flow: true as const } : {}),
+    ...(row.listed_flow ? { flow: true as const, listed_flow: row.listed_flow } : {}),
   }
 }
 

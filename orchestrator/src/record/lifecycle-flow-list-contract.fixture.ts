@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test'
 import type { LifecycleFlowPin } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { flowListReads } from '../workflow/flow-list-reads.ts'
 import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
 
 const session = 'list-flow-owner'
@@ -17,6 +18,7 @@ async function startPinned(
   projectId: string,
   pin: LifecycleFlowPin,
   taskKey?: string,
+  stage: 'explore' | 'plan' | 'land' = 'explore',
 ) {
   const flow = await open(client, projectId)
   const fence = { session, epoch: flow.epoch }
@@ -27,7 +29,7 @@ async function startPinned(
     {
       ...fence,
       pin,
-      open: { stage: 'explore', step: 'first-step', idempotencyKey: 'first-step' },
+      open: { stage, step: 'first-step', idempotencyKey: 'first-step' },
       obligations: {
         add: [
           {
@@ -57,6 +59,54 @@ export function lifecycleFlowListContract(
   project: () => string,
   seed: () => LifecycleFlowPin,
 ) {
+  test('close-out finds the recorded branch only for a flow in a shipping stage', async () => {
+    const client = store()
+    const projectId = project()
+    const pin = { ...seed(), arguments: { branch: 'saved-branch' } }
+    const landed = await startPinned(client, projectId, pin, 'DEV-CLOSE-SHIP', 'land')
+    await startPinned(client, projectId, pin, 'DEV-CLOSE-PLAN', 'plan')
+    await client.writeLifecycleResourceIntent(
+      landed.change.id,
+      {
+        session,
+        machine: 'list-flow-machine',
+        epoch: landed.change.epoch,
+        kind: 'tree',
+        path: '/trees/shipping',
+        branch: 'external-branch',
+        desired: 'present',
+        observed: 'present',
+      },
+      target,
+    )
+    const reads: string[] = []
+    const empty = async () => []
+    const lookup = flowListReads(
+      {
+        listFlows: async (input) =>
+          (await client.listLifecycleFlows({ ...input, projectId }, target)).items,
+        listStages: empty,
+        listOpenStages: empty,
+        openStageWorktrees: empty,
+        closeOutShipTaskStage: empty,
+        cursorLifecycleForSession: empty,
+        keyedStageHistory: empty,
+      },
+      async (_project, changeId) => {
+        reads.push(changeId)
+        const { items } = await client.listLifecycleResources({ changeId }, target)
+        const tree = items.find(({ kind }) => kind === 'tree')
+        return tree ? { branch: tree.branch, worktree: tree.path } : null
+      },
+    )
+    const name = (await client.listLifecycleFlows({ projectId, session }, target)).items[0]!.project
+    expect(await lookup.closeOutShipTaskStage(session, name, 'external-branch')).toMatchObject([
+      { id: landed.change.number },
+    ])
+    expect(await lookup.closeOutShipTaskStage(session, name, 'saved-branch')).toEqual([])
+    expect(reads).toEqual([landed.change.id, landed.change.id])
+  })
+
   test('lists pinned flows with steps and obligations, and pages the server-filtered rows', async () => {
     const client = store()
     const projectId = project()

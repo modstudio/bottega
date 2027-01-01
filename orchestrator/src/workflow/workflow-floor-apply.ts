@@ -190,6 +190,12 @@ async function decideFloorsForCursor(
   const evidenceFloors = selectEpicStartFloors(declaredEvidenceFloors, {
     workflow: row.workflow_slug,
     step: row.step_slug,
+    flow: isFlowCursor(row)
+      ? {
+          change: row.position.change,
+          attempts: row.position.attempt ? [row.position.attempt] : [],
+        }
+      : undefined,
     hasChildren: taskRows.some((task) => task.parentKey === row.workflow_key),
   })
   const waiver = await gatherDispatchWaiverFacts(row, floors, step, ports, args, database)

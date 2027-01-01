@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { installResolvedOverrideRequest } from '../../test/override-install.ts'
+import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { CANON_MIRROR_JOB } from '../run/synthetic-lifecycle-job.ts'
 import { renderClassMeasurementCommand } from '../workflow/workflow-class-measured-floor.ts'
@@ -338,5 +339,51 @@ test('the adapter enforces the class guard from a held fix-defect cursor', async
     ).rejects.toThrow(`run \`${PLATFORM_SLUG} pr create\` from the branch's worktree`)
   } finally {
     rmSync(temp, { recursive: true, force: true })
+  }
+})
+
+test('PR creation enforces class guard evidence from a numbered fix flow', async () => {
+  const database = migratedTestDatabase()
+  try {
+    await expect(
+      assertPullRequestTaskCursorAdmission(
+        {
+          command: 'pr create',
+          project,
+          branch: 'DEV-2387-change',
+          env: { CLAUDE_CODE_SESSION_ID: 'session-a' },
+          database,
+          checkoutRoots: [],
+        },
+        async () => [
+          {
+            ...cursor(1212, 'open-pr', ['pr-create']),
+            workflowSlug: 'new-flow',
+            flow: {
+              change: { kind: 'fix', taskKey: 'DEV-2387', outcome: null },
+              attempts: [{ stage: 'pull request', step: 'open-pr', status: 'running' }],
+            },
+            closed: JSON.stringify([
+              {
+                n: 1,
+                slug: 'measure-class',
+                note: 'measured',
+                at: '2026-11-24T10:00:00Z',
+                evidence: evidenceRefs({
+                  classMeasurement: {
+                    className: 'reader leak',
+                    command: 'bun measure.ts',
+                    count: 3,
+                  },
+                }),
+              },
+              { n: 2, slug: 'implement-fix', note: 'fixed', at: '2026-11-24T11:00:00Z' },
+            ]),
+          },
+        ],
+      ),
+    ).rejects.toThrow('pull request body is missing')
+  } finally {
+    database.close()
   }
 })

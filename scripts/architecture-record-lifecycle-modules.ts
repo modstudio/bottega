@@ -83,6 +83,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/lifecycle-flow-list-contract.fixture.ts',
     allowed: [
+      '../workflow/flow-list-reads.ts',
       'bun:test',
       'shared/lifecycle-contract.ts',
       'shared/record-id.ts',

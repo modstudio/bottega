@@ -442,6 +442,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-run-obligation.ts',
   ]),
   module('orchestrator/src/workflow/workflow-epic-floor.ts', [
+    './work-phase.ts',
     './workflow-floor.ts',
     './workflow-task-tree.ts',
   ]),

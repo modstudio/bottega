@@ -36,6 +36,7 @@ import {
   type WorkflowCursorInsert,
   workflowStageInsert,
 } from './task-flow-store-types.ts'
+import { plansTask } from './work-phase.ts'
 import {
   type CommitCountPort,
   readCommitsPastLanding,
@@ -85,7 +86,7 @@ export async function assertPlanTaskNoteProvenance(
   listNotes: ListWorkflowNotesPort = listPromotedNotesForWorkflow,
 ): Promise<void> {
   const key = workflowKeyOf(composition.arguments)
-  if (composition.workflow.slug !== 'plan-task' || !key) return
+  if (!plansTask({ workflow: composition.workflow.slug }) || !key) return
   let read: Parameters<typeof decidePlanTaskNoteProvenance>[0]['read']
   try {
     const notes = await listNotes(composition.project, key, { cwd: process.cwd() })

@@ -51,3 +51,14 @@ test('requires lowering a baseline count when a workflow file drops a read', () 
     `${path}: lower the engine baseline for openStageForTask from 2 to 1`,
   )
 })
+
+test('refuses a workflow name comparison and allows a compose remedy', () => {
+  const path = 'hub/src/example.ts'
+  const comparison = "cursor.workflow === 'ship-task'"
+  const { violations } = scanCurrentFlowReads({
+    [path]: `${comparison}\nconst remedy = 'run workflow compose ship-task'`,
+  })
+  expect(violations.filter((item) => item.startsWith(path))).toEqual([
+    `${path}: decide through workflow/work-phase.ts (${comparison})`,
+  ])
+})

@@ -2,6 +2,7 @@
 /** Decides whether a gone session's keyless cursor expires or remains visible for intervention. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { explores } from '../workflow/work-phase.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import { ownerIsGone, type UnjudgedOwnerFacts } from './cleanup-sweep-decisions.ts'
 
@@ -32,7 +33,7 @@ export function decideSessionCursorSweep(
       item: `workflow question ${facts.openQuestionRecordId} on cursor ${facts.cursor}`,
       remedy: `${adopt} to adopt the cursor, or ${abandon}`,
     }
-  if (facts.workflowSlug === 'explore') return { action: 'expire' }
+  if (explores({ workflow: facts.workflowSlug })) return { action: 'expire' }
   return {
     action: 'report',
     item: `workflow cursor ${facts.cursor} (${facts.workflowSlug})`,

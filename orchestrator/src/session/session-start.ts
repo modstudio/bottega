@@ -121,6 +121,7 @@ export async function startSession(
     id: cursor.number,
     workflow: cursor.workflow_slug,
     workflowKey: cursor.workflow_key,
+    flow: cursor.listed_flow,
   }))
   const decision = decideSessionStart({
     session,

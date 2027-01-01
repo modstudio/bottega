@@ -8,6 +8,7 @@ import {
   TASK_FLOW_STAGE_STATES,
 } from '../record/record-task-flow-contract.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
+import { epicWaitsForChildren, listedWork } from './work-phase.ts'
 import type { ChildClaimFact, ChildTaskFact } from './workflow-child-queue.ts'
 import type { HubTaskReference } from './workflow-task-reference.ts'
 import { ancestorTaskKeys } from './workflow-task-tree.ts'
@@ -96,7 +97,7 @@ export async function nearestOpenEpicCursor(
   })
   const byKey = new Map<string, (typeof stages)[number]>()
   for (const stage of stages) {
-    if (stage.workflow_slug !== 'plan-task' || stage.step_slug !== 'start') continue
+    if (!epicWaitsForChildren(listedWork(stage))) continue
     const existing = byKey.get(stage.workflow_key)
     if (!existing || stage.session_id === callerSession || existing.session_id !== callerSession)
       byKey.set(stage.workflow_key, stage)

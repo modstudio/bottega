@@ -20,6 +20,7 @@ import {
   flowClosedStepsAndArguments,
   openSessionFlowsInMemberSpaces,
 } from '../workflow/current-flow.ts'
+import { fixesDefect } from '../workflow/work-phase.ts'
 import {
   classMeasurementExecCwd,
   classMeasurementExecsForSession,
@@ -37,6 +38,7 @@ type HeldTaskCursor = {
   workflowKey: string
   stepSlug: string
   actions: readonly string[]
+  flow?: Parameters<typeof fixesDefect>[0]['flow']
   closed?: string
   args?: string
 }
@@ -202,6 +204,7 @@ export async function assertPullRequestTaskCursorAdmission(
           workflowKey: cursor.workflow_key,
           stepSlug: cursor.step_slug,
           actions: cursor.step_actions,
+          flow: cursor.listed_flow,
           closed: stage?.closed,
           args: stage?.args,
         }
@@ -234,7 +237,7 @@ export async function assertPullRequestTaskCursorAdmission(
     (item) =>
       item.project === input.project.name &&
       item.workflowKey === taskKey &&
-      item.workflowSlug === 'fix-defect' &&
+      fixesDefect({ workflow: item.workflowSlug, flow: item.flow }) &&
       item.closed,
   )
   if (!cursor?.closed) return undefined

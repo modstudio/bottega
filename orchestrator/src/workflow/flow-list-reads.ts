@@ -1,4 +1,5 @@
 // concern: merge authoritative lifecycle flow lists with cursor lists
+
 import type { LifecycleFlowList, ListedLifecycleFlow } from '../../../shared/lifecycle-contract.ts'
 import { isOpenStageState } from '../record/record-task-flow-contract.ts'
 import { flowClosedSteps, flowStepState } from './flow-cursor-row.ts'
@@ -10,6 +11,7 @@ import type {
   TaskFlowStageCursorRow,
   TaskFlowStageListInput,
 } from './task-flow-store-types.ts'
+import { activeWorkAttempt, listedWork, shipsBranch } from './work-phase.ts'
 
 type Selector = LifecycleFlowList & { project?: string }
 type ListFlows = (input: Selector, spaceIds?: readonly string[]) => Promise<ListedLifecycleFlow[]>
@@ -17,11 +19,12 @@ type ListFlows = (input: Selector, spaceIds?: readonly string[]) => Promise<List
 function listedFlowStage(flow: ListedLifecycleFlow): TaskFlowListedStageRow {
   const { change, attempts } = flow
   const last = attempts.at(-1)!
+  const active = activeWorkAttempt(flow)
   const state = change.outcome
     ? change.outcome === 'done'
       ? 'done'
       : 'abandoned'
-    : flowStepState(last.status)
+    : flowStepState(active?.status ?? last.status)
   return {
     listed_flow: flow,
     id: change.number!,
@@ -35,7 +38,7 @@ function listedFlowStage(flow: ListedLifecycleFlow): TaskFlowListedStageRow {
     instance_id: '',
     session_id: change.ownerSession,
     ordinal: -1,
-    step_slug: last.step!,
+    step_slug: active?.step ?? last.step!,
     state,
     workflow_version_record_id: change.workflowVersionId!,
     catalogue_version_record_id: change.catalogueVersionId!,
@@ -101,7 +104,36 @@ async function recentKeyedFlows(list: ListFlows, since: string): Promise<TaskFlo
     )
 }
 
-export function flowListReads(cursor: CursorLists & { listFlows: ListFlows }) {
+type ReadFlowTree = (
+  project: string,
+  changeId: string,
+) => Promise<{ branch: string | null; worktree: string | null } | null>
+
+async function shippingFlowsForBranch(
+  rows: TaskFlowListedStageRow[],
+  branch: string,
+  readTree?: ReadFlowTree,
+): Promise<TaskFlowCloseOutStageRow[]> {
+  const matching = await Promise.all(
+    rows
+      .filter((row) => shipsBranch(listedWork(row)))
+      .map(async (row) => {
+        const args = JSON.parse(row.args) as Record<string, unknown>
+        const tree = await readTree?.(row.project, row.record_id)
+        if ((tree?.branch ?? args.branch) !== branch) return null
+        return {
+          ...row,
+          args: JSON.stringify({ ...args, branch, worktree: tree?.worktree ?? args.worktree }),
+        }
+      }),
+  )
+  return matching.filter((row) => row !== null)
+}
+
+export function flowListReads(
+  cursor: CursorLists & { listFlows: ListFlows },
+  readTree?: ReadFlowTree,
+) {
   const list = cursor.listFlows.bind(cursor)
   const stages = async (input: Selector, spaceIds?: readonly string[]) =>
     (await list(input, spaceIds)).map(listedFlowStage)
@@ -148,9 +180,7 @@ export function flowListReads(cursor: CursorLists & { listFlows: ListFlows }) {
       merge(
         cursor.closeOutShipTaskStage(session, project, branch),
         stages({ session, project, open: true }).then((rows) =>
-          rows.filter(
-            (row) => row.workflow_slug === 'ship-task' && JSON.parse(row.args)?.branch === branch,
-          ),
+          shippingFlowsForBranch(rows, branch, readTree),
         ),
         (left, right) => left.id - right.id,
       ),

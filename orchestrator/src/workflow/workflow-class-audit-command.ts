@@ -5,6 +5,7 @@ import { flagValue } from '../cli/args.ts'
 import { db } from '../database/db.ts'
 import { listHubNotes } from '../mcp/hub-notes.ts'
 import { commandSpaceProjects } from '../record/record-command-space.ts'
+import { fixesDefect, listedWork, plansTask } from './work-phase.ts'
 import { auditUnmeasuredDefectCursors } from './workflow-class-audit.ts'
 import type { WorkflowPrint } from './workflow-commands.ts'
 import { listWorkflowCursors } from './workflow-cursor-list.ts'
@@ -18,7 +19,7 @@ export async function classAuditCommand(argv: string[], print: WorkflowPrint): P
     spaceProjects: await commandSpaceProjects(),
   })
   const relevant = cursors.filter(
-    (cursor) => cursor.workflow_slug === 'fix-defect' || cursor.workflow_slug === 'plan-task',
+    (cursor) => fixesDefect(listedWork(cursor)) || plansTask(listedWork(cursor)),
   )
   const projects = [...new Set(relevant.map((cursor) => cursor.project))]
   const noteRows = (
@@ -46,6 +47,7 @@ export async function classAuditCommand(argv: string[], print: WorkflowPrint): P
       recordId: cursor.record_id,
       project: cursor.project,
       workflow: cursor.workflow_slug,
+      flow: cursor.listed_flow,
       key: cursor.workflow_key,
       taskRecordId: cursor.task_record_id,
       createdAt: cursor.created_at,

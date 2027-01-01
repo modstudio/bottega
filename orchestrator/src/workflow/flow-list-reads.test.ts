@@ -54,6 +54,7 @@ async function fixtureFlow(
   keyed: boolean,
   taskKey = 'DEV-3135',
   step = 'start',
+  stage: 'explore' | 'land' = 'explore',
 ) {
   const client = localLifecycleClient(d)
   const projectId = projectByName(project, d)!.recordId
@@ -72,7 +73,7 @@ async function fixtureFlow(
         arguments: { branch: 'dev-proof', worktree: '/trees/argument' },
         stepPlan: null,
       },
-      open: { stage: 'explore', step, idempotencyKey: 'start' },
+      open: { stage, step, idempotencyKey: 'start' },
     },
     target,
   )
@@ -245,7 +246,7 @@ test('session close-out keeps an open taskless flow', async () => {
 
 test('a session renews its flow lease and the flow owns the task claim and branch', async () => {
   const d = database()
-  const { change } = await fixtureFlow(d, true)
+  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'start', 'land')
   const soon = new Date(Date.now() + 60_000).toISOString()
   d.query('UPDATE lifecycle_change SET lease_until=? WHERE id=?').run(soon, change.id)
   await renewSessionBoundCursorLeases({ project, session, database: d })
@@ -394,7 +395,7 @@ test('the change close pass keeps an open flow even when its task is done', asyn
 
 test('merged reads interleave flows with cursors in the order of each read', async () => {
   const d = database()
-  const { change } = await fixtureFlow(d, true)
+  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'start', 'land')
   const before = addOpenCursorWorktree(d, { project, worktree: '/trees/before' })
   const after = addOpenCursorWorktree(d, { project, worktree: '/trees/after' })
   d.query(`UPDATE workflow_cursor SET number=?, session_id=?, workflow_key='DEV-3135',
@@ -468,4 +469,10 @@ test('keyed history requests only open or recently updated flows and joins them 
   expect(returned).not.toContain(oldClosed.id)
   expect(returned.filter((id) => id === recentOpen.id)).toHaveLength(2)
   expect(history.map(({ record_id }) => record_id)).toEqual([oldOpen.id, recentOpen.id])
+})
+
+test('branch lookup excludes a flow at explore even with the old ship workflow and matching args', async () => {
+  const d = database()
+  await fixtureFlow(d, true, 'DEV-3158')
+  expect(await openShipTaskFlowsForBranch(d, session, project, 'dev-proof')).toEqual([])
 })

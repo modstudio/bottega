@@ -1,10 +1,12 @@
 // concern: cursor-first reads of pinned lifecycle flows
+
 import type { Database } from 'bun:sqlite'
 import {
   type LifecycleFlowPosition,
   type LifecycleObligation,
   selectLifecycleRound,
 } from '../../../shared/lifecycle-contract.ts'
+import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { projectByName } from '../project/project-read.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { type FlowCursorRow, isFlowCursor } from './flow-cursor-row.ts'
@@ -283,7 +285,18 @@ export function flowReadStore<T extends CursorReads & Parameters<typeof flowList
       id: string,
     ) => Promise<{ session_id: string | null; project: string } | null>
   }
-  const reads = { ...childrenReads, ...flowListReads(cursor) }
+  const readTree = async (project: string, changeId: string) => {
+    const target = await flowProjectClient(project, database, client, true)
+    const resources = await lifecycleService(target.client).resources(
+      { changeId },
+      target.destination,
+    )
+    const tree = resources.find(({ kind }) => kind === 'tree')
+    return tree
+      ? { branch: tree.branch, worktree: tree.observed === 'absent' ? null : tree.path }
+      : null
+  }
+  const reads = { ...childrenReads, ...flowListReads(cursor, readTree) }
   return new Proxy(cursor as T & typeof reads, {
     get(target, key) {
       if (Object.hasOwn(reads, key)) return Reflect.get(reads, key)

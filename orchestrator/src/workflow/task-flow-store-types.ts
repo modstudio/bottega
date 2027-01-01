@@ -7,6 +7,7 @@ import type {
   TaskFlowIntentInput as RecordTaskFlowIntentInput,
   TaskFlowIntent,
 } from '../record/record-task-flow-write-contract.ts'
+import { explores, listedWork } from './work-phase.ts'
 import type { CursorOwner, CursorState } from './workflow-cursor-transition.ts'
 import type { EnforcementMode } from './workflow-floor.ts'
 
@@ -76,8 +77,9 @@ export type TaskFlowStageCursorRow = {
 export function isKeylessExplore(row: {
   workflow_slug: string
   workflow_key?: string | null
+  listed_flow?: ListedLifecycleFlow
 }): boolean {
-  return row.workflow_slug === 'explore' && !row.workflow_key
+  return explores(listedWork(row)) && !row.workflow_key
 }
 
 export type WorkflowCursorInsert = {

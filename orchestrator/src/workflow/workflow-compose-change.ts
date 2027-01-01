@@ -15,6 +15,7 @@ import {
   taskFlowWriteTarget,
 } from '../record/record-task-flow-write-target.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
+import { plansTask } from './work-phase.ts'
 
 export function planTaskComposeOpensChange(input: {
   workflow: string
@@ -22,9 +23,7 @@ export function planTaskComposeOpensChange(input: {
   taskKey: string
 }): boolean {
   return (
-    input.workflow === 'plan-task' &&
-    (input.mode === 'feature' || input.mode === 'fix') &&
-    Boolean(input.taskKey)
+    plansTask(input) && (input.mode === 'feature' || input.mode === 'fix') && Boolean(input.taskKey)
   )
 }
 

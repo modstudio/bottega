@@ -32,16 +32,21 @@ export function frictionQueries(
   const stage = tx`
     FROM task_flow_stage s JOIN project p ON p.id = s.project_id
     WHERE s.space_id = ${spaceId}::uuid AND (${project}::text IS NULL OR p.name = ${project})`
-  const flow = tx`
+  const flowFrom = tx`
     FROM lifecycle_change c JOIN project p ON p.id=c.project_id AND p.space_id=c.space_id
     JOIN workflow_version wv ON wv.id=c.workflow_version_id AND wv.space_id=c.space_id
     JOIN workflow w ON w.id=wv.workflow_id AND w.space_id=c.space_id
+  `
+  const flowScope = tx`
+    WHERE c.space_id=${spaceId}::uuid AND (${project}::text IS NULL OR p.name=${project})`
+  const flow = tx`
+    ${flowFrom}
     JOIN LATERAL (
       SELECT status, updated_at FROM lifecycle_stage_attempt
       WHERE change_id=c.id AND space_id=c.space_id AND step IS NOT NULL
       ORDER BY created_at DESC,id DESC LIMIT 1
     ) latest ON true
-    WHERE c.space_id=${spaceId}::uuid AND (${project}::text IS NULL OR p.name=${project})`
+    ${flowScope}`
   // Keep the CTEs and this suffix in the same file so the schema check can prepare each query.
   const grouped = tx`,
     weekly AS (
@@ -97,10 +102,15 @@ export function frictionQueries(
         AND s.workflow IN ('ship-task', 'fix-defect') AND s.state = 'done'
         AND s.updated_at >= ${start} AND s.updated_at < ${end}::timestamptz
       UNION ALL
-      SELECT latest.updated_at, NULL, NULLIF(c.owner_machine, ''), false, true, NULL::text[], false
-      ${flow} AND w.slug IN ('ship-task', 'fix-defect')
-        AND COALESCE(c.outcome, latest.status) = 'done'
-        AND latest.updated_at >= ${start} AND latest.updated_at < ${end}::timestamptz) ${grouped}`,
+      SELECT landed.updated_at, NULL, NULLIF(c.owner_machine, ''), false, true, NULL::text[], false
+      ${flowFrom}
+      JOIN LATERAL (
+        SELECT updated_at FROM lifecycle_stage_attempt
+        WHERE change_id=c.id AND space_id=c.space_id AND stage='land' AND status='done'
+        ORDER BY updated_at,id LIMIT 1
+      ) landed ON true
+      ${flowScope} AND c.number IS NOT NULL
+        AND landed.updated_at >= ${start} AND landed.updated_at < ${end}::timestamptz) ${grouped}`,
     tx`
       WITH measure_key(measure) AS (VALUES ('outside'::text)), events${eventColumns} AS (
       SELECT r.started_at AS at, p.name AS project, r.machine_id AS machine,

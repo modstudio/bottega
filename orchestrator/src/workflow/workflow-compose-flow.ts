@@ -1,4 +1,5 @@
 // concern: select and resume numbered flows for trial compose
+
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_FLOW_KINDS } from '../../../shared/lifecycle-contract.ts'
@@ -8,6 +9,7 @@ import { machineId } from '../record/machine-identity.ts'
 import { flowCursorStore, flowProjectClient } from './flow-cursor-store.ts'
 import { listedPinnedDefinition } from './flow-read-store.ts'
 import { requireFlowOwner, saveComposedFlow } from './task-flow-save.ts'
+import { fixesDefect } from './work-phase.ts'
 import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
@@ -30,7 +32,7 @@ export function projectTrialsFlows(project: string, database: Database): boolean
 function flowKind(workflow: string, mode: string) {
   return (
     LIFECYCLE_FLOW_KINDS.find((kind) => kind === mode) ??
-    (workflow === 'fix-defect' ? 'fix' : 'feature')
+    (fixesDefect({ workflow }) ? 'fix' : 'feature')
   )
 }
 

@@ -53,6 +53,7 @@ export const cleanupBoundarySpecs = [
     name: 'session-epic-work-boundary',
     file: 'orchestrator/src/session/session-epic-work.ts',
     allowed: [
+      '../workflow/work-phase.ts',
       '../../../shared/trackers.ts',
       '../board/board-operations.ts',
       '../database/db.ts',
@@ -735,6 +736,7 @@ export const cleanupBoundarySpecs = [
     name: 'cleanup-sweep-explore-decision-boundary',
     file: 'orchestrator/src/cleanup/cleanup-sweep-explore-decision.ts',
     allowed: [
+      '../workflow/work-phase.ts',
       '../../../shared/brand.ts',
       '../workflow/workflow-cursor-format.ts',
       './cleanup-sweep-decisions.ts',

@@ -1,14 +1,14 @@
 // concern: workflow compose branch
 /** Decides whether a workflow that lands a built branch was given one. Must not know CLI grammar, commands, or transports. */
+
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { db } from '../database/db.ts'
 import { gitContext, observeGitRef } from '../git/git-environment.ts'
 import { projectByName } from '../project/projects.ts'
+import { shipsBranch } from './work-phase.ts'
 
 /** Workflows that land a branch an implementation run built, so an empty branch is not their work. */
-const LANDS_A_BUILT_BRANCH = new Set(['ship-task'])
-
 export type LandingBranchFacts = {
   workflow: string
   branch: string
@@ -24,7 +24,7 @@ export type LandingBranchFacts = {
  * gate or land; the workflow that lands built branches says so instead of walking its steps.
  */
 export function landingBranchRefusal(facts: LandingBranchFacts): string | null {
-  if (!LANDS_A_BUILT_BRANCH.has(facts.workflow)) return null
+  if (!shipsBranch(facts)) return null
   if (facts.commitsPastLanding !== 0) return null
   return (
     `refusing to compose ${facts.workflow} for branch ${facts.branch}: it has no commits past ` +
@@ -84,7 +84,7 @@ export function workflowComposeBranchRefusal(input: {
   d?: Database
   commitCount?: CommitCountPort
 }): string | null {
-  if (!LANDS_A_BUILT_BRANCH.has(input.workflow)) return null
+  if (!shipsBranch(input)) return null
   const branch = input.args.branch?.trim()
   if (!branch) return null
   const registered = projectByName(input.project, input.d ?? db())
