@@ -37,9 +37,9 @@ const namedDecision = new RegExp(
     String.raw`\[[^\]]*${name}[^\]]*\]\s*\.includes\(\s*${field}`,
     // A name kept in a constant, a map, a list or a case is the same decision one step away.
     String.raw`\bconst\s+\w+(?:\s*:[^=\n]+)?\s*=\s*${name}`,
-    `\\bcase\\s+${taskWorkflowName}`,
+    `\\bcase\\s+${name}`,
     String.raw`\b\w+\s*:\s*${taskWorkflowName}`,
-    String.raw`\[[^\]]*${taskWorkflowName}[^\]]*\]`,
+    String.raw`\[[^\]]*${name}[^\]]*\]`,
     String.raw`\b(?:eq|ne|inArray|notInArray)\(\s*${field}\s*,\s*(?:\[\s*)?${name}`,
   ].join('|'),
   'gi',

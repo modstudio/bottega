@@ -12,6 +12,7 @@ import type {
   TaskFlowStageListInput,
 } from './task-flow-store-types.ts'
 import { activeWorkAttempt, listedWork, shipsBranch } from './work-phase.ts'
+import type { ChangeTreeHandles } from './workflow-tree-handles.ts'
 
 type Selector = LifecycleFlowList & { project?: string }
 type ListFlows = (input: Selector, spaceIds?: readonly string[]) => Promise<ListedLifecycleFlow[]>
@@ -104,10 +105,7 @@ async function recentKeyedFlows(list: ListFlows, since: string): Promise<TaskFlo
     )
 }
 
-type ReadFlowTree = (
-  project: string,
-  changeId: string,
-) => Promise<{ branch: string | null; worktree: string | null } | null>
+type ReadFlowTree = (project: string, changeId: string) => Promise<ChangeTreeHandles | null>
 
 async function shippingFlowsForBranch(
   rows: TaskFlowListedStageRow[],

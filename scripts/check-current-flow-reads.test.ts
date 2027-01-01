@@ -68,6 +68,8 @@ test.each([
   "const names = { ship: 'ship-task' }\nif (workflow === names.ship) ship()",
   "const names = ['ship-task', 'fix-defect']\nnames.includes(workflow)",
   "switch (workflow) { case 'ship-task': ship() }",
+  "const names = ['explore']\nnames.includes(workflow)",
+  "switch (workflow) { case 'explore': look() }",
 ])('refuses a workflow name kept one step away: %s', (source) => {
   const path = 'orchestrator/src/workflow/example.ts'
   const { violations } = scanCurrentFlowReads({ [path]: source })

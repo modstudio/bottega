@@ -54,9 +54,7 @@ export function fixesDefect({ workflow, flow }: Work): boolean {
 }
 
 export function epicWaitsForChildren({ workflow, step, flow }: Work): boolean {
-  return flow
-    ? flow.change.kind === 'epic' && activeWorkAttempt(flow)?.step === 'start'
-    : workflow === 'plan-task' && step === 'start'
+  return (!flow || flow.change.kind === 'epic') && atPlannedStart({ workflow, step, flow })
 }
 
 /** A single task and an epic both start here, so the kind of flow does not decide it. */
@@ -81,6 +79,14 @@ export function listedWork(row: {
   workflow_slug: string
   step_slug?: string
   listed_flow?: WorkFlow
+  position?: { change: WorkFlow['change']; attempt: Attempt | null }
 }): Work {
-  return { workflow: row.workflow_slug, step: row.step_slug, flow: row.listed_flow }
+  const { position } = row
+  const flow =
+    row.listed_flow ??
+    (position && {
+      change: position.change,
+      attempts: position.attempt ? [position.attempt] : [],
+    })
+  return { workflow: row.workflow_slug, step: row.step_slug, flow }
 }

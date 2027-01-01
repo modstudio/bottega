@@ -187,7 +187,7 @@ if (import.meta.main) {
   for (const [path, reason] of Object.entries(cursorOnlyReasons)) console.log(`${path}: ${reason}`)
   if (violations.length) {
     console.error(
-      `Read current workflow facts through workflow/current-flow.ts:\n${violations.join('\n')}`,
+      `Read current workflow facts through workflow/current-flow.ts, and decide by phase through workflow/work-phase.ts:\n${violations.join('\n')}`,
     )
     process.exitCode = 1
   }

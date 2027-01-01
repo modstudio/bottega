@@ -60,3 +60,22 @@ test('counts a promoted plan-task cursor followed by an implement run on its tas
     }).count,
   ).toBe(1)
 })
+
+test('counts a fix flow by its closed fix step or by a linked implement run', () => {
+  const flow = {
+    change: { kind: 'fix' as const, taskKey: 'DEV-1', outcome: 'done' as const },
+    attempts: [],
+  }
+  const count = (closed: ClassAuditCursor['closed'], runs: boolean) =>
+    auditUnmeasuredDefectCursors({
+      since: '2026-11-18T00:00:00Z',
+      cursors: [cursor({ workflow: 'new-flow', flow, closed })],
+      promoted: [{ project: 'fixture', key: 'DEV-1' }],
+      implementRuns: runs
+        ? [{ cursorRecordId: 'cursor-1', taskRecordId: null, startedAt: '2026-11-21T00:00:00Z' }]
+        : [],
+    }).count
+  expect(count([{ slug: 'implement-fix' }], false)).toBe(1)
+  expect(count([], true)).toBe(1)
+  expect(count([], false)).toBe(0)
+})

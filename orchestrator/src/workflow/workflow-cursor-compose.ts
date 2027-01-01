@@ -56,7 +56,6 @@ import { closedStepsFromTrail } from './workflow-cursor-trail.ts'
 import { cursorOwnerAfter, decideCursorStart } from './workflow-cursor-transition.ts'
 import {
   changeTreeResolver,
-  lifecycleChangeTreeHandles,
   omitMatchingTreeArguments,
   type WorkflowChangeTreeResolver,
 } from './workflow-cursor-worktrees.ts'
@@ -66,6 +65,7 @@ import {
 } from './workflow-explore-lifecycle-close.ts'
 import type { GraduatedExplore } from './workflow-handoff-types.ts'
 import { recordedStepPlan, storedPlanJson } from './workflow-step-plan.ts'
+import { lifecycleChangeTreeHandles } from './workflow-tree-handles.ts'
 import type { composeWorkflow } from './workflows.ts'
 
 type Composition = ReturnType<typeof composeWorkflow>

@@ -139,7 +139,6 @@ export const cleanupBoundarySpecs = [
       './session-close-out.ts',
       './session-epic-work.ts',
       './session-review-verdicts.ts',
-      '../workflow/work-phase.ts',
       '../workflow/workflow-cursor-list.ts',
       './stop-summary-decision.ts',
       './stop-summary-reviews.ts',

@@ -388,3 +388,53 @@ test('PR creation enforces class guard evidence from a numbered fix flow', async
     database.close()
   }
 })
+
+test('PR creation reruns the class guard in the worktree a flow recorded', async () => {
+  const database = migratedTestDatabase()
+  try {
+    await expect(
+      assertPullRequestTaskCursorAdmission(
+        {
+          command: 'pr create',
+          project,
+          branch: 'DEV-2387-change',
+          env: { CLAUDE_CODE_SESSION_ID: 'session-a' },
+          database,
+          checkoutRoots: [],
+          body: 'Class guard: reader leak (before 3, after 0)',
+        },
+        async () => [
+          {
+            ...cursor(1212, 'open-pr', ['pr-create']),
+            workflowSlug: 'new-flow',
+            flow: {
+              change: { kind: 'fix', taskKey: 'DEV-2387', outcome: null },
+              attempts: [{ stage: 'pull request', step: 'open-pr', status: 'running' }],
+            },
+            worktree: '/trees/recorded',
+            args: JSON.stringify({ worktree: '/trees/stale' }),
+            closed: JSON.stringify([
+              {
+                n: 1,
+                slug: 'measure-class',
+                note: 'measured',
+                at: '2026-11-24T10:00:00Z',
+                evidence: evidenceRefs({
+                  classMeasurement: {
+                    className: 'reader leak',
+                    command: 'bun measure.ts',
+                    execId: 999,
+                    count: 3,
+                  },
+                }),
+              },
+              { n: 2, slug: 'implement-fix', note: 'fixed', at: '2026-11-24T11:00:00Z' },
+            ]),
+          },
+        ],
+      ),
+    ).rejects.toThrow('/trees/recorded')
+  } finally {
+    database.close()
+  }
+})

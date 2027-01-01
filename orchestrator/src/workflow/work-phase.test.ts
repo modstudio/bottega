@@ -5,6 +5,7 @@ import {
   epicWaitsForChildren,
   explores,
   fixesDefect,
+  listedWork,
   plansTask,
   shipsBeforeCleanup,
   shipsBranch,
@@ -77,4 +78,17 @@ test('an unassigned explore flow never ships and cleanup ends a shipping tree ho
       }),
     ).toBe(keeps)
   }
+})
+
+test.each([
+  ['epic', true],
+  ['feature', false],
+] as const)('a %s flow found by its number answers from its position', (kind, waits) => {
+  const change = { kind, taskKey: 'DEV-3157', outcome: null }
+  const attempt = { stage: 'open', step: 'start', status: 'running' } as const
+  const row = { workflow_slug: 'plan-task', step_slug: 'start', position: { change, attempt } }
+  expect(epicWaitsForChildren(listedWork(row))).toBe(waits)
+  expect(
+    epicWaitsForChildren(listedWork({ ...row, position: { change, attempt: null } })),
+  ).toBeFalse()
 })

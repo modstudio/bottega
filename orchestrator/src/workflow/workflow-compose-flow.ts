@@ -14,11 +14,11 @@ import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-argumen
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import {
-  lifecycleChangeTreeHandles,
   suppliedCursorTreeArguments,
   type WorkflowChangeTreeResolver,
 } from './workflow-cursor-worktrees.ts'
 import { recordedStepPlan } from './workflow-step-plan.ts'
+import { lifecycleChangeTreeHandles } from './workflow-tree-handles.ts'
 import type { composeWorkflow } from './workflows.ts'
 
 type Composition = ReturnType<typeof composeWorkflow>

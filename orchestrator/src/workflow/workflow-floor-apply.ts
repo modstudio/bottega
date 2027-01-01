@@ -6,6 +6,7 @@ import { nowIso } from '../database/db.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { isFlowCursor } from './flow-cursor-row.ts'
+import { listedWork } from './work-phase.ts'
 import { latestCursorImplementBranch } from './workflow-cursor-binding.ts'
 import { cursorName, workflowCursorTakeoverRemedy } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
@@ -188,14 +189,7 @@ async function decideFloorsForCursor(
     ? await readDescendantTaskFacts(row.project, row.workflow_key)
     : []
   const evidenceFloors = selectEpicStartFloors(declaredEvidenceFloors, {
-    workflow: row.workflow_slug,
-    step: row.step_slug,
-    flow: isFlowCursor(row)
-      ? {
-          change: row.position.change,
-          attempts: row.position.attempt ? [row.position.attempt] : [],
-        }
-      : undefined,
+    ...listedWork(row),
     hasChildren: taskRows.some((task) => task.parentKey === row.workflow_key),
   })
   const waiver = await gatherDispatchWaiverFacts(row, floors, step, ports, args, database)

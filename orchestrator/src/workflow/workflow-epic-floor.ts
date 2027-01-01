@@ -23,8 +23,8 @@ export function descendantTaskFacts(
 export function selectEpicStartFloors(
   floors: readonly Floor[],
   input: {
-    workflow: string
-    step: string
+    workflow: string | null
+    step?: string | null
     hasChildren: boolean
     flow?: WorkFlow
   },

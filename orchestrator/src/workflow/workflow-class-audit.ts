@@ -47,7 +47,8 @@ export function auditUnmeasuredDefectCursors(input: {
     if (cursor.createdAt < input.since) return false
     if (!promoted.has(promotionKey(cursor.project, cursor.key))) return false
     if (cursor.closed.some(carriesClassMeasurement)) return false
-    if (fixesDefect(cursor)) return cursor.closed.some((step) => step.slug === 'implement-fix')
+    if (fixesDefect(cursor) && cursor.closed.some((step) => step.slug === 'implement-fix'))
+      return true
     if (!plansTask(cursor)) return false
     return input.implementRuns.some(
       (run) =>

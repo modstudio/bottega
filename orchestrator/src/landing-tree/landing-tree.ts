@@ -182,7 +182,7 @@ export function landingTreeHoldDecision<T>(
  */
 export type HeldTreeCursorFacts = {
   flow?: true
-  listed_flow?: WorkFlow
+  listed_flow?: WorkFlow & { treePaths?: readonly string[] }
   id: number
   workflow: string | null
   step: string | null
@@ -289,6 +289,8 @@ export function shipCursorWorksTree(
   tree: Pick<HeldTreeInFlightFacts, 'treePath' | 'project' | 'branch'>,
   cursor: HeldTreeCursorFacts | null,
 ): boolean {
+  if (tree.treePath && cursor?.listed_flow?.treePaths?.includes(tree.treePath))
+    return cursor.project === tree.project && shipTaskCursorIsInFlight(cursor)
   return cursorMatchesThisTree(tree, cursor)
 }
 
