@@ -1,12 +1,25 @@
 import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import {
+  LIFECYCLE_FLOW_KINDS,
+  type LifecycleChangeRecord,
+  type LifecycleFlowAssign,
+} from '../../../shared/lifecycle-contract.ts'
 import { machineId } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
+import { flowCursorStore } from './flow-cursor-store.ts'
+import { listedPinnedDefinition } from './flow-read-store.ts'
 import { assignFlowTask } from './flow-task.ts'
 import { hostedStage } from './task-flow-store-record.fixture.ts'
+import { returnWorkflowFlow } from './workflow-back.ts'
+import { composeNumberedFlow } from './workflow-compose-flow.ts'
+import { closeCursorResult } from './workflow-cursor-close.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
+import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
+import { renderWorkflowStep } from './workflow-render.ts'
+import { composeWorkflow } from './workflows.ts'
 
 type Fixture = {
   database: Database
@@ -367,6 +380,12 @@ function keyCases(project: string, withFixture: WithFixture) {
 }
 
 export function flowTaskContract(project: string, withFixture: WithFixture) {
+  kindAssignmentCases(project, withFixture)
+  refusedAssignmentCases(project, withFixture)
+  waitingAssignmentCase(project, withFixture)
+  kindComposeCases(project, withFixture)
+  conditionalEntryCases(project, withFixture)
+  earlyEndingCase(project, withFixture)
   keyCases(project, withFixture)
   assignmentCases(project, withFixture)
   leaseCase(project, withFixture)
@@ -387,5 +406,586 @@ export function flowTaskContract(project: string, withFixture: WithFixture) {
       ).rejects.toThrow(new RegExp(`has (open )?flow ${opened[winner]!.number}\\b`))
       expect((await changeReader(record, opened[winner]!.id)()).taskKey).toBe(first.key)
       expect((await changeReader(record, opened[1 - winner]!.id)()).taskKey).toBeNull()
+    }))
+}
+
+const trialSlug = 'flow-commands'
+const sharedSteps = ['frame', 'investigate', 'discuss']
+type LifecycleFlowKind = LifecycleFlowAssign['kind']
+const kindStart = (kind: LifecycleFlowKind) => `plan-${kind}`
+
+function seedKindModes(
+  fixture: Fixture,
+  options: {
+    noExplore?: boolean
+    noOwnStep?: boolean
+    noSharedSteps?: boolean
+    exploreOff?: boolean
+  } = {},
+) {
+  const modes = [
+    ...(options.noExplore
+      ? []
+      : [
+          {
+            slug: 'explore',
+            steps: options.exploreOff
+              ? ['optional-explore']
+              : options.noOwnStep
+                ? [...sharedSteps, 'close']
+                : ['frame', 'optional-explore', 'investigate', 'discuss', 'close'],
+          },
+        ]),
+    ...LIFECYCLE_FLOW_KINDS.map((slug) => ({
+      slug,
+      steps: [
+        ...(options.noSharedSteps ? [] : sharedSteps),
+        ...(options.noOwnStep ? ['optional-plan'] : [kindStart(slug)]),
+      ],
+    })),
+  ]
+  const steps = [
+    ...sharedSteps,
+    'close',
+    'optional-explore',
+    'optional-plan',
+    ...LIFECYCLE_FLOW_KINDS.map(kindStart),
+  ].map((slug) => ({
+    slug,
+    title: slug,
+    body: slug,
+    floor: [],
+    jobs: [],
+    actions: [],
+    autonomy: 'auto',
+    needs: [],
+    lifecycle: slug.startsWith('plan-') ? 'plan' : 'explore',
+    ...(slug.startsWith('optional-') ? { projectDefault: 'off' } : {}),
+  }))
+  seedTrialDefinitions(fixture, modes, steps)
+}
+
+function seedTrialDefinitions(
+  { database, pin, projectId }: Fixture,
+  modes: { slug: string; steps: unknown[] }[],
+  steps: unknown[],
+  declaresKey = true,
+) {
+  database.run('UPDATE project SET settings=json_patch(settings, ?) WHERE record_id=?', [
+    JSON.stringify({ docs: { protocol: 'orch-docs' } }),
+    projectId,
+  ])
+  database.run('UPDATE workflow_version SET definition=? WHERE record_id=?', [
+    JSON.stringify({
+      title: 'Trial flow',
+      description: 'Exercise trial flow transitions.',
+      modes: modes.map((mode) => ({ ...mode, title: mode.slug })),
+      arguments: declaresKey ? [{ name: 'key', description: 'Task key.' }] : [],
+    }),
+    pin.workflowVersionId,
+  ])
+  database.run('UPDATE step_catalogue_version SET definition=? WHERE record_id=?', [
+    JSON.stringify({ steps }),
+    pin.catalogueVersionId,
+  ])
+}
+
+function trialStore(fixture: Fixture, project: string, taskRecordId: string | null = null) {
+  return flowCursorStore(
+    fixture.record,
+    destination,
+    { project, taskRecordId },
+    (change) => listedPinnedDefinition(change, project, fixture.database)!,
+  )
+}
+
+async function openExplore(
+  fixture: Fixture,
+  owner: string,
+  until: string,
+  stepPlan: Record<string, string> | null = { 'optional-explore': 'off' },
+) {
+  const { record, projectId, pin } = fixture
+  const change = await record.openLifecycleFlow(
+    { projectId, session: owner, machine: 'fixture-machine' },
+    destination,
+  )
+  const fence = { session: owner, epoch: change.epoch }
+  let position = await record.moveLifecycleFlow(
+    change.id,
+    {
+      ...fence,
+      pin: { ...pin, mode: 'explore', arguments: {}, stepPlan },
+      open: { step: 'frame', stage: 'explore', idempotencyKey: 'frame' },
+    },
+    destination,
+  )
+  for (const [index, slug] of [...sharedSteps.slice(1), 'close'].entries()) {
+    const prior = position.attempt!
+    if (prior.step === until) break
+    position = await record.moveLifecycleFlow(
+      change.id,
+      {
+        ...fence,
+        expect: { attemptId: prior.id, updatedAt: prior.updatedAt },
+        close: {
+          attemptId: prior.id,
+          status: 'done',
+          endedAt: prior.updatedAt,
+          outputs: [{ n: index + 1, slug: prior.step, note: 'Explored.', at: prior.updatedAt }],
+        },
+        open: { step: slug, stage: 'explore', idempotencyKey: slug },
+      },
+      destination,
+    )
+  }
+  return position
+}
+
+async function checkKindAssignment(
+  fixture: Fixture,
+  project: string,
+  kind: LifecycleFlowKind,
+  from: string,
+) {
+  seedKindModes(fixture)
+  const taskId = newRecordId()
+  const input = { ...command(project, fixture.database, taskId), kind }
+  const before = await openExplore(fixture, input.session, from)
+  const result = await assignFlowTask(input)
+  expect(result).toMatchObject({
+    cursor: before.change.number,
+    key: input.key,
+    step: kindStart(kind),
+  })
+  const store = trialStore(fixture, project, taskId)
+  const after = (await store.read(before.change.id))!
+  expect(after).toMatchObject({
+    id: before.change.number,
+    ordinal: 3,
+    step_slug: kindStart(kind),
+    position: {
+      change: {
+        workflowVersionId: fixture.pin.workflowVersionId,
+        catalogueVersionId: fixture.pin.catalogueVersionId,
+        stepPlan: { frame: 'on', investigate: 'on', discuss: 'on', [kindStart(kind)]: 'on' },
+        taskKey: input.key,
+        kind,
+        mode: kind,
+        currentStage: 'plan',
+        arguments: { key: input.key },
+      },
+    },
+  })
+  const trail = JSON.parse(after.closed)
+  expect(trail.map(({ slug }: { slug: string }) => slug)).toEqual(
+    from === 'close' ? [...sharedSteps, 'close'] : sharedSteps,
+  )
+  expect(trail[0]).not.toHaveProperty('skipped')
+  const skipped = { because: `task ${input.key} was given to the flow` }
+  if (from === 'investigate') {
+    expect(trail.slice(1)).toMatchObject([
+      { n: 2, skipped },
+      { n: 3, skipped },
+    ])
+    await expect(
+      returnWorkflowFlow(after, 'investigate', 'Review the evidence', input, fixture.database),
+    ).rejects.toThrow('was skipped')
+    await returnWorkflowFlow(after, 'frame', 'Review the evidence', input, fixture.database)
+    expect(await store.read(before.change.id)).toMatchObject({
+      step_slug: 'frame',
+      mode_slug: kind,
+      workflow_key: input.key,
+      position: { change: { currentStage: 'explore' } },
+    })
+  } else {
+    expect(trail.slice(0, 3).every((step: { skipped?: unknown }) => !step.skipped)).toBe(true)
+    expect(trail[3]).toMatchObject({ n: 4, skipped })
+  }
+}
+
+function waitingAssignmentCase(project: string, withFixture: WithFixture) {
+  test('a flow waiting for a ruling cannot move to its kind', () =>
+    withFixture(async (fixture) => {
+      seedKindModes(fixture)
+      const input = command(project, fixture.database)
+      const { change, attempt } = await openExplore(fixture, input.session, 'frame')
+      const waiting = await fixture.record.moveLifecycleFlow(
+        change.id,
+        {
+          session: input.session,
+          epoch: change.epoch,
+          wait: { attemptId: attempt!.id, name: 'ruling', payload: { question: '9' } },
+        },
+        destination,
+      )
+      await expect(assignFlowTask(input)).rejects.toThrow('waits for question 9')
+      expect(await fixture.record.getLifecycleChange(change.id, destination)).toEqual(
+        waiting.change,
+      )
+    }))
+}
+
+function refusedAssignmentCases(project: string, withFixture: WithFixture) {
+  const refusals = [
+    ['stale attempt', 'does not match the recorded flow'],
+    ['different workflow version', 'does not match the recorded flow'],
+    ['different catalogue version', 'does not match the recorded flow'],
+    ['different mode', 'invalid lifecycle flow assignment body'],
+  ] as const
+  test.each(refusals)(
+    'a refused assignment move rolls back the task and keeps the open attempt (%s)',
+    (cause, error) =>
+      withFixture(async (fixture) => {
+        seedKindModes(fixture)
+        const { database, record } = fixture
+        const input = command(project, database)
+        const { change, attempt } = await openExplore(fixture, input.session, 'frame')
+        await expect(
+          record.assignLifecycleFlow(
+            {
+              session: input.session,
+              taskKey: input.key,
+              kind: input.kind,
+              id: change.id,
+              epoch: change.epoch,
+              move: {
+                expect: {
+                  attemptId: attempt!.id,
+                  updatedAt:
+                    cause === 'stale attempt' ? '2000-01-01T00:00:00.000Z' : attempt!.updatedAt,
+                },
+                pin: {
+                  ...fixture.pin,
+                  mode: cause === 'different mode' ? 'feature' : input.kind,
+                  workflowVersionId:
+                    cause === 'different workflow version'
+                      ? newRecordId()
+                      : fixture.pin.workflowVersionId,
+                  catalogueVersionId:
+                    cause === 'different catalogue version'
+                      ? newRecordId()
+                      : fixture.pin.catalogueVersionId,
+                  arguments: { key: input.key },
+                  stepPlan: null,
+                },
+                close: {
+                  attemptId: attempt!.id,
+                  status: 'done',
+                  outputs: [],
+                  endedAt: new Date().toISOString(),
+                },
+                open: { step: 'plan-fix', stage: 'plan', idempotencyKey: 'refused' },
+              },
+            },
+            destination,
+          ),
+        ).rejects.toThrow(error)
+        expect(await record.getLifecycleChange(change.id, destination)).toMatchObject({
+          taskKey: null,
+          kind: null,
+          mode: 'explore',
+          currentStage: 'explore',
+        })
+        expect(
+          (await record.listLifecycleAttempts({ changeId: change.id }, destination)).items,
+        ).toEqual([attempt!])
+      }),
+  )
+}
+
+function kindAssignmentCases(project: string, withFixture: WithFixture) {
+  for (const kind of LIFECYCLE_FLOW_KINDS) {
+    for (const from of ['investigate', 'close']) {
+      test(`assigns ${kind} from explore's ${from} on the same number`, () =>
+        withFixture((fixture) => checkKindAssignment(fixture, project, kind, from)))
+    }
+  }
+  test('a normal move cannot change the mode of a pinned flow', () =>
+    withFixture(async (fixture) => {
+      seedKindModes(fixture)
+      const { record } = fixture
+      const session = newRecordId()
+      const { change } = await openExplore(fixture, session, 'frame')
+      const saved = await record.moveLifecycleFlow(
+        change.id,
+        {
+          session,
+          epoch: change.epoch,
+          pin: { ...fixture.pin, mode: 'fix', arguments: { key: 'DEV-PIN-ONLY' }, stepPlan: null },
+        },
+        destination,
+      )
+      expect(saved.change).toMatchObject({ mode: 'explore', arguments: { key: 'DEV-PIN-ONLY' } })
+    }))
+}
+
+function composeTrial(fixture: Fixture, project: string, session: string, key: string) {
+  const { database, pin, record } = fixture
+  const args = { key }
+  const composition = composeWorkflow(trialSlug, project, 'feature', args, database, {
+    versionRecordId: pin.workflowVersionId,
+    catalogueVersionRecordId: pin.catalogueVersionId,
+  })
+  return composeNumberedFlow(
+    composition,
+    args,
+    {
+      session,
+      taskRecordId: newRecordId(),
+      lifecycleClient: record,
+      lifecycleDestination: destination,
+    },
+    database,
+    async () => {},
+  )
+}
+
+function kindComposeCases(project: string, withFixture: WithFixture) {
+  test('assignment and keyed compose enter a kind with no shared steps', () =>
+    withFixture(async (fixture) => {
+      seedKindModes(fixture, { noSharedSteps: true })
+      const input = command(project, fixture.database)
+      const before = await openExplore(fixture, input.session, 'frame')
+      const result = await assignFlowTask(input)
+      expect(result).toMatchObject({ cursor: before.change.number, step: 'plan-fix' })
+      const after = (await trialStore(fixture, project, newRecordId()).read(before.change.id))!
+      expect(after).toMatchObject({ mode_slug: 'fix', workflow_key: input.key, ordinal: 0 })
+      expect(JSON.parse(after.closed)).toMatchObject([
+        { slug: 'frame', skipped: { because: `task ${input.key} was given to the flow` } },
+      ])
+
+      const fresh = command(project, fixture.database)
+      const { row } = await composeTrial(fixture, project, fresh.session, fresh.key)
+      expect(row).toMatchObject({ mode_slug: 'feature', step_slug: 'plan-feature', ordinal: 0 })
+      expect(JSON.parse(row.closed)).toEqual([])
+    }))
+
+  for (const noExplore of [false, true]) {
+    test(
+      noExplore
+        ? 'keyed compose without explore keeps its first step'
+        : 'keyed compose skips the shared steps',
+      () =>
+        withFixture(async (fixture) => {
+          seedKindModes(fixture, { noExplore })
+          const input = command(project, fixture.database)
+          const { row } = await composeTrial(fixture, project, input.session, input.key)
+          expect(row.step_slug).toBe(noExplore ? 'frame' : 'plan-feature')
+          expect(JSON.parse(row.closed)).toMatchObject(
+            noExplore
+              ? []
+              : sharedSteps.map((slug, index) => ({
+                  n: index + 1,
+                  slug,
+                  skipped: { because: `task ${input.key} was given to the flow` },
+                })),
+          )
+        }),
+    )
+  }
+  test('assign and keyed compose refuse when the kind has no step of its own', () =>
+    withFixture(async (fixture) => {
+      seedKindModes(fixture, { noOwnStep: true })
+      const input = { ...command(project, fixture.database), kind: 'feature' as const }
+      const before = await openExplore(fixture, input.session, 'investigate', null)
+      await expect(assignFlowTask(input)).rejects.toThrow(
+        'no step of its own after the shared ones',
+      )
+      expect(await fixture.record.getLifecycleChange(before.change.id, destination)).toEqual(
+        before.change,
+      )
+      const fresh = command(project, fixture.database)
+      await expect(composeTrial(fixture, project, fresh.session, fresh.key)).rejects.toThrow(
+        'no step of its own after the shared ones',
+      )
+      expect(
+        (
+          await fixture.record.listLifecycleChanges(
+            {
+              projectId: fixture.projectId,
+              taskKey: fresh.key,
+              open: true,
+            },
+            destination,
+          )
+        ).items,
+      ).toEqual([])
+    }))
+}
+
+const entryCondition = { step: 'frame', outcome: ['yes'] }
+
+function seedConditionalEntry(fixture: Fixture, declaresKey: boolean) {
+  seedTrialDefinitions(
+    fixture,
+    [
+      { slug: 'explore', steps: ['frame', 'investigate'] },
+      ...['fix', 'feature'].map((slug) => ({
+        slug,
+        steps: ['frame', { step: 'conditional', when: entryCondition }, 'plan'],
+      })),
+    ],
+    ['frame', 'investigate', 'conditional', 'plan'].map((slug) => ({
+      slug,
+      title: slug,
+      body: slug,
+      floor: [],
+      jobs: [],
+      actions: [],
+      autonomy: 'auto',
+      needs: [],
+      lifecycle: slug === 'frame' || slug === 'investigate' ? 'explore' : 'plan',
+      ...(slug === 'frame' ? { outcomes: ['yes', 'no'] } : {}),
+    })),
+    declaresKey,
+  )
+}
+
+function conditionalEntryCases(project: string, withFixture: WithFixture) {
+  test('keyed compose starts when all explore steps are off', () =>
+    withFixture(async (fixture) => {
+      seedKindModes(fixture, { exploreOff: true, noSharedSteps: true })
+      const { session, key } = command(project, fixture.database)
+      const { row } = await composeTrial(fixture, project, session, key)
+      expect(row).toMatchObject({ step_slug: 'plan-feature', ordinal: 0 })
+      expect(JSON.parse(row.closed)).toEqual([])
+    }))
+
+  test.each([
+    ['yes', 'conditional'],
+    ['no', 'plan'],
+  ])('assignment with a shared outcome of %s opens %s and stores the key', (outcome, step) =>
+    withFixture(async (fixture) => {
+      seedConditionalEntry(fixture, false)
+      const input = command(project, fixture.database)
+      const { change, attempt } = await openExplore(fixture, input.session, 'frame')
+      await fixture.record.moveLifecycleFlow(
+        change.id,
+        {
+          session: input.session,
+          epoch: change.epoch,
+          expect: { attemptId: attempt!.id, updatedAt: attempt!.updatedAt },
+          close: {
+            attemptId: attempt!.id,
+            status: 'done',
+            endedAt: attempt!.updatedAt,
+            outputs: [{ n: 1, slug: 'frame', outcome, note: 'Explored.', at: attempt!.updatedAt }],
+          },
+          open: { step: 'investigate', stage: 'explore', idempotencyKey: 'investigate' },
+        },
+        destination,
+      )
+      expect(await assignFlowTask(input)).toMatchObject({ step })
+      const row = (await trialStore(fixture, project).read(change.id))!
+      expect(row.position.change.arguments).toEqual({ key: input.key })
+      const trail = JSON.parse(row.closed)
+      expect(trail.map(({ slug }: { slug: string }) => slug)).toEqual(
+        outcome === 'yes' ? ['frame', 'investigate'] : ['frame', 'investigate', 'conditional'],
+      )
+      if (outcome === 'no') expect(trail[2].skipped).toEqual(entryCondition)
+    }),
+  )
+
+  test('keyed compose skips the first own step when it has no matching outcome', () =>
+    withFixture(async (fixture) => {
+      seedConditionalEntry(fixture, true)
+      const { session, key } = command(project, fixture.database)
+      const { row } = await composeTrial(fixture, project, session, key)
+      expect(row).toMatchObject({ step_slug: 'plan', ordinal: 2 })
+      expect(JSON.parse(row.closed)).toMatchObject([
+        { slug: 'frame', skipped: { because: `task ${key} was given to the flow` } },
+        { slug: 'conditional', skipped: entryCondition },
+      ])
+    }))
+}
+
+function seedEarlyEnding(fixture: Fixture) {
+  const steps = ['choose', 'regular', 'conditional', 'closing', 'after-close']
+  seedTrialDefinitions(
+    fixture,
+    [
+      {
+        slug: 'default',
+        steps: [
+          'choose',
+          'regular',
+          { step: 'conditional', when: { step: 'choose', outcome: ['close'] } },
+          'closing',
+          'after-close',
+        ],
+      },
+    ],
+    steps.map((slug) => ({
+      slug,
+      title: slug,
+      body: slug,
+      floor: [],
+      jobs: [],
+      actions: [],
+      autonomy: 'auto',
+      needs: [],
+      ...(slug === 'choose'
+        ? { outcomes: ['close', 'continue'], endsAt: { close: 'closing' } }
+        : {}),
+    })),
+  )
+}
+
+function earlyEndingCase(project: string, withFixture: WithFixture) {
+  test('an endsAt outcome skips regular and conditional steps and serves the closing step', () =>
+    withFixture(async (fixture) => {
+      const { database, record, projectId, pin } = fixture
+      const input = command(project, database)
+      seedEarlyEnding(fixture)
+      const change = await record.openLifecycleFlow(
+        { projectId, session: input.session, machine: 'fixture-machine' },
+        destination,
+      )
+      const store = trialStore(fixture, project)
+      await store.start(
+        change,
+        { ...pin, mode: 'default', arguments: {}, stepPlan: null },
+        { slug: 'choose' },
+      )
+      const context = { session: input.session }
+      const step = await getWorkflowStepWithCursor(
+        trialSlug,
+        project,
+        'choose',
+        {},
+        'default',
+        context,
+        database,
+        {},
+        change.number!,
+      )
+      expect(step.next?.slug).toBe('regular')
+      expect(renderWorkflowStep(step)).toContain('Outcome close goes to step closing.')
+      const closed = await closeCursorResult(
+        {
+          project,
+          workflow: trialSlug,
+          mode: 'default',
+          cursor: change.number!,
+          context,
+          args: {},
+          action: 'next',
+          note: 'The work is complete.',
+          outcome: 'close',
+        },
+        database,
+      )
+      expect(closed).toMatchObject({ stepSlug: 'closing', cursorNumber: change.number })
+      expect(closed.text).toContain('step 5 after-close')
+      const row = await store.read(change.id)
+      expect(isFlowCursor(row)).toBe(true)
+      expect(JSON.parse(row!.closed)).toMatchObject([
+        { slug: 'choose', outcome: 'close' },
+        ...['regular', 'conditional'].map((slug) => ({
+          slug,
+          skipped: { because: 'step choose closed with outcome close' },
+        })),
+      ])
     }))
 }

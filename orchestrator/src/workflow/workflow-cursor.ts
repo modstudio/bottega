@@ -41,12 +41,12 @@ import {
   type CursorTrailEntry,
   effectiveClosedSteps,
   isClosedStep,
+  skippedClosedStep,
 } from './workflow-cursor-trail.ts'
 import {
   cursorOwnerAfter,
   decideConditionalAdvance,
   decideStepOutcome,
-  workflowStepConditionText,
 } from './workflow-cursor-transition.ts'
 import {
   suppliedCursorTreeArguments,
@@ -202,16 +202,8 @@ function appendWorkflowClose(
     ...(review ? { review: true as const } : {}),
     ...trailFields,
   })
-  for (const skippedStep of skipped) {
-    const condition = skippedStep.step.when!
-    closed.push({
-      n: skippedStep.ordinal + 1,
-      slug: skippedStep.step.slug,
-      note: `skipped: only when ${workflowStepConditionText(condition)}`,
-      at,
-      skipped: condition,
-    })
-  }
+  for (const { step, ordinal, reason } of skipped)
+    closed.push(skippedClosedStep(step.slug, ordinal, at, reason))
   return { obligationInsert, obligationUpdate }
 }
 

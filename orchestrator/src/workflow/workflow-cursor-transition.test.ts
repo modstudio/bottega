@@ -46,18 +46,18 @@ describe('workflow cursor transition', () => {
       { slug: 'one', when: { step: 'choose', outcome: ['yes'] } },
       { slug: 'two', when: { step: 'choose', outcome: ['yes'] } },
       { slug: 'finish' },
-    ]
+    ] satisfies [unknown, ...unknown[]]
     expect(decideConditionalAdvance(steps, [], 0, 'no')).toEqual({
       ordinal: 3,
       skipped: [
-        { ordinal: 1, step: steps[1]! },
-        { ordinal: 2, step: steps[2]! },
+        { ordinal: 1, step: steps[1], reason: steps[1].when },
+        { ordinal: 2, step: steps[2], reason: steps[2].when },
       ],
       requireRuling: false,
     })
     expect(decideConditionalAdvance(steps.slice(0, 2), [], 0, 'no')).toEqual({
       ordinal: null,
-      skipped: [{ ordinal: 1, step: steps[1]! }],
+      skipped: [{ ordinal: 1, step: steps[1], reason: steps[1].when }],
       requireRuling: false,
     })
 
@@ -66,12 +66,12 @@ describe('workflow cursor transition', () => {
       { slug: 'one', when: { step: 'choose', outcome: ['yes'] } },
       { slug: 'two', when: { step: 'one', outcome: ['done'] } },
       { slug: 'finish' },
-    ]
+    ] satisfies [unknown, ...unknown[]]
     expect(decideConditionalAdvance(skippedDependency, [], 0, 'no')).toEqual({
       ordinal: 3,
       skipped: [
-        { ordinal: 1, step: skippedDependency[1]! },
-        { ordinal: 2, step: skippedDependency[2]! },
+        { ordinal: 1, step: skippedDependency[1], reason: skippedDependency[1].when },
+        { ordinal: 2, step: skippedDependency[2], reason: skippedDependency[2].when },
       ],
       requireRuling: false,
     })
@@ -107,7 +107,10 @@ describe('workflow cursor transition', () => {
         1,
         'no',
       ),
-    ).toMatchObject({ ordinal: 3, skipped: [{ ordinal: 2, step: conditional }] })
+    ).toMatchObject({
+      ordinal: 3,
+      skipped: [{ ordinal: 2, step: conditional, reason: conditional.when }],
+    })
   })
 
   test('the first re-entry moves back and records pass 2', () => {

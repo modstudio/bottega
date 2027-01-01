@@ -85,7 +85,7 @@ function ignoredOverrides(settings: StepPlan, steps: ReadonlyMap<string, PlanSte
   })
 }
 
-function stepSettingCommand(project: string, slug: string, value: StepToggle): string {
+export function stepSettingCommand(project: string, slug: string, value: StepToggle): string {
   return `${PLATFORM_SLUG} project set ${project} --settings '{"steps":{"${slug}":"${value}"}}'`
 }
 

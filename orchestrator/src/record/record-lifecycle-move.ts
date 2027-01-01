@@ -1,6 +1,10 @@
 // concern: hosted workflow lifecycle moves
 import type { SQL } from 'bun'
-import type { LifecycleFlowMove, LifecycleTenant } from '../../../shared/lifecycle-contract.ts'
+import type {
+  LifecycleFlowAssign,
+  LifecycleFlowMove,
+  LifecycleTenant,
+} from '../../../shared/lifecycle-contract.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import {
   type LifecycleMovePage,
@@ -31,6 +35,20 @@ export function moveLifecycleFlow(input: LifecycleTenant & LifecycleFlowMove & {
   return tenant(
     input,
     moveFlowStatements(input.id, input, { sqlite: false, spaceId: input.spaceId }),
+  )
+}
+
+export function moveAssignedLifecycleFlow(tx: SQL, input: LifecycleTenant & LifecycleFlowAssign) {
+  const { id, session, epoch, spaceId, move } = input
+  return run(
+    tx,
+    moveFlowStatements(
+      id,
+      { ...move, session, epoch },
+      { sqlite: false, spaceId },
+      undefined,
+      true,
+    ),
   )
 }
 

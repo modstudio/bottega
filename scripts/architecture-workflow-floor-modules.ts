@@ -36,6 +36,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-step-sequences.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-transition.ts', [
+    './workflow-cursor-trail.ts',
     './workflow-step-plan.ts',
     '../record/record-task-flow-contract.ts',
     './workflow-definition.ts',

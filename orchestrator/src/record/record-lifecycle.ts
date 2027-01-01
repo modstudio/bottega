@@ -47,6 +47,7 @@ import {
   activeRoundSql,
   hostedLifecycleNumberIdentity,
 } from '../identity/lifecycle-flow-identity.ts'
+import { moveAssignedLifecycleFlow } from './record-lifecycle-move.ts'
 import { LifecycleMoveRefusal, lifecycleMoveRefusal } from './record-lifecycle-refusal.ts'
 import {
   attemptRow,
@@ -149,7 +150,9 @@ export async function assignLifecycleFlow(
         updated_at=now()
       WHERE id=${input.id}::uuid AND lease_until >= clock_timestamp() RETURNING *
     `
-    return rows[0] ? { kind: 'ok', change: changeRow(rows[0]) } : { kind: 'fenced' }
+    if (!rows[0]) return { kind: 'fenced' }
+    const assigned = input.move ? await moveAssignedLifecycleFlow(tx, input) : null
+    return { kind: 'ok', change: assigned?.change ?? changeRow(rows[0]) }
   })
 }
 

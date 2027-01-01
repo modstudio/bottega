@@ -7,6 +7,7 @@ import { projectByName } from '../project/project-read.ts'
 import { trialsFlows } from '../project/project-settings.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { flowCursorStore, flowProjectClient } from './flow-cursor-store.ts'
+import { advanceKindEntry, flowKindEntry, kindEntrySkips } from './flow-kind-steps.ts'
 import { listedPinnedDefinition } from './flow-read-store.ts'
 import { requireFlowOwner, saveComposedFlow } from './task-flow-save.ts'
 import { fixesDefect } from './work-phase.ts'
@@ -17,6 +18,7 @@ import {
   suppliedCursorTreeArguments,
   type WorkflowChangeTreeResolver,
 } from './workflow-cursor-worktrees.ts'
+import { readPinnedStepCatalogue, showPinnedWorkflow } from './workflow-pinned-versions.ts'
 import { recordedStepPlan } from './workflow-step-plan.ts'
 import { lifecycleChangeTreeHandles } from './workflow-tree-handles.ts'
 import type { composeWorkflow } from './workflows.ts'
@@ -29,11 +31,22 @@ export function projectTrialsFlows(project: string, database: Database): boolean
   return registered !== null && trialsFlows(registered.settings)
 }
 
-function flowKind(workflow: string, mode: string) {
-  return (
-    LIFECYCLE_FLOW_KINDS.find((kind) => kind === mode) ??
-    (fixesDefect({ workflow }) ? 'fix' : 'feature')
-  )
+const modeKind = (mode: string) => LIFECYCLE_FLOW_KINDS.find((kind) => kind === mode)
+
+function composedKindEntry(
+  composition: Composition,
+  kind: ReturnType<typeof modeKind>,
+  key: string,
+  project: Selection['project'],
+  database: Database,
+) {
+  if (!key || !kind) return undefined
+  return flowKindEntry({
+    workflow: showPinnedWorkflow(composition.workflow.record_id, database),
+    catalogue: readPinnedStepCatalogue(composition.catalogue.record_id, database).definition,
+    kind,
+    project,
+  })
 }
 
 async function taskFlow(selection: Selection, key: string) {
@@ -137,8 +150,11 @@ export async function composeNumberedFlow(
     )
     return { row: current, opened: false, explore: key ? explore?.number : null }
   }
-  await beforeStart()
   const mode = composition.mode!.slug
+  const kind = modeKind(mode)
+  const entry = composedKindEntry(composition, kind, key, selection.project, database)
+  const advance = entry && advanceKindEntry(entry, [])
+  await beforeStart()
   change = await saveComposedFlow({
     client,
     destination,
@@ -147,7 +163,7 @@ export async function composeNumberedFlow(
     machine: machineId(),
     projectId: selection.project.recordId,
     key,
-    kind: flowKind(composition.workflow.slug, mode),
+    kind: kind ?? (fixesDefect({ workflow: composition.workflow.slug }) ? 'fix' : 'feature'),
     start: async (flow) => {
       return store.start(
         flow,
@@ -156,9 +172,10 @@ export async function composeNumberedFlow(
           workflowVersionId: composition.workflow.record_id,
           catalogueVersionId: composition.catalogue.record_id,
           arguments: composition.arguments,
-          stepPlan: recordedStepPlan(composition) ?? null,
+          stepPlan: entry ? entry.stepPlan : (recordedStepPlan(composition) ?? null),
         },
-        composition.steps[0]!,
+        advance?.step ?? composition.steps[0]!,
+        entry && advance && kindEntrySkips(entry.shared, advance, key, flow.createdAt),
       )
     },
     readAssigned: () => taskFlow(scoped, key),

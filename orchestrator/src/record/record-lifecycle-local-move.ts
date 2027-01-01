@@ -1,5 +1,6 @@
 // concern: local workflow lifecycle moves
 import type { Database } from 'bun:sqlite'
+import type { LifecycleFlowAssign } from '../../../shared/lifecycle-contract.ts'
 import {
   LIFECYCLE_OBLIGATIONS_PAGE_LIMIT,
   LIFECYCLE_STEP_TEXTS_PAGE_LIMIT,
@@ -28,6 +29,14 @@ function run<T>(database: Database, statements: MoveStatements<T>): T {
     )
   }
   return step.value
+}
+
+export function moveAssignedLocalFlow(database: Database, input: LifecycleFlowAssign, now: string) {
+  const { id, session, epoch, move } = input
+  return run(
+    database,
+    moveFlowStatements(id, { ...move, session, epoch }, { sqlite: true }, now, true),
+  )
 }
 
 export function localLifecycleMoves(

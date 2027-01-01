@@ -10,6 +10,7 @@ import {
   LIFECYCLE_RESOURCE_DESIRES,
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
+  type LifecycleFlowMove,
   lifecycleStageFailureWindowAllowed,
 } from '../../../shared/lifecycle-contract.ts'
 import {
@@ -113,6 +114,15 @@ const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
 const named = z.object({ attemptId: moveId })
 /** The hosted record refuses a bare string in a JSON column, so both stores refuse it here. */
 const json = z.json().refine((value) => typeof value !== 'string')
+function validMove(
+  value: Pick<LifecycleFlowMove, 'wait' | 'close' | 'open' | 'resume' | 'record'>,
+) {
+  return (
+    (!value.wait || !(value.close || value.open || value.resume)) &&
+    (!value.record || !(value.close || value.open))
+  )
+}
+
 const move = fence
   .extend({
     expect: named.extend({ updatedAt: stamp }).optional(),
@@ -211,8 +221,7 @@ const move = fence
       )
       .optional(),
   })
-  .refine((value) => !value.wait || !(value.close || value.open || value.resume))
-  .refine((value) => !value.record || !(value.close || value.open))
+  .refine(validMove)
   .refine((value) => !value.round || Boolean(value.expect && value.close && value.open))
   .refine((value) => !value.round || !(value.texts || value.copies || value.obligations?.satisfy))
 
@@ -250,10 +259,19 @@ export const lifecycleInput = {
   resourceObservation,
   claimTake,
   claimClear,
-  assignment: fence.extend({
-    taskKey: z.string().min(1),
-    kind: z.enum(LIFECYCLE_FLOW_KINDS),
-  }),
+  assignment: fence
+    .extend({
+      taskKey: z.string().min(1),
+      kind: z.enum(LIFECYCLE_FLOW_KINDS),
+      move: z
+        .object(move.shape)
+        .omit({ session: true, epoch: true, round: true })
+        .required({ expect: true, close: true, open: true, pin: true })
+        .extend({ pin: move.shape.pin.unwrap().extend({ mode: z.enum(LIFECYCLE_FLOW_KINDS) }) })
+        .refine(validMove)
+        .optional(),
+    })
+    .refine(({ kind, move }) => move === undefined || move.pin.mode === kind),
   openFlow: z.object({
     projectId: id,
     session,

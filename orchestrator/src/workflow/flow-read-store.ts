@@ -46,7 +46,7 @@ function pinnedDefinition(
   return definePinnedFlow(change, project, workflow, catalogue)
 }
 
-function definePinnedFlow(
+export function definePinnedFlow(
   change: LifecycleFlowPosition['change'],
   project: Awaited<ReturnType<typeof flowProjectClient>>['project'],
   workflow: ReturnType<typeof showPinnedWorkflow>,

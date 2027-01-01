@@ -226,6 +226,31 @@ function workflowReentryErrors(
   })
 }
 
+function workflowEndsAtErrors(
+  mode: string,
+  detailed: readonly ExpandedWorkflowStep[],
+  steps: readonly CatalogueStep[],
+): string[] {
+  const bySlug = new Map(steps.map((step) => [step.slug, step]))
+  return detailed.flatMap((entry, index) =>
+    Object.entries(bySlug.get(entry.slug)?.endsAt ?? {}).flatMap(([outcome, target]) => {
+      const source = `mode "${mode}" step "${entry.slug}" endsAt outcome "${outcome}"`
+      const targetIndex = detailed.findIndex(({ slug }) => slug === target)
+      if (targetIndex <= index)
+        return [`${source} target "${target}" must be a later step in the expanded mode`]
+      if (detailed[targetIndex]?.when)
+        return [
+          `${source} target "${target}" must always run; remove when from "${target}" or name another step`,
+        ]
+      if (bySlug.get(target)?.projectDefault !== undefined)
+        return [
+          `${source} target "${target}" must always run; remove projectDefault from "${target}" or name another step`,
+        ]
+      return []
+    }),
+  )
+}
+
 export function workflowConditionErrors(
   mode: string,
   detailed: readonly ExpandedWorkflowStep[],
@@ -249,7 +274,11 @@ export function workflowConditionErrors(
         : []
     })
   })
-  return [...whenErrors, ...workflowReentryErrors(mode, detailed, steps)]
+  return [
+    ...whenErrors,
+    ...workflowReentryErrors(mode, detailed, steps),
+    ...workflowEndsAtErrors(mode, detailed, steps),
+  ]
 }
 
 export function validateCatalogueSequences(
