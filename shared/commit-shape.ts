@@ -15,8 +15,9 @@ const EXEMPT_SUBJECT_PREFIXES = [
   'fixup! ',
   'squash! ',
   'amend! ',
-  'checkpoint run ',
 ]
+/** A keyless run's generated checkpoint, which has no task key to carry. */
+const CHECKPOINT_SUBJECT = /^checkpoint run [0-9a-f-]+ #\d+$/
 const BASE_BRANCHES = ['main', 'master']
 const RELEASE_HEAD_BRANCHES = ['develop', ...BASE_BRANCHES]
 const SUBJECT_KEY = /^[A-Z][A-Z0-9]*-\d+ /
@@ -48,7 +49,10 @@ export function commitMessageText(message: string): string {
 }
 
 function isExemptSubject(subject: string): boolean {
-  return EXEMPT_SUBJECT_PREFIXES.some((prefix) => subject.startsWith(prefix))
+  return (
+    CHECKPOINT_SUBJECT.test(subject) ||
+    EXEMPT_SUBJECT_PREFIXES.some((prefix) => subject.startsWith(prefix))
+  )
 }
 
 function isExemptAuthor(author: string | null | undefined): boolean {
@@ -151,7 +155,8 @@ function headingProblems(sections: readonly Section[]): string[] {
 
 function isFilePath(token: string): boolean {
   if (token.includes('://') || token.startsWith('www.')) return false
-  if (token.split('/').length > 2) return true
+  const parts = token.split('/')
+  if (parts.length > 2) return parts.some((part) => /[a-z]/i.test(part))
   return CODE_FILE_NAME.test(token) && (token.includes('/') || /^\.?[a-z]/.test(token))
 }
 

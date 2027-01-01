@@ -39,9 +39,16 @@ function passed(code: ShapeCode, branch: string | null): boolean {
 
 /** The refusal text of the violations no override of the branch passes; empty when all pass. */
 function shapeRefusalText(found: readonly Found[], branch: string | null): string {
+  // One override passes every violation of its code, and is spent once.
+  const passes = new Map<ShapeCode, boolean>()
+  const passedOnce = (code: ShapeCode) => {
+    const known = passes.get(code) ?? passed(code, branch)
+    passes.set(code, known)
+    return known
+  }
   const refused = found.flatMap(({ violations, subject }) =>
     violations
-      .filter((violation) => !passed(violation.code, branch))
+      .filter((violation) => !passedOnce(violation.code))
       .map((violation) => ({ violation, subject })),
   )
   return renderShapeRefusals(refused, {

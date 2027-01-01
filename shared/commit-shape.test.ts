@@ -114,3 +114,11 @@ test('each refusal names its fix and only the last carries the guide', () => {
   expect(text.split('Writing a commit or pull request')).toHaveLength(2)
   expect(renderShapeRefusals([], { remedy: () => ({ kind: 'edit', text: '' }) })).toBe('')
 })
+
+test('a date is not a file path, and only a generated checkpoint is exempt', () => {
+  const body = '## Why\na\n## What changed\n- Ships 2027/01/01\n## Checks\nb'
+  const text = { title: 'DEV-1 Ship', body, head: 'DEV-1', base: 'main' }
+  expect(pullRequestShapeViolations(text)).toEqual([])
+  expect(commitShapeViolations('checkpoint run 01a2d1ea-72f #1')).toEqual([])
+  expect(commitShapeViolations('checkpoint run of my own work.')).not.toEqual([])
+})
