@@ -236,6 +236,32 @@ describe('flow review worktree', () => {
     expect(git(tree.path, 'rev-parse', 'HEAD')).toBe(tree.base)
   })
 
+  test('a landed round refuses without changing the flow or worktree', async () => {
+    const key = 'DEV-3160'
+    const tree = await runWorkspace(key)
+    const change = () => tree.store.getLifecycleChange(tree.flow.id, destination)
+    const { epoch } = await change()
+    await tree.store.writeLifecycleAttempt(
+      tree.flow.id,
+      {
+        session,
+        epoch,
+        stage: 'land',
+        attempt: 1,
+        status: 'done',
+      },
+      destination,
+    )
+    const before = await change()
+    const registered = git(repo, 'worktree', 'list', '--porcelain')
+    await expect(asSession(() => claimRunFlowWorkspace({ cwd: repo, key }))).rejects.toThrow(
+      'workflow back <step> --reason',
+    )
+    expect(await change()).toEqual(before)
+    expect(git(repo, 'worktree', 'list', '--porcelain')).toBe(registered)
+    expect(git(tree.path, 'rev-parse', 'HEAD')).toBe(tree.base)
+  })
+
   test.each(['terminal', 'operator-removal'] as const)(
     'a borrowed tree and its commits survive %s',
     async (intent) => {
