@@ -6,6 +6,7 @@ import { projects } from '../project/project-read.ts'
 import { trialsFlows } from '../project/project-settings.ts'
 import { questionStore } from '../question-store/question-store.ts'
 import { openQuestionStages } from '../question-store/question-store-read.ts'
+import { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import { hostedRecordOwnsHostedTables } from '../record/record-write-authority.ts'
 import { flowClosedSteps } from './flow-cursor-row.ts'
 import { localOpenStageExists, taskFlowReadStore } from './task-flow-store.ts'
@@ -149,8 +150,12 @@ export function openProjectFlowRows(
   database: Database,
   project: string,
   client?: Parameters<typeof taskFlowReadStore>[1],
+  workflowKeys?: readonly string[],
 ) {
-  return taskFlowReadStore(database, client).listOpenStages({ project })
+  const store = taskFlowReadStore(database, client)
+  return workflowKeys
+    ? store.listStages({ project, workflowKeys, states: TASK_FLOW_OPEN_STAGE_STATES })
+    : store.listOpenStages({ project })
 }
 
 export async function keylessSessionFlows(database: Database, session: string, spaceId?: string) {

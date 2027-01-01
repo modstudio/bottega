@@ -34,8 +34,6 @@ const cursorOnlyReasons: Record<string, string> = {
     'Idle admission retains the legacy cursor read and adds numbered flows for trial projects.',
   'workflow/workflow-change-resume.ts':
     'Resume selects the legacy cursor durably bound to the change.',
-  'workflow/workflow-child-facts.ts':
-    'Epic selection stays on the cursor engine until compose switches.',
   'workflow/workflow-cursor-binding.ts': 'Tree binding selects a legacy cursor to update.',
   'workflow/workflow-cursor-compose.ts': 'Graduation selects a legacy explore cursor to finish.',
 }
@@ -44,6 +42,7 @@ const engineReadBaseline: Record<string, Record<string, number>> = {
   'workflow/current-flow.ts': {
     openQuestionStages: 1,
     listOpenStages: 3,
+    listStages: 1,
     listOpenCursorStages: 1,
     keylessSessionCursors: 1,
     localOpenStageExists: 1,
@@ -54,7 +53,7 @@ const engineReadBaseline: Record<string, Record<string, number>> = {
   'workflow/task-flow.ts': { openStageForTask: 2 },
   'workflow/workflow-change-close.ts': { listOpenStages: 1 },
   'workflow/workflow-change-resume.ts': { listOpenCursorStages: 1 },
-  'workflow/workflow-child-facts.ts': { listStages: 1, listCursorStages: 1 },
+  'workflow/workflow-child-facts.ts': { listStages: 1 },
   'workflow/workflow-child-service.ts': { stageByRecordId: 1 },
   'workflow/workflow-cursor-adoption.ts': { stageHoldingTaskKey: 1 },
   'workflow/workflow-cursor-binding.ts': { listCursorStages: 1, stageByRecordId: 1 },
@@ -140,18 +139,18 @@ function checkOutsideReads(
 }
 
 export function scanCurrentFlowReads(files: Readonly<Record<string, string>>) {
-  const paths = new Set(Object.keys(files).filter(productionSource))
+  const sources = Object.keys(files).filter(productionSource)
+  const paths = new Set(sources.filter((path) => !path.startsWith('hub/src/')))
   for (const relative of [...Object.keys(exceptions), ...Object.keys(engineReadBaseline)]) {
     paths.add(prefix + relative)
   }
 
-  const violations: string[] = []
+  const violations = sources
+    .filter((path) => /^(?:hub|orchestrator)\/src\//.test(path))
+    .flatMap((path) => workflowNameDecisions(path, files[path]!))
   const outsideExceptions: string[] = []
   let engineReads = 0
   for (const path of [...paths].sort()) {
-    if (/^(?:hub|orchestrator)\/src\//.test(path))
-      violations.push(...workflowNameDecisions(path, files[path] ?? ''))
-    if (path.startsWith('hub/src/')) continue
     const relative = path.startsWith(prefix) ? path.slice(prefix.length) : path
     if (storeModules.test(relative)) continue
     const reads = readsIn(files[path] ?? '')

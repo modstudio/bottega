@@ -315,6 +315,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './flow-cursor-row.ts',
   ]),
   module('orchestrator/src/workflow/current-flow.ts', [
+    '../record/record-task-flow-contract.ts',
     '../project/project-read.ts',
     '../project/project-settings.ts',
     './flow-cursor-row.ts',
@@ -377,6 +378,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-task-tree.ts',
   ]),
   module('orchestrator/src/workflow/workflow-child-facts.ts', [
+    './current-flow.ts',
     './work-phase.ts',
     'bun:sqlite',
     '../board/board-operations.ts',

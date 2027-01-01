@@ -56,7 +56,7 @@ test('refuses a workflow name comparison and allows a compose remedy', () => {
   const path = 'hub/src/example.ts'
   const comparison = "cursor.workflow === 'ship-task'"
   const { violations } = scanCurrentFlowReads({
-    [path]: `${comparison}\nconst remedy = 'run workflow compose ship-task'`,
+    [path]: `${comparison}\nconst remedy = "Use workflow === 'ship-task' to explain an old refusal"`,
   })
   expect(violations.filter((item) => item.startsWith(path))).toEqual([
     `${path}: decide through workflow/work-phase.ts (${comparison})`,

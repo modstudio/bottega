@@ -373,6 +373,7 @@ test('PR creation enforces class guard evidence from a numbered fix flow', async
                   classMeasurement: {
                     className: 'reader leak',
                     command: 'bun measure.ts',
+                    execId: 999,
                     count: 3,
                   },
                 }),

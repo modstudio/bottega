@@ -3,10 +3,8 @@
 
 import type { Database } from 'bun:sqlite'
 import { boardClaimList } from '../board/board-operations.ts'
-import {
-  TASK_FLOW_OPEN_STAGE_STATES,
-  TASK_FLOW_STAGE_STATES,
-} from '../record/record-task-flow-contract.ts'
+import { TASK_FLOW_STAGE_STATES } from '../record/record-task-flow-contract.ts'
+import { openProjectFlowRows } from './current-flow.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import { epicWaitsForChildren, listedWork } from './work-phase.ts'
 import type { ChildClaimFact, ChildTaskFact } from './workflow-child-queue.ts'
@@ -90,11 +88,7 @@ export async function nearestOpenEpicCursor(
   callerSession: string,
 ) {
   if (ancestorKeys.length === 0) return null
-  const stages = await taskFlowReadStore(database).listCursorStages({
-    project,
-    workflowKeys: [...ancestorKeys],
-    states: [...TASK_FLOW_OPEN_STAGE_STATES],
-  })
+  const stages = await openProjectFlowRows(database, project, undefined, ancestorKeys)
   const byKey = new Map<string, (typeof stages)[number]>()
   for (const stage of stages) {
     if (!epicWaitsForChildren(listedWork(stage))) continue

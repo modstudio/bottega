@@ -542,7 +542,7 @@ test('a ship flow names the branch in flight even when its worktree differs', as
           arguments: { branch, worktree: '/another-tree' },
           stepPlan: null,
         },
-        open: { stage: 'explore', step: 'merge-pr', idempotencyKey: 'merge-pr' },
+        open: { stage: 'land', step: 'merge-pr', idempotencyKey: 'merge-pr' },
       },
       destination,
     )

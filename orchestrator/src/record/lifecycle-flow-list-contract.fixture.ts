@@ -54,7 +54,7 @@ async function startPinned(
   )
 }
 
-export function lifecycleFlowListContract(
+function shippingBranchContract(
   store: () => RecordLifecycleClient,
   project: () => string,
   seed: () => LifecycleFlowPin,
@@ -106,7 +106,14 @@ export function lifecycleFlowListContract(
     expect(await lookup.closeOutShipTaskStage(session, name, 'saved-branch')).toEqual([])
     expect(reads).toEqual([landed.change.id, landed.change.id])
   })
+}
 
+export function lifecycleFlowListContract(
+  store: () => RecordLifecycleClient,
+  project: () => string,
+  seed: () => LifecycleFlowPin,
+) {
+  shippingBranchContract(store, project, seed)
   test('lists pinned flows with steps and obligations, and pages the server-filtered rows', async () => {
     const client = store()
     const projectId = project()
