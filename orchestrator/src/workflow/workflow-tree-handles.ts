@@ -1,9 +1,12 @@
-// concern: comparison of workflow tree handles
-import { clearLifecycleTreeArguments } from '../../../shared/lifecycle-contract.ts'
+// concern: comparison and clearing of workflow tree handles
+import {
+  clearLifecycleTreeArguments,
+  LIFECYCLE_TREE_ARGUMENTS,
+} from '../../../shared/lifecycle-contract.ts'
 
 export type ChangeTreeHandles = { branch: string | null; worktree: string | null }
 
-export const TREE_ARGUMENT_NAMES = ['branch', 'worktree'] as const
+export const TREE_ARGUMENT_NAMES = LIFECYCLE_TREE_ARGUMENTS
 
 /** Return the supplied handles that would override a live recorded tree. */
 export function differingTreeHandles(

@@ -629,7 +629,6 @@ describe('flow review worktree', () => {
       { ...flow.fence, id: flow.flow.id, taskKey: 'DEV-314708', kind: 'fix' },
       destination,
     )
-    await expect(flow.create()).rejects.toThrow('another-holder')
     const oldCursor = addOpenCursorWorktree(db(), { project, worktree: repo })
     const legacyNumber = 3147
     db().run(

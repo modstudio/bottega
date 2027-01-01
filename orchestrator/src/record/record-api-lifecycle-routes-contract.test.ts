@@ -483,6 +483,22 @@ test('workflow move routes enforce their page and body contracts', async () => {
       })
     ).status,
   ).toBe(422)
+
+  const round = {
+    ...holder,
+    round: { id: changeId },
+    expect: { attemptId: changeId, updatedAt: change.createdAt },
+    close: { attemptId: changeId, status: 'failed', outputs: [], endedAt: change.createdAt },
+    open: { stage: 'implement', step: 'implement', idempotencyKey: 'round' },
+  }
+  expect((await move(round)).status).toBe(200)
+  for (const extra of [
+    { open: undefined },
+    { texts: { remove: [changeId] } },
+    { copies: [] },
+    { obligations: { satisfy: [] } },
+  ])
+    expect((await move({ ...round, ...extra })).status).toBe(422)
 })
 
 test('flow list validates its cap, cursor and task-key list', async () => {

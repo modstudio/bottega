@@ -733,11 +733,8 @@ async function landsTwice(fixture: Fixture, d: Database) {
   const prior = await fixture.read()
   const review = timedTriage(d, recordedRun(fixture, d, prior.created_at), prior.created_at)
   const setTemplate = (branch?: string) =>
-    d.run('UPDATE project SET settings=? WHERE name=?', [
-      JSON.stringify({
-        docs: { protocol: 'orch-docs' },
-        ...(branch ? { worktree: { branch } } : {}),
-      }),
+    d.run('UPDATE project SET settings=json_patch(settings,?) WHERE name=?', [
+      JSON.stringify({ docs: { protocol: 'orch-docs' }, worktree: branch ? { branch } : null }),
       project,
     ])
   setTemplate('{key}')

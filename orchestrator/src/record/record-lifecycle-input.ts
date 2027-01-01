@@ -214,6 +214,7 @@ const move = fence
   .refine((value) => !value.wait || !(value.close || value.open || value.resume))
   .refine((value) => !value.record || !(value.close || value.open))
   .refine((value) => !value.round || Boolean(value.expect && value.close && value.open))
+  .refine((value) => !value.round || !(value.texts || value.copies || value.obligations?.satisfy))
 
 export const lifecycleInput = {
   id,

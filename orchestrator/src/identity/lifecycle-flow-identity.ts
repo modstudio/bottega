@@ -13,7 +13,7 @@ export function hostedLifecycleNumberIdentity(tx: SQL, projectId: string, number
     : tx`id IN (SELECT id FROM lifecycle_change WHERE project_id=${projectId}::uuid AND number=${number})`
 }
 
-/** Used before the page cap so an earlier attempt cannot occupy a list slot. */
+/** selectLifecycleRound in SQL, used before the page cap so an earlier attempt cannot occupy a list slot. */
 export const activeRoundSql = `NOT EXISTS (
   SELECT 1 FROM lifecycle_change newer
   WHERE newer.project_id=c.project_id AND newer.number=c.number AND

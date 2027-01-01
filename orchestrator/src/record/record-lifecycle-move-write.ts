@@ -11,7 +11,7 @@ import { LIFECYCLE_OPEN_STEP_STATUSES_SQL } from '../../../shared/lifecycle-stag
 import { newRecordId } from '../../../shared/record-id.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { roundSuccessorSql } from '../identity/lifecycle-flow-identity.ts'
-import { writeMoveChildren } from './record-lifecycle-move-children.ts'
+import { carryOpenObligations, writeMoveChildren } from './record-lifecycle-move-children.ts'
 import {
   changedPin,
   decideLifecycleMove,
@@ -335,13 +335,7 @@ function* writeRound(
     { ...input, obligations: { abandon: obligations?.abandon } },
     store,
   )
-  yield* one(
-    `UPDATE workflow_obligation SET stage_attempt_id=?
-     WHERE satisfied_at IS NULL AND abandoned_at IS NULL
-       AND stage_attempt_id IN (SELECT id FROM lifecycle_stage_attempt WHERE change_id=?)`,
-    attempt.id,
-    change.id,
-  )
+  yield* carryOpenObligations(change.id, attempt.id)
   yield* writeMoveChildren(
     next,
     { ...input, obligations: { add: obligations?.add } },

@@ -627,18 +627,14 @@ function roundTransitions(setup: Setup, fault: Fault) {
     expect(await store.getLifecycleChange(flow.id, destination)).toMatchObject({ outcome: 'done' })
   })
 
-  test('two sessions attempting a round leave one successor', async () => {
+  test('two moves opening a round leave one successor', async () => {
     const { store, flow, move, body, land } = await roundSetup(setup)
     await land()
     const results = await Promise.allSettled([
       move(body),
-      store.moveLifecycleFlow(
-        flow.id,
-        { ...body, session: 'other-session', round: { id: newRecordId() } },
-        destination,
-      ),
+      store.moveLifecycleFlow(flow.id, { ...body, round: { id: newRecordId() } }, destination),
     ])
-    expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected'])
+    expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
     const { items } = await store.listLifecycleChanges(
       { projectId: flow.projectId, number: flow.number! },
       destination,

@@ -185,6 +185,17 @@ function* updateObligation(context: Context, id: string, data: Child, evidence?:
   return true
 }
 
+/** Unmet obligations follow the flow into its next round. */
+export function* carryOpenObligations(fromChangeId: string, attemptId: string) {
+  yield* rows(
+    `UPDATE workflow_obligation SET stage_attempt_id=?
+     WHERE satisfied_at IS NULL AND abandoned_at IS NULL
+       AND stage_attempt_id IN (SELECT id FROM lifecycle_stage_attempt WHERE change_id=?)`,
+    attemptId,
+    fromChangeId,
+  )
+}
+
 export function* writeMoveChildren(
   change: LifecycleFlowPosition['change'],
   input: LifecycleFlowMove,

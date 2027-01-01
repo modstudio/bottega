@@ -404,7 +404,7 @@ export type LifecycleFlowPosition = {
   attempt: LifecycleAttemptRecord | null
 }
 
-/** A number identifies its current round, or its last round after it finishes. */
+/** A number identifies its current round, or its last round after it finishes; activeRoundSql is the same rule in SQL. */
 export function selectLifecycleRound<T extends Pick<LifecycleChangeRecord, 'outcome' | 'attempt'>>(
   changes: readonly T[],
 ): T | undefined {
@@ -416,10 +416,13 @@ export function selectLifecycleRound<T extends Pick<LifecycleChangeRecord, 'outc
   }, undefined)
 }
 
+export const LIFECYCLE_TREE_ARGUMENTS = ['branch', 'worktree'] as const
+
 /** The named branch and worktree belong to a change, not to its successor. */
 export function clearLifecycleTreeArguments<T>(
   stored: Readonly<Record<string, T>>,
 ): Record<string, T> {
-  const { branch: _branch, worktree: _worktree, ...rest } = stored
+  const rest = { ...stored }
+  for (const name of LIFECYCLE_TREE_ARGUMENTS) delete rest[name]
   return rest
 }
