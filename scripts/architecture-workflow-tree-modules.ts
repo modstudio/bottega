@@ -83,7 +83,9 @@ export const workflowTreeModules: WorkflowTreeModule[] = [
   module('orchestrator/src/workflow/workflow-space-parity.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
+    './step-catalogue.ts',
     './workflow-tree.ts',
+    './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-command-project.ts', [
     'node:path',

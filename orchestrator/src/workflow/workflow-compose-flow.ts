@@ -129,6 +129,17 @@ async function refuseChangedArguments(
     )
 }
 
+function refuseUnfitKey(mode: string, key: string | null | undefined) {
+  if (!modeKind(mode) && key)
+    throw new Error(
+      `mode ${mode} takes no task; leave out --arg key=${key}, or choose the mode that fits the task: ${LIFECYCLE_FLOW_KINDS.join(', ')}`,
+    )
+  if (modeKind(mode) && !key)
+    throw new Error(
+      `mode ${mode} needs a task; add --arg key=<KEY>, or start with mode explore and give it a task later with ${PLATFORM_SLUG} workflow task <KEY> --kind ${mode}`,
+    )
+}
+
 export async function composeNumberedFlow(
   composition: Composition,
   supplied: Record<string, string>,
@@ -144,6 +155,7 @@ export async function composeNumberedFlow(
     throw new Error(
       `task ${key} was not found; check it with ${PLATFORM_SLUG} task show ${key} --project ${composition.project}`,
     )
+  if (composition.flowOnly) refuseUnfitKey(composition.mode!.slug, key)
   const selection = await flowProjectClient(composition.project, database, context.taskFlowClient)
   const client = context.lifecycleClient ?? selection.client
   const destination = context.lifecycleDestination ?? selection.destination

@@ -17,6 +17,14 @@ test.each([
   expect(cursorStepBody(body, hidden)).toBe('Common.')
 })
 
+test.each([
+  ['before a merge', [], ['done', 'recorded']],
+  ['after a merge', merged, ['done', 'partial']],
+] as const)('offers only the closing outcomes that %s allows', (_when, closed, outcomes) => {
+  const step = { slug: 'close-task', outcomes: ['done', 'partial', 'recorded'] }
+  expect(cursorStepOutcomes(step, true, [...closed])).toEqual([...outcomes])
+})
+
 test('renders plain text and two separated blocks', () => {
   expect(cursorStepBody('Plain body.', [])).toBe('Plain body.')
   expect(

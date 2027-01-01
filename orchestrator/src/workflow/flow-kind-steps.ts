@@ -1,4 +1,4 @@
-// concern: decide the entry step of a keyed workflow mode
+// concern: decide which cursor may hold a flow workflow and where its keyed mode starts
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_FLOW_KINDS } from '../../../shared/lifecycle-contract.ts'
 import type { Project } from '../project/project-read.ts'

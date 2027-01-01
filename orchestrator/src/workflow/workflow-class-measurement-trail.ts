@@ -5,6 +5,7 @@ import type { ClosedStep } from './workflow-cursor-trail.ts'
 
 export const CLASS_MEASUREMENT_STEP = 'measure-class'
 const buildSteps = new Set(['build', 'implement-fix'])
+export const isBuildStep = (slug: string): boolean => buildSteps.has(slug)
 export const CLASS_MEASUREMENT_EVIDENCE = {
   className: '--class',
   command: '--command',

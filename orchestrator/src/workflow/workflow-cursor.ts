@@ -231,7 +231,7 @@ async function closeFloorsForStep(
   )
   const outcomeDecision = decideStepOutcome(
     currentStep.slug,
-    cursorStepOutcomes(currentStep, numbered),
+    cursorStepOutcomes(currentStep, numbered, closed.filter(isClosedStep)),
     outcome,
   )
   if (outcomeDecision.action === 'refuse') throw new Error(outcomeDecision.message)

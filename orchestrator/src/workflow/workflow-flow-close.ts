@@ -17,13 +17,19 @@ const flowOutcomes: Readonly<Record<string, readonly string[]>> = {
 export function cursorStepOutcomes(
   step: Pick<CatalogueStep, 'slug' | 'outcomes'>,
   numbered: boolean,
+  closed?: readonly ClosedStep[],
 ) {
+  if (numbered && closed && step.slug === 'close-task') {
+    const unavailable = closeNeedsMergedPullRequest(numbered, closed) ? 'recorded' : 'partial'
+    return step.outcomes?.filter((outcome) => outcome !== unavailable)
+  }
   const flowOnly = Object.hasOwn(flowOutcomes, step.slug) ? flowOutcomes[step.slug] : undefined
   return numbered || !flowOnly
     ? step.outcomes
     : step.outcomes?.filter((outcome) => !flowOnly.includes(outcome))
 }
 
+/** A merge stays in the trail after the flow goes back, because the landed change stays landed. */
 function closeNeedsMergedPullRequest(numbered: boolean, closed: readonly ClosedStep[]) {
   return !numbered || closed.some(({ slug, skipped }) => slug === 'merge-pr' && !skipped)
 }
@@ -62,20 +68,25 @@ export function cursorClosingStep<Step extends CatalogueStep>(
   }
 }
 
+export const CURSOR_BODY_CONDITIONS = ['flow', 'legacy', 'merged', 'unmerged'] as const
+
+const cursorBodyBlock = new RegExp(
+  `<!-- (${CURSOR_BODY_CONDITIONS.join('|')}) -->\\n([\\s\\S]*?)\\n<!-- end -->\\n*`,
+  'g',
+)
+
 /** Step bodies may reserve a paragraph for one cursor kind or one closing path. */
 export function cursorStepBody(body: string, flow: readonly ClosedStep[] | undefined) {
   const merged = closeNeedsMergedPullRequest(flow !== undefined, flow ?? [])
-  const enabled = {
+  const enabled: Record<(typeof CURSOR_BODY_CONDITIONS)[number], boolean> = {
     flow: flow !== undefined,
     legacy: flow === undefined,
     merged,
     unmerged: !merged,
   }
   return body
-    .replace(
-      /<!-- (flow|legacy|merged|unmerged) -->\n([\s\S]*?)\n<!-- end -->\n*/g,
-      (_match, condition: keyof typeof enabled, text: string) =>
-        enabled[condition] ? `${text}\n\n` : '',
+    .replace(cursorBodyBlock, (_match, condition: keyof typeof enabled, text: string) =>
+      enabled[condition] ? `${text}\n\n` : '',
     )
     .trimEnd()
 }
@@ -85,5 +96,5 @@ export function servedOutcomeFields(
   flow: readonly ClosedStep[] | undefined,
   endsAt?: Record<string, string>,
 ): { outcomes?: string[]; endsAt?: Record<string, string> } {
-  return { outcomes: cursorStepOutcomes(step, flow !== undefined), endsAt }
+  return { outcomes: cursorStepOutcomes(step, flow !== undefined, flow), endsAt }
 }

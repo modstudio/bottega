@@ -1,32 +1,35 @@
 // concern: workflow production mirror parity
-/** Compares the production definitions the machine can serve in each member space. */
+/** Compares the production definitions the machine serves in each member space. */
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { selectedStepCatalogue } from './step-catalogue.ts'
 import { sameWorkflowTreeValue } from './workflow-tree.ts'
+import { productionWorkflows } from './workflows.ts'
 
-const MAX_PRODUCTION_DEFINITIONS = 256
 type Space = { spaceId: string; slug: string }
-type DefinitionRow = { kind: 'catalogue' | 'workflow'; slug: string; definition: string }
 
-function productionRows(database: Database, spaceId: string) {
-  return database
-    .query<DefinitionRow, [string, string, number]>(
-      `SELECT 'catalogue' AS kind, c.slug, v.definition
-       FROM step_catalogue c JOIN step_catalogue_version v ON v.catalogue_record_id = c.record_id
-       WHERE c.space_id = ? AND c.slug = 'shared' AND v.status = 'production' AND v.superseded_at IS NULL
-     UNION ALL
-     SELECT 'workflow', w.slug, v.definition
-       FROM workflow w JOIN workflow_version v ON v.workflow_record_id = w.record_id
-       WHERE w.space_id = ? AND v.status = 'production' AND v.superseded_at IS NULL
-     LIMIT ?`,
-    )
-    .all(spaceId, spaceId, MAX_PRODUCTION_DEFINITIONS + 1)
+/** The definitions one space serves, or why the local mirror cannot say. */
+function servedDefinitions(database: Database, spaceId: string) {
+  let catalogue: ReturnType<typeof selectedStepCatalogue>
+  try {
+    catalogue = selectedStepCatalogue(undefined, database, spaceId)
+  } catch (cause) {
+    return { reason: (cause as Error).message }
+  }
+  return {
+    definitions: new Map<string, unknown>([
+      ['catalogue', catalogue.definition],
+      ...productionWorkflows(database, spaceId).map(
+        ({ slug, definition }) => [slug, definition] as const,
+      ),
+    ]),
+  }
 }
 
-function definitions(rows: DefinitionRow[]) {
-  return new Map(
-    rows.map(({ kind, slug, definition }) => [`${kind} ${slug}`, JSON.parse(definition)]),
-  )
+function repairCommand(name: string) {
+  const verb = name === 'catalogue' ? 'workflow catalogue' : 'workflow'
+  const target = name === 'catalogue' ? '' : ` ${name}`
+  return `${PLATFORM_SLUG} ${verb} promote${target} <version> --space ${PLATFORM_SLUG} --reason "restore shared workflow definitions", with the version that ${PLATFORM_SLUG} ${verb} versions${target} --space ${PLATFORM_SLUG} marks as production`
 }
 
 export function workflowSpaceParity(database: Database, spaces: readonly Space[]) {
@@ -42,28 +45,22 @@ export function workflowSpaceParity(database: Database, spaces: readonly Space[]
     return finished([
       `workflow parity: not checked because membership in space ${PLATFORM_SLUG} is unavailable; run ${refresh}`,
     ])
-  const base = productionRows(database, source.spaceId)
-  if (base.length === 0 || base.length > MAX_PRODUCTION_DEFINITIONS)
-    return finished([
-      `workflow parity: space ${source.slug} not checked because its production mirror is empty or exceeds the read limit; run ${refresh}`,
-    ])
-  const expected = definitions(base)
+  const notChecked = (slug: string, reason: string) =>
+    `workflow parity: space ${slug} not checked because ${reason}; run ${refresh}`
+  const expected = servedDefinitions(database, source.spaceId)
+  if (!expected.definitions) return finished([notChecked(source.slug, expected.reason)])
   let failed = false
   const lines = spaces
     .filter(({ spaceId }) => spaceId !== source.spaceId)
     .flatMap((space) => {
-      const rows = productionRows(database, space.spaceId)
-      if (rows.length === 0 || rows.length > MAX_PRODUCTION_DEFINITIONS)
-        return [
-          `workflow parity: space ${space.slug} not checked because its production mirror is empty or exceeds the read limit; run ${refresh}`,
-        ]
-      const actual = definitions(rows)
-      return [...expected].flatMap(([name, definition]) => {
-        if (sameWorkflowTreeValue(definition, actual.get(name))) return []
+      const actual = servedDefinitions(database, space.spaceId)
+      if (!actual.definitions) return [notChecked(space.slug, actual.reason)]
+      return [...expected.definitions].flatMap(([name, definition]) => {
+        if (sameWorkflowTreeValue(definition, actual.definitions.get(name))) return []
         failed = true
-        const issue = actual.has(name) ? 'differs' : 'is missing'
+        const issue = actual.definitions.has(name) ? 'differs' : 'is missing'
         return [
-          `workflow parity: space ${space.slug} ${name} ${issue}; run ${refresh}, then ${PLATFORM_SLUG} workflow promote-tree --space ${space.slug} --reason "restore shared workflow definitions"`,
+          `workflow parity: space ${space.slug} ${name} ${issue}; run ${refresh}, and if it still ${issue}, ${repairCommand(name)}`,
         ]
       })
     })

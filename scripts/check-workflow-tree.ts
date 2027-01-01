@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { validateStepCatalogue } from '../orchestrator/src/workflow/step-catalogue.ts'
+import { CURSOR_BODY_CONDITIONS } from '../orchestrator/src/workflow/workflow-flow-close.ts'
 import type { WorkflowTreeStore } from '../orchestrator/src/workflow/workflow-tree.ts'
 import { parseWorkflowTree } from '../orchestrator/src/workflow/workflow-tree.ts'
 import { collectWorkflowTree } from '../orchestrator/src/workflow/workflow-tree-files.ts'
@@ -40,7 +41,7 @@ function dispatchProofErrors(steps: WorkflowTreeStore['steps']): string[] {
   })
 }
 
-const openingMarkers = new Set(['flow', 'legacy', 'merged', 'unmerged'])
+const openingMarkers = new Set<string>(CURSOR_BODY_CONDITIONS)
 
 function cursorMarkerIsOnOwnLine(body: string, offset: number, end: number) {
   return (offset === 0 || body[offset - 1] === '\n') && (end === body.length || body[end] === '\n')

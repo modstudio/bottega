@@ -231,10 +231,12 @@ test('workflow-history parity appends passing elapsed time', async () => {
 
 test.each([
   ['equal', [], false],
-  ['changed', ['workflow work differs'], true],
-  ['missing', ['workflow work is missing'], true],
+  ['changed', ['space alpha work differs'], true],
+  ['missing', ['space alpha work is missing'], true],
   ['extra', [], false],
   ['empty', ['space alpha not checked'], false],
+  ['no source catalogue', ['space bottega not checked'], false],
+  ['catalogue changed', ['space alpha catalogue differs'], true],
   ['no membership', ['not checked because membership'], false],
 ] as const)('production definition parity handles %s', async (scenario, expected, failed) => {
   using database = new Database(':memory:')
@@ -244,15 +246,21 @@ test.each([
     CREATE TABLE step_catalogue (record_id TEXT, space_id TEXT, slug TEXT);
     CREATE TABLE step_catalogue_version (catalogue_record_id TEXT, definition TEXT, status TEXT, superseded_at TEXT);
     INSERT INTO step_catalogue VALUES ('source-cat','source','shared');
-    INSERT INTO step_catalogue_version VALUES ('source-cat','{}','production',NULL);
+    INSERT INTO step_catalogue_version VALUES ('source-cat','{"steps":[]}','production',NULL);
     INSERT INTO workflow VALUES ('source-work','source','work');
     INSERT INTO workflow_version VALUES ('source-work','{"steps":["frame"]}','production',NULL);
   `)
   if (scenario !== 'empty')
     database.exec(`
     INSERT INTO step_catalogue VALUES ('alpha-cat','space-a','shared');
-    INSERT INTO step_catalogue_version VALUES ('alpha-cat','{}','production',NULL);
+    INSERT INTO step_catalogue_version VALUES ('alpha-cat','{"steps":[]}','production',NULL);
   `)
+  if (scenario === 'no source catalogue')
+    database.run("DELETE FROM step_catalogue WHERE record_id='source-cat'")
+  if (scenario === 'catalogue changed')
+    database.run(
+      `UPDATE step_catalogue_version SET definition='{"steps":[],"sequences":[]}' WHERE catalogue_record_id='alpha-cat'`,
+    )
   if (scenario !== 'empty' && scenario !== 'missing') {
     database.run("INSERT INTO workflow VALUES ('alpha-work','space-a','work')")
     database.run("INSERT INTO workflow_version VALUES ('alpha-work',?,'production',NULL)", [
@@ -283,8 +291,7 @@ test.each([
   const reports = lines.filter((line) => line.startsWith('workflow parity:'))
   expect(reports).toEqual(expected.map((part) => expect.stringContaining(part)))
   expect(exitCodes).toEqual(failed ? [1] : [])
-  if (failed) expect(reports[0]).toContain(`workflow promote-tree --space alpha`)
+  if (failed) expect(reports[0]).toMatch(/promote (work )?<version> --space bottega/)
   const timing = lines.find((line) => line.startsWith('workflow parity checked in'))
   expect(timing).toMatch(/checked in \d+\.\d+ ms/)
-  if (scenario === 'equal') console.log(timing)
 })

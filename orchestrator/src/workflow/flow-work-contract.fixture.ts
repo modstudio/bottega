@@ -520,6 +520,7 @@ export function flowWorkContract(project: string, withFixture: WithWorkFixture) 
   )
 
   workClosingContract(project, withFixture)
+  workKeyContract(project, withFixture)
   workChildContract(project, withFixture)
 }
 
@@ -590,8 +591,47 @@ function workClosingContract(project: string, withFixture: WithWorkFixture) {
     }))
 }
 
+function workKeyContract(project: string, withFixture: WithWorkFixture) {
+  test.each([
+    ['explore', true, 'takes no task'],
+    ['feature', false, 'needs a task'],
+  ] as const)('work refuses %s with key %p before it opens a flow', (mode, keyed, message) =>
+    withFixture(async (fixture) => {
+      const work = workFixture(fixture, project)
+      const context = keyed
+        ? work.context
+        : { ...work.context, taskRecordId: null, taskKey: undefined }
+      try {
+        await expect(
+          composeWorkflowWithCursor(
+            'work',
+            project,
+            mode,
+            keyed ? { key: work.key } : {},
+            context,
+            fixture.database,
+            {},
+            {},
+          ),
+        ).rejects.toThrow(message)
+        const { items } = await fixture.record.listLifecycleFlows(
+          { projectId: fixture.projectId, session: context.session, open: true },
+          destination,
+        )
+        expect(items).toEqual([])
+      } finally {
+        work.restore()
+      }
+    }),
+  )
+}
+
 function workChildContract(project: string, withFixture: WithWorkFixture) {
-  test.each([true, false])('work starts a child at the entry its epic covered (%p)', (covered) =>
+  test.each([
+    [true, 'feature'],
+    [false, 'feature'],
+    [true, 'epic'],
+  ] as const)('work starts a child at the entry its epic covered (%p, %s)', (covered, kind) =>
     withFixture(async (fixture) => {
       const workflowSlug = covered ? 'work' : 'alternate-work'
       const work = workFixture(fixture, project, workflowSlug)
@@ -609,7 +649,13 @@ function workChildContract(project: string, withFixture: WithWorkFixture) {
       installTaskReader({
         ...reader,
         show: async (key) => ({ task: key === child.key ? child : epic }),
-        list: async () => [epic, child],
+        list: async () => [
+          epic,
+          child,
+          ...(kind === 'epic'
+            ? [{ ...child, key: 'DEV-404', record_id: newRecordId(), parent_key: child.key }]
+            : []),
+        ],
       })
       try {
         const cursor = await work.startAt('epic', 'start', false, covered)
@@ -620,7 +666,7 @@ function workChildContract(project: string, withFixture: WithWorkFixture) {
         )
         expect(opened).toMatchObject({
           child: child.key,
-          kind: 'feature',
+          kind,
           parentFlowRecordId: null,
           parentEpic: { key: epic.key, number: cursor },
           cursor: { slug: covered ? 'start' : 'dedupe' },
