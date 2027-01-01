@@ -11,7 +11,7 @@ arguments:
   - name: worktree
     required: false
     rebind: true
-    description: The path to the change's worktree.
+    description: "The path to the change's worktree."
   - name: depth
     required: false
     description: The last release rung to reach.

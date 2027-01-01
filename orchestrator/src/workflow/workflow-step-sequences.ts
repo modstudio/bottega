@@ -174,13 +174,16 @@ export function inspectWorkflowSteps(
   }
 }
 
+const conditionForm = '{"step":"<slug>","outcome":[...]}'
+const conditionListEntryForm = `{"step":"<slug>","when":[${conditionForm}]}`
+
 function conditionalStepError(when: unknown, label: string): string | null {
   if (when === undefined) return null
   const conditions = Array.isArray(when) ? when : [when]
   if (!conditions.length) return `${label} when must be a non-empty condition list`
   for (const condition of conditions) {
     if (!isWorkflowStepCondition(condition))
-      return `${label} when must contain a step and an outcome list`
+      return `${label} when must name a step and outcomes; use ${conditionForm} or ${conditionListEntryForm}`
     if (!condition.outcome.length) return `${label} when.outcome must be non-empty`
     if (condition.outcome.some((outcome) => typeof outcome !== 'string' || !SLUG.test(outcome)))
       return `${label} when.outcome must contain only outcome slugs`
@@ -211,7 +214,7 @@ export function workflowModeStepError(value: unknown): string | null {
   const label = `step entry ${JSON.stringify(value)}`
   if (isModeStepEntry(value))
     return conditionalStepError(value.when, label) ?? endsAtEntryError(value.endsAt, label)
-  return `${label} must be a step slug, { sequence, omit? }, { step, when }, { step, endsAt }, or { step, when, endsAt }; edit the workflow mode to use one of those forms`
+  return `${label} must be a step slug or exactly {"sequence":"<slug>","omit"?:[...]}, {"step":"<slug>","when":${conditionForm}}, ${conditionListEntryForm}, { step, endsAt }, or { step, when, endsAt }; edit the workflow mode to use one of those forms`
 }
 
 function workflowReentryErrors(
