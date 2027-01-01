@@ -49,13 +49,14 @@ export function flowRecipe(project: Project, tool: ResolvedWorktreeTool, baseRef
   const database = Object.entries(recipe.prepareDatabases ?? {}).find(([, step]) => needsKey(step))
   const provision = recipe.provision?.findIndex(needsKey) ?? -1
   const name =
-    step?.phase ??
+    (step ? `${step.phase} ${step.step.name}` : null) ??
     service?.name ??
     database?.[0] ??
     (provision >= 0 ? `provision step ${provision + 1}` : null)
-  if (name)
+  const section = name ?? Object.entries(recipe).find(([, value]) => needsKey(value))?.[0]
+  if (section)
     throw new Error(
-      `recipe step ${name} uses the task key; run ${PLATFORM_SLUG} workflow task <KEY>`,
+      `recipe step ${section} uses the task key; run ${PLATFORM_SLUG} workflow task <KEY>`,
     )
   return recipe
 }

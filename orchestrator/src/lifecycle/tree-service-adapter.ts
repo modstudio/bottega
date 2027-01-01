@@ -207,11 +207,26 @@ async function activeRecordedTree(input: {
   )
 }
 
+function requireTreeServiceMachine(treeMachine: string, machine: string): void {
+  if (treeMachine !== machine)
+    throw new Error(
+      renderRefusalLine(
+        refusal(
+          'tree.service-wrong-machine',
+          `tree belongs to machine ${treeMachine}, not ${machine}`,
+          { kind: 'edit', text: `run the service start on machine ${treeMachine}` },
+        ),
+      ),
+    )
+}
+
+type LabeledTreeServiceResult = StartTreeServiceResult & { flow?: number }
+
 async function startResolvedRunTree(
   row: RunTreeRow,
   selected: readonly string[] | undefined,
   ownerSession: string,
-): Promise<StartTreeServiceResult[]> {
+): Promise<LabeledTreeServiceResult[]> {
   const snapshot = serviceSnapshot(row)
   const services = snapshot.recipe.services
   const worktree = row.worktree!
@@ -227,17 +242,9 @@ async function startResolvedRunTree(
     destination,
   })
   const machine = machineId()
-  if (matched.tree.machine !== machine)
-    throw new Error(
-      renderRefusalLine(
-        refusal(
-          'tree.service-wrong-machine',
-          `tree belongs to machine ${matched.tree.machine}, not ${machine}`,
-          { kind: 'edit', text: `run the service start on machine ${matched.tree.machine}` },
-        ),
-      ),
-    )
-  const flow = matched.change.number !== null
+  requireTreeServiceMachine(matched.tree.machine, machine)
+  const flow = row.launch_key === null && matched.change.number !== null
+  if (!flow) requireTreeServiceCliOwner(row.session_id, ownerSession)
   const ownsFlowLease =
     flow &&
     matched.change.ownerMachine === machine &&
@@ -266,7 +273,7 @@ async function startResolvedRunTree(
     const serviceAddresses = Object.values(snapshot.allocations.ports).map(
       (port) => `127.0.0.1:${port}`,
     )
-    return await startTreeServices({
+    const results = await startTreeServices({
       treeRoot: worktree,
       treeName,
       services,
@@ -289,6 +296,10 @@ async function startResolvedRunTree(
       destination,
       lifecycle,
     })
+    const flowNumber = matched.change.taskKey === null ? matched.change.number : null
+    return flowNumber === null
+      ? results
+      : results.map((result) => ({ ...result, flow: flowNumber }))
   } finally {
     if (!flow)
       await lifecycle.releaseLease(
@@ -346,7 +357,7 @@ export function requireTreeServiceCliOwner(
 export async function startTreeServicesAtPath(
   path: string,
   selected?: readonly string[],
-): Promise<StartTreeServiceResult[]> {
+): Promise<LabeledTreeServiceResult[]> {
   const row = runForTree(path)
   if (!row)
     throw new Error(
@@ -368,6 +379,13 @@ export async function startTreeServicesAtPath(
         ),
       ),
     )
-  requireTreeServiceCliOwner(row.session_id, owner)
   return startResolvedRunTree(row, selected, owner)
+}
+
+/** Start-phase services are optional for a review tree. */
+export async function startHookFlowServices(path: string, session: string): Promise<void> {
+  const row = runForTree(path)
+  if (!row?.recipe_snapshot) return
+  const snapshot = JSON.parse(row.recipe_snapshot) as RecipeSnapshot
+  if (snapshot.recipe.services?.length) await startResolvedRunTree(row, undefined, session)
 }

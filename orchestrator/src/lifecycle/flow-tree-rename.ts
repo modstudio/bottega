@@ -69,6 +69,9 @@ function renameRunRecords(database: Database, project: Project, from: string, to
       .query('UPDATE run SET minted_branch=? WHERE project_record_id=? AND minted_branch=?')
       .run(to, project.recordId, from)
     database
+      .query('UPDATE run SET branch_kept=? WHERE project_record_id=? AND branch_kept=?')
+      .run(to, project.recordId, from)
+    database
       .query(
         "UPDATE resource_claim SET allocation_key=? WHERE project_record_id=? AND kind='branch' AND allocation_key=?",
       )
@@ -103,7 +106,7 @@ export async function finishFlowTreeRename(
         if (observed.branch === from) {
           if (input.recordsOnly) return false
           refuseBranchCollision(project.path, identity.branch)
-          // branch-ref-guard: refuseBranchCollision
+          // branch-ref-guard: observeBranchRefMutation
           gitRaw(['branch', '-m', '--', from, identity.branch], identity.path)
         } else if (observed.branch !== identity.branch) {
           throw new Error(

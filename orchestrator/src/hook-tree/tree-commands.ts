@@ -18,7 +18,7 @@ export async function treeCreateCommand(
   presentation: { writePath(path: string): void; error(message: string): void },
 ): Promise<void> {
   const key = options.key
-  if (Boolean(key) === (options.cursor !== undefined))
+  if ((key !== undefined) === (options.cursor !== undefined) || key === '')
     throw new Error(
       `use exactly one of --key and --cursor; run ${PLATFORM_SLUG} tree create --name <text> --key <KEY> or pass --cursor <n>`,
     )
@@ -75,7 +75,9 @@ export async function treeStartCommand(
 ): Promise<void> {
   const { startTreeServicesAtPath } = await import('../lifecycle/tree-service-adapter.ts')
   for (const result of await startTreeServicesAtPath(path, services))
-    presentation.log(`${result.name}: ${result.status}`)
+    presentation.log(
+      `${result.flow === undefined ? '' : `flow ${result.flow} `}${result.name}: ${result.status}`,
+    )
 }
 
 export async function treeOpenCommand(

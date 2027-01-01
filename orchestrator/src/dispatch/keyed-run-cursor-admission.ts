@@ -255,6 +255,11 @@ export function decideKeyedRunCursorAdmission(
 
 function decideCursorOwnership(input: KeyedRunCursorAdmissionInput): KeyedRunCursorAdmission {
   if (input.bindingPresent && !input.rootCursorRecordId) {
+    if (input.writesRepo && !input.key)
+      return refuseTasklessWriter(
+        'the bound flow has no task and this job writes the repository',
+        `run ${PLATFORM_SLUG} workflow task <KEY>`,
+      )
     return { kind: 'allow' }
   }
 

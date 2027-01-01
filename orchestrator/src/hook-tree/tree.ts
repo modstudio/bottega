@@ -232,29 +232,32 @@ export async function createHookTree(input: HookTreeRequest) {
   const prepared = prepareHookTree(input, key)
   const session = requireChangeTreeSession('worktree')
   if (!('cursor' in input)) return provisionHookTree(input, prepared, key)
-  const { project, tool, callerCwd } = prepared
+  const { project } = prepared
   const flow = await selectHookFlow(project, input.cursor, session)
   const ready = await readyHookFlowTree(flow, project)
-  const base = ready
-    ? resolveBase(ready.path, 'HEAD')
-    : (
-        await resolveChangeTreeBase({
-          repoRoot: project.path,
-          decision: changeTreeBaseDecision({
-            explicitBase: input.base,
-            callerIsRegisteredMain: canonicalPath(callerCwd) === canonicalPath(project.path),
-            landingBranch: project.settings.trunk ?? 'main',
-          }),
-          resolve: (ref) => resolveBase(project.path, ref),
-        })
-      ).base
-  const recipe = flowRecipe(project, tool, base)
-  const tree = ready ?? (await provisionHookTree({ ...input, base }, prepared, undefined, flow))
-  if (recipe.services?.length) {
-    const { startTreeServicesAtPath } = await import('../lifecycle/tree-service-adapter.ts')
-    await startTreeServicesAtPath(tree.path)
-  }
+  const tree = ready ?? (await provisionNewHookFlow(input, prepared, flow))
+  const { startHookFlowServices } = await import('../lifecycle/tree-service-adapter.ts')
+  await startHookFlowServices(tree.path, session)
   return tree
+}
+
+async function provisionNewHookFlow(
+  input: HookTreeOptions,
+  prepared: ReturnType<typeof prepareHookTree>,
+  flow: Awaited<ReturnType<typeof selectHookFlow>>,
+) {
+  const { project, tool, callerCwd } = prepared
+  const { base } = await resolveChangeTreeBase({
+    repoRoot: project.path,
+    decision: changeTreeBaseDecision({
+      explicitBase: input.base,
+      callerIsRegisteredMain: canonicalPath(callerCwd) === canonicalPath(project.path),
+      landingBranch: project.settings.trunk ?? 'main',
+    }),
+    resolve: (ref) => resolveBase(project.path, ref),
+  })
+  flowRecipe(project, tool, base)
+  return provisionHookTree({ ...input, base }, prepared, undefined, flow)
 }
 
 async function provisionHookTree(

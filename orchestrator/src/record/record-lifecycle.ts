@@ -618,8 +618,9 @@ export class LifecycleIdempotencyKeyUsedError extends Error {
 async function advanceLifecycleStage(
   tx: SQL,
   input: LifecycleAttemptWrite,
-  current: LifecycleStage | null,
+  current: LifecycleStage | null | undefined,
 ) {
+  if (current === undefined) return
   const stage = furthestLifecycleStage(current, input.stage)
   if (stage === current) return
   await tx`
@@ -652,8 +653,7 @@ async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite) {
     throw new LifecycleAttemptTaskRequiredError()
   return {
     pinned: changes[0].workflow_version_id !== null,
-    flowProvision,
-    stage: changes[0].current_stage as LifecycleStage | null,
+    stage: flowProvision ? undefined : (change.current_stage as LifecycleStage | null),
   }
 }
 
@@ -704,7 +704,7 @@ export async function writeLifecycleAttempt(
           AND c.owner_session=${input.session} AND c.lease_until >= clock_timestamp()
         RETURNING *
       `
-      if (rows[0] && !holder.flowProvision) await advanceLifecycleStage(tx, input, holder.stage)
+      if (rows[0]) await advanceLifecycleStage(tx, input, holder.stage)
       return rows[0] ? attemptRow(rows[0] as Record<string, unknown>) : null
     }
     const current = attemptRow(existing[0] as Record<string, unknown>)
@@ -730,7 +730,7 @@ export async function writeLifecycleAttempt(
         AND c.owner_session=${input.session} AND c.lease_until >= clock_timestamp()
       RETURNING a.*
     `
-    if (rows[0] && !holder.flowProvision) await advanceLifecycleStage(tx, input, holder.stage)
+    if (rows[0]) await advanceLifecycleStage(tx, input, holder.stage)
     return rows[0] ? attemptRow(rows[0] as Record<string, unknown>) : null
   })
 }

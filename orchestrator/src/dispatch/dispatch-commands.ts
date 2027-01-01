@@ -764,19 +764,17 @@ async function prepareDispatchAdmission(
     (key, branch, report) =>
       presentation.resolveTaskBranchForDispatch(context.callerCwd, key, branch, report),
   )
+  const admitCursor = () =>
+    cursorForJob(context.resolvedFlags, presentation, binding, context.projectName, requested)
+  const tasklessWriter = requested.needs.writesRepo && context.project && !flag('key')
+  const earlyCursor = tasklessWriter ? await admitCursor() : undefined
   const verifiedTreeDestination = await presentation.admitTree?.({
     writesJob: Boolean(requested.needs.writesRepo),
     attaches: attachesExistingTree(undefined, resolvedTaskBranch?.worktree),
     project: context.project,
     key: flag('key') ?? null,
   })
-  const cursor = await cursorForJob(
-    context.resolvedFlags,
-    presentation,
-    binding,
-    context.projectName,
-    requested,
-  )
+  const cursor = earlyCursor ?? (await admitCursor())
   return { context, resolvedTaskBranch, verifiedTreeDestination, cursor }
 }
 

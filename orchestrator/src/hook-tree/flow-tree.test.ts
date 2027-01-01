@@ -10,14 +10,19 @@ import {
   gitRepository,
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
+import { installRecordApiClient } from '../../test/fixtures/record-api.ts'
+import { addRun } from '../../test/fixtures/store.ts'
+import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
 import { db } from '../database/db.ts'
 import { reconcileMachineChangeTrees } from '../lifecycle/reconciler-adapter.ts'
+import { projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
+import { claimRunChangeTree } from '../run/run-change-tree-claim.ts'
 import { seedDefinitions } from '../workflow/flow-command-contract.fixture.ts'
 import { assignFlowTask } from '../workflow/flow-task.ts'
 import { createHookTree } from './tree.ts'
-import { treeCreateCommand } from './tree-commands.ts'
+import { treeCreateCommand, treeStartCommand } from './tree-commands.ts'
 
 const session = 'flow-review-test'
 const destination = { destinationSpaceId: '' }
@@ -130,6 +135,34 @@ describe('flow review worktree', () => {
     return db().query('SELECT COUNT(*) AS count FROM run WHERE project_record_id=?').get(projectId)
   }
 
+  function addReviewService() {
+    const recipePath = `${PLATFORM_SLUG}.jsonc`
+    const document = JSON.parse(readFileSync(join(repo, recipePath), 'utf8'))
+    delete document.worktree.create
+    document.worktree.stack = 'bun'
+    document.worktree.phases = {
+      prepare: { install: [] },
+      start: {
+        services: [
+          {
+            name: 'web',
+            run: { command: 'bun', args: ['--no-env-file', 'serve.ts', '{ports.web}'] },
+            ports: ['web'],
+            ready: { tcp: 'web' },
+          },
+        ],
+      },
+    }
+    writeFileSync(join(repo, recipePath), JSON.stringify(document))
+    writeFileSync(
+      join(repo, 'serve.ts'),
+      "Bun.serve({ hostname: '127.0.0.1', port: Number(process.argv[2]), fetch: () => new Response('ready') })\n",
+    )
+    git(repo, 'add', recipePath, 'serve.ts')
+    git(repo, 'commit', '-m', 'declare review service')
+    git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+  }
+
   test('repeated creation, sweep, task assignment, and finish preserve the same tree until release', async () => {
     const flow = await open()
     const tree = await flow.create()
@@ -176,6 +209,36 @@ describe('flow review worktree', () => {
     ])
   })
 
+  test('flow services start once and stay up through assignment until release', async () => {
+    addReviewService()
+    const flow = await open()
+    try {
+      const tree = await flow.create()
+      const service = () =>
+        flow.resources().then((rows) => rows.find(({ kind }) => kind === 'service'))
+      const started = await service()
+      expect(started).toMatchObject({ name: 'web', observed: 'present' })
+      await sweep(flow.flow.id)
+      expect(await flow.create()).toEqual(tree)
+      const displayed: string[] = []
+      await treeStartCommand(tree.path, undefined, { log: (line) => displayed.push(line) })
+      expect(displayed).toEqual([`flow ${flow.flow.number} web: already running`])
+      await assign('DEV-314707')
+      expect(await service()).toEqual(started)
+      const ports = (await flow.resources()).find(({ kind }) => kind === 'ports')!.undo as {
+        start: number
+      }
+      const response = await fetch(`http://127.0.0.1:${ports.start}`, {
+        signal: AbortSignal.timeout(2000),
+      })
+      expect(await response.text()).toBe('ready')
+    } finally {
+      await flow.close()
+      await sweep(flow.flow.id)
+    }
+    expect((await flow.resources()).find(({ kind }) => kind === 'service')?.observed).toBe('absent')
+  }, 20_000)
+
   test('a branch collision refuses assignment before changing the flow or tree', async () => {
     const { store, flow, create, resources } = await open()
     const tree = await create()
@@ -187,6 +250,74 @@ describe('flow review worktree', () => {
     expect(await store.getLifecycleChange(flow.id, destination)).toEqual(change)
     expect(await resources()).toEqual(before)
     expect(git(tree.path, 'branch', '--show-current')).toBe(tree.branch)
+  })
+
+  test('adopting a flow tree finishes a rename interrupted after assignment', async () => {
+    const { store, flow, fence, create, resources } = await open()
+    const tree = await create()
+    const key = 'DEV-314705'
+    await store.assignLifecycleFlow(
+      { ...fence, id: flow.id, taskKey: key, kind: 'fix' },
+      destination,
+    )
+    const record = projectByName(project)!
+    const runId = addRun({ agent: 'fixture', job: 'hook-tree', status: 'running' })
+    installRecordApiClient(store)
+    try {
+      const claim = await claimRunChangeTree({
+        destination,
+        project: record,
+        launchKey: key,
+        callerCwd: repo,
+        repoRoot: repo,
+        tool: resolvedWorktreeTool(record),
+        existingBranch: true,
+        branchOwnerCandidate: tree.branch,
+        seed: undefined,
+        runId,
+        conversationRootId: runId,
+        runProjectId: projectId,
+        prepareBranch: () => {},
+        record: () => {},
+        recordRecipeResource: () => {
+          throw new Error('adoption must not provision resources')
+        },
+        claimRecipePort: () => {
+          throw new Error('adoption must not allocate ports')
+        },
+      })
+      await claim.clearClaim()
+      const branch = `${key}-orch-${flow.id}`
+      expect(claim.worktree).toMatchObject({ path: tree.path, branch })
+      expect(git(tree.path, 'branch', '--show-current')).toBe(branch)
+      expect((await resources()).find(({ kind }) => kind === 'tree')?.branch).toBe(branch)
+    } finally {
+      installRecordApiClient(null)
+    }
+  })
+
+  test('bare assignment retry finishes records when Git already has the new branch', async () => {
+    const { store, flow, fence, create, resources } = await open()
+    const tree = await create()
+    const key = 'DEV-314706'
+    const branch = `${key}-orch-${flow.id}`
+    await store.assignLifecycleFlow(
+      { ...fence, id: flow.id, taskKey: key, kind: 'fix' },
+      destination,
+    )
+    git(tree.path, 'branch', '-m', tree.branch, branch)
+    expect(await assign(key)).toMatchObject({
+      alreadyAssigned: true,
+      rename: expect.stringContaining(branch),
+    })
+    expect((await resources()).find(({ kind }) => kind === 'tree')?.branch).toBe(branch)
+    expect(
+      db()
+        .query(
+          "SELECT allocation_key FROM resource_claim WHERE kind='branch' AND project_record_id=?",
+        )
+        .get(projectId),
+    ).toEqual({ allocation_key: `refs/heads/${branch}` })
   })
 
   test('an interrupted assignment can release while Git still uses the flow branch', async () => {
@@ -202,6 +333,30 @@ describe('flow review worktree', () => {
     expect(git(repo, 'branch', '--list', tree.branch)).toBe('')
   })
 
+  test('a recipe step using the task key refuses before creating resources', async () => {
+    const flow = await open()
+    const recipePath = `${PLATFORM_SLUG}.jsonc`
+    writeFileSync(
+      join(repo, recipePath),
+      JSON.stringify({
+        worktree: {
+          create: [{ name: 'configure review', run: { command: 'echo', args: ['{key}'] } }],
+        },
+      }),
+    )
+    git(repo, 'add', recipePath)
+    git(repo, 'commit', '-m', 'declare key-dependent setup')
+    git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    const count = runCount()
+    const refs = git(repo, 'branch', '--list')
+    await expect(flow.create()).rejects.toThrow(
+      `recipe step create configure review uses the task key; run ${PLATFORM_SLUG} workflow task <KEY>`,
+    )
+    expect(await flow.resources()).toEqual([])
+    expect(runCount()).toEqual(count)
+    expect(git(repo, 'branch', '--list')).toBe(refs)
+  })
+
   test('a mismatched session and invalid selectors create no run or tree', async () => {
     const flow = await open('another-holder')
     const before = runCount()
@@ -214,6 +369,14 @@ describe('flow review worktree', () => {
     await expect(run({ cursor: '2.5' })).rejects.toThrow('positive flow number')
     await expect(run({ cursor: '99999' })).rejects.toThrow('no open flow')
     await expect(flow.create()).rejects.toThrow('another-holder')
+    await flow.store.assignLifecycleFlow(
+      { ...flow.fence, id: flow.flow.id, taskKey: 'DEV-314708', kind: 'fix' },
+      destination,
+    )
+    await expect(flow.create()).rejects.toThrow('--key DEV-314708')
+    addOpenCursorWorktree(db(), { project, worktree: repo })
+    const oldCursor = addOpenCursorWorktree(db(), { project, worktree: repo })
+    await expect(run({ cursor: String(oldCursor) })).rejects.toThrow('--key <KEY>')
     expect(runCount()).toEqual(before)
     expect(await flow.resources()).toEqual([])
   })

@@ -1,9 +1,10 @@
 // concern: lifecycle change binding
 /** Pure selection of the lifecycle change whose branch a caller will check out. */
 
-import type {
-  LifecycleChangeRecord,
-  RecordedChangeBranches,
+import {
+  type LifecycleChangeRecord,
+  numberedFlowBranch,
+  type RecordedChangeBranches,
 } from '../../../shared/lifecycle-contract.ts'
 import { type ChangeTreeIdentity, type ChangeTreeProject, treeIdentity } from './tree-identity.ts'
 
@@ -46,7 +47,16 @@ export function selectChangeBinding(
       ? open
           .filter((candidate) => !branchExists(branchOf(candidate)))
           .sort((left, right) => right.attempt - left.attempt)[0]
-      : open.find((candidate) => branchOf(candidate) === request.branch)
+      : open.find((candidate) => {
+          const recorded = branchOf(candidate)
+          if (recorded === request.branch) return true
+          return (
+            candidate.number !== null &&
+            candidate.taskKey !== null &&
+            recorded === numberedFlowBranch(candidate.number, candidate.id) &&
+            treeIdentity(candidate, project).branch === request.branch
+          )
+        })
   return {
     change: change ?? null,
     branch: change ? branchOf(change) : request.kind === 'existing' ? request.branch : null,
