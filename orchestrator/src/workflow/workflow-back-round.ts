@@ -38,7 +38,8 @@ export async function checkRoundReady(
   const tree = resources.find(({ kind }) => kind === 'tree')
   const args = JSON.parse(row.args) as { branch?: string; worktree?: string }
   const recordedBranch = tree?.branch ?? args.branch
-  const branch = recordedBranch ?? treeIdentity(change, projectTree).branch
+  const previous = treeIdentity(change, projectTree)
+  const branch = recordedBranch ?? previous.branch
   if (repeatsRoundBranch(change, nextId, projectTree, branch)) {
     const settings = JSON.stringify({ worktree: { branch: '{key}-orch-{id}' } })
     throw new Error(
@@ -62,9 +63,9 @@ export async function checkRoundReady(
   const left = resources
     .filter(({ observed, observedAt }) => observed !== 'absent' || observedAt === null)
     .map(({ kind, path, name, id }) => `${kind} ${path ?? name ?? id}`)
-  const path = tree?.path ?? args.worktree
-  if (path && existsSync(path)) left.push(`worktree ${path}`)
-  if (recordedBranch && observeGitRef(project.path, `refs/heads/${branch}`).outcome !== 'absent')
+  const path = tree?.path ?? args.worktree ?? previous.path
+  if (existsSync(path)) left.push(`worktree ${path}`)
+  if (observeGitRef(project.path, `refs/heads/${branch}`).outcome !== 'absent')
     left.push(`branch ${branch} has no confirmed absence`)
   if (run) left.push(`live run #${run.number}`)
   for (const { liveClaims } of claims)

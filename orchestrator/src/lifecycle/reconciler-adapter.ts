@@ -32,7 +32,7 @@ import {
   lockedChangeIds,
   lockedChangeWorktrees,
   matchesChangeSelector,
-  openTasklessTreeFinish,
+  openFlowTreeRelease,
   projectChangeRows,
   worktreeForChangeTree,
 } from './change-tree-recorded-rows.ts'
@@ -595,9 +595,14 @@ function machineReconcilerPorts(input: {
   authority: NamedTreeRule
 }): ReconcilerPorts {
   const byResource = new Map(input.rows.map((row) => [row.tree.id, row]))
+  const landedFlowPaths = new Set(
+    input.rows.filter((row) => row.landedFlow).map((row) => row.tree.path),
+  )
+  const authority = (path: string | null) =>
+    landedFlowPaths.has(path) ? 'landed' : input.authority
   return {
     runTreeHolders: (path, landed) =>
-      releaseHolders(input.initialHolders(path), passesNamedTree(input.authority, landed)),
+      releaseHolders(input.initialHolders(path), passesNamedTree(authority(path), landed)),
     listTrees: async () => input.rows,
     listClaims: async (resourceId) => {
       const row = byResource.get(resourceId)!
@@ -616,7 +621,7 @@ function machineReconcilerPorts(input: {
         machine: input.machine,
         ownerSession: input.ownerSession,
         readTreeHolders: input.readTreeHolders,
-        authority: input.authority,
+        authority: authority(candidate.tree.path),
       }),
     recordMeasure: ({ durationMs, cwdScanMs, outcomes }) => {
       tryWriteContention({
@@ -651,9 +656,7 @@ async function prepareSweepRelease(
 ): Promise<Row | undefined> {
   const { row, service, reports } = input
   if (row.change.outcome !== null) return prepareRequestedRelease(input)
-  // A release already asked for is finished even while the flow is open.
-  if (row.change.number === null || row.tree.desired === 'released') return row
-
+  if (row.change.number === null) return row
   const change = await service.get(row.change.id, row.destination)
   if (
     change.epoch !== row.change.epoch ||
@@ -661,14 +664,20 @@ async function prepareSweepRelease(
   )
     throw new Error(`${changeLabel(change)} lost its release lease`)
   const fresh = { ...row, change }
-  if (change.outcome === null) {
-    const finish = await openTasklessTreeFinish(fresh, service, beforeLease)
-    if (finish.kind === 'keep') {
-      reportOpenFlow(reports, fresh, 'keep', finish.reason)
-      return
-    }
+  const finish =
+    change.outcome === null ? await openFlowTreeRelease(fresh, service, beforeLease) : null
+  const landed = finish?.kind === 'landed' && row.tree.observed !== 'absent'
+  if (!landed && row.tree.desired === 'released') return fresh
+  const keep = finish?.kind === 'keep' ? finish.reason : null
+  if (keep || (landed && !observesLandedBranch(fresh))) {
+    reportOpenFlow(reports, fresh, 'keep', keep ?? 'its branch has no confirmed landing in Git')
+    return
   }
-  return prepareRequestedRelease({ ...input, row: fresh })
+  return prepareRequestedRelease({
+    ...input,
+    row: landed ? { ...fresh, landedFlow: true } : fresh,
+    authority: landed ? 'landed' : input.authority,
+  })
 }
 
 export async function reconcileMachineChangeTrees(input: {

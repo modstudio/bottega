@@ -939,9 +939,6 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-task-claim.ts',
     './workflow-lease-renewal.ts',
   ]),
-  module('orchestrator/src/workflow/workflow-tree-handles.ts', [
-    '../../../shared/lifecycle-contract.ts',
-  ]),
   module('orchestrator/src/workflow/workflow-cursor-worktrees.ts', [
     './flow-cursor-row.ts',
     './workflow-tree-handles.ts',

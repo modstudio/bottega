@@ -13,6 +13,7 @@ const module = (file: string, allowed: string[]): WorkflowCommandModule => ({
 
 export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/flow-back-contract.fixture.ts', [
+    './workflow-cursor-format.ts',
     '../../../shared/lifecycle-contract.ts',
     '../../../shared/record-id.ts',
     '../../test/fixtures/record-api.ts',
@@ -55,6 +56,9 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-floor-cursor-identity.ts',
     './workflow-floor.ts',
     'bun:sqlite',
+  ]),
+  module('orchestrator/src/workflow/workflow-tree-handles.ts', [
+    '../../../shared/lifecycle-contract.ts',
   ]),
   module('orchestrator/src/workflow/workflow-back-round.ts', [
     'bun:sqlite',

@@ -12,6 +12,7 @@ import { flowCursorStore } from './flow-cursor-store.ts'
 import { returnAndServeWorkflowFlow, returnWorkflowFlow } from './workflow-back.ts'
 import { awaitWorkflowRuling } from './workflow-cursor.ts'
 import { closeCursorResult } from './workflow-cursor-close.ts'
+import { workflowCursorNumberOption } from './workflow-cursor-format.ts'
 import { ruleWorkflow } from './workflow-cursor-ruling.ts'
 import { currentStepActivatedAt, lastReturnAt } from './workflow-cursor-trail.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
@@ -622,6 +623,12 @@ export function flowBackContract(env: Environment) {
   backCase(env, 'DEV-315301', 'a flow lands twice on one number', landsTwice)
   backCase(
     env,
+    'DEV-315303',
+    'flow back names landed residue and its cleanup command',
+    roundResidue,
+  )
+  backCase(
+    env,
     'DEV-314403',
     'flow back abandons or reopens obligations according to their steps',
     obligationsReopened,
@@ -744,8 +751,12 @@ async function landsTwice(fixture: Fixture, d: Database) {
     d,
   )
   expect(returned.value.to.slug).toBe('optional')
-  expect(returned.value.step.facts.workflowText).toEqual([{ stepSlug: 'first', body: 'A plan.' }])
-  expect(returned.text).toContain(`tree create --name <text> --cursor ${prior.id}`)
+  expect(returned.value.step.facts).toMatchObject({
+    workflowText: [{ stepSlug: 'first', body: 'A plan.' }],
+  })
+  expect(returned.text).toContain(
+    `tree create --name <text>${workflowCursorNumberOption(prior.id)}`,
+  )
   const first = await fixture.record.getLifecycleChange(fixture.change.id, destination)
   expect(first.outcome).toBe('done')
 
@@ -787,4 +798,35 @@ async function landsTwice(fixture: Fixture, d: Database) {
   expect(await fixture.record.getLifecycleChange(second.id, destination)).toMatchObject({
     outcome: 'done',
   })
+}
+
+async function roundResidue(fixture: Fixture, d: Database) {
+  await reachPullRequest(fixture)
+  await fixture.next()
+  await fixture.next()
+  const row = await fixture.read()
+  const run = recordedRun(fixture, d, row.created_at)
+  d.run("UPDATE run SET status='running' WHERE record_id=?", [run])
+  await expect(fixture.back('first')).rejects.toThrow(/live run.*tree ship-cleanup/)
+  d.run("UPDATE run SET status='ok' WHERE record_id=?", [run])
+
+  await fixture.record.writeLifecycleResourceIntent(
+    row.record_id,
+    {
+      session,
+      epoch: row.position.change.epoch,
+      machine: 'fixture-machine',
+      kind: 'tree',
+      path: '/fixture/landed-worktree',
+      branch: 'fixture-landed',
+      desired: 'present',
+      observed: 'present',
+    },
+    destination,
+  )
+  const before = await fixture.snapshot()
+  await expect(fixture.back('first')).rejects.toThrow(
+    /landed-worktree.*tree ship-cleanup fixture-landed/,
+  )
+  expect(await fixture.snapshot()).toEqual(before)
 }

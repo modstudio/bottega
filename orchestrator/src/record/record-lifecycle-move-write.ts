@@ -1,4 +1,3 @@
-import { roundSuccessorSql } from '../identity/lifecycle-flow-identity.ts'
 // concern: transactional writes for the lifecycle move
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -11,6 +10,7 @@ import {
 import { LIFECYCLE_OPEN_STEP_STATUSES_SQL } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
+import { roundSuccessorSql } from '../identity/lifecycle-flow-identity.ts'
 import { writeMoveChildren } from './record-lifecycle-move-children.ts'
 import {
   changedPin,
@@ -258,9 +258,10 @@ function* checkRound(change: LifecycleFlowPosition['change']) {
       ),
     )
   const resource = yield* one(
-    `SELECT kind, path, name, branch FROM lifecycle_resource WHERE change_id=?
-      AND (observed<>'absent' OR observed_at IS NULL)
-      ORDER BY CASE WHEN kind='tree' THEN 0 ELSE 1 END,id LIMIT 1`,
+    `SELECT r.kind,r.path,r.name,COALESCE(r.branch,tree.branch) AS branch FROM lifecycle_resource r
+      LEFT JOIN lifecycle_resource tree ON tree.change_id=r.change_id AND tree.kind='tree'
+      WHERE r.change_id=? AND (r.observed<>'absent' OR r.observed_at IS NULL)
+      ORDER BY CASE WHEN r.kind='tree' THEN 0 ELSE 1 END,r.id LIMIT 1`,
     change.id,
   )
   if (!resource) return

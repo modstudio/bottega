@@ -417,7 +417,9 @@ export function selectLifecycleRound<T extends Pick<LifecycleChangeRecord, 'outc
 }
 
 /** The named branch and worktree belong to a change, not to its successor. */
-export function clearLifecycleTreeArguments<T extends Record<string, unknown>>(stored: T) {
+export function clearLifecycleTreeArguments<T>(
+  stored: Readonly<Record<string, T>>,
+): Record<string, T> {
   const { branch: _branch, worktree: _worktree, ...rest } = stored
   return rest
 }
