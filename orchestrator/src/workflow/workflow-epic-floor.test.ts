@@ -50,6 +50,17 @@ test.each(['feature', 'fix', 'epic'] as const)(
   },
 )
 
+test('a flow past start, or between steps, keeps every declared floor', () => {
+  const floors = [floor('tracker-transition'), floor('descendants-closed')]
+  const change = { kind: 'feature' as const, taskKey: 'DEV-1', outcome: null }
+  const review = { stage: 'review' as const, step: 'lenses', status: 'running' as const }
+  for (const attempts of [[review], []]) {
+    const flow = { change, attempts }
+    const input = { workflow: 'plan-task', step: 'start', hasChildren: false, flow }
+    expect(selectEpicStartFloors(floors, input)).toEqual(floors)
+  }
+})
+
 test('finds unfinished descendants recursively', () => {
   const rows = [
     { key: 'DEV-2', parentKey: 'DEV-1', status: 'Done', statusCategory: 'done' },
