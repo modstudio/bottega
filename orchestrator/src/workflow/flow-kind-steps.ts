@@ -56,7 +56,7 @@ export function flowKindEntry(input: {
       `workflow "${workflow.slug}" mode "${kind}" in project ${project.name} has no step of its own after the shared ones; turn a step on with ${PLATFORM_SLUG} project set ${project.name} --settings or fix the mode`,
     )
   return {
-    step: mode.steps[0]!,
+    step,
     ordinal,
     shared: mode.steps.slice(0, ordinal),
     stepPlan: recordedStepPlan(mode, recorded ? JSON.stringify(recorded) : null) ?? null,
