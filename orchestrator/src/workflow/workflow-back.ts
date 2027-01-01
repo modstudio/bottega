@@ -1,19 +1,13 @@
 // concern: return a numbered workflow to an earlier closed step
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type {
-  LifecycleAttemptRecord,
-  LifecycleFlowMove,
-  LifecycleObligation,
-} from '../../../shared/lifecycle-contract.ts'
+import type { LifecycleAttemptRecord } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
-import {
-  openQuestionOnStep,
-  questionsForWorkflowCursor,
-} from '../question-store/question-store-read.ts'
-import { workflowStepOpen } from './flow-cursor-move.ts'
+import { openQuestionForWorkflowStep } from '../question-store/question-store-read.ts'
+import { flowCursorReturnMove } from './flow-cursor-move.ts'
 import { type FlowCursorRow, isFlowCursor } from './flow-cursor-row.ts'
 import { flowProjectClient, readFlowPosition } from './flow-cursor-store.ts'
+import { allPages } from './flow-read-store.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import { serveWorkflowAdvanceStep } from './workflow-cursor-result.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
@@ -64,7 +58,7 @@ function backTarget(row: FlowCursorRow, slug: string, attempts: readonly Lifecyc
       : `no earlier step is eligible; use ${PLATFORM_SLUG} workflow next${handle}`
     throw new Error(`${slug} ${condition}; ${remedy}`)
   }
-  return { ordinal, closed }
+  return ordinal
 }
 
 function requireOpenFlow(row: SelectableCursorRow): asserts row is FlowCursorRow {
@@ -80,58 +74,17 @@ function requireOpenFlow(row: SelectableCursorRow): asserts row is FlowCursorRow
 }
 
 async function refusePendingQuestion(row: FlowCursorRow, database: Database) {
-  const questions = await questionsForWorkflowCursor(database, row.record_id)
-  const question = openQuestionOnStep(questions, { ordinal: row.ordinal + 1, slug: row.step_slug })
+  const question = await openQuestionForWorkflowStep(database, {
+    cursorId: row.record_id,
+    cursorOrdinal: row.ordinal,
+    stepSlug: row.step_slug,
+  })
   if (row.state !== 'awaiting-ruling' && !question) return
   const number = row.question ?? question?.number
   const handle = workflowCursorReference(row.id, row.project).cli
   throw new Error(
     `flow ${row.id} waits for question ${number}; use ${PLATFORM_SLUG} workflow rule${handle} --ruling "<answer>"`,
   )
-}
-
-function backObligations(
-  obligations: readonly LifecycleObligation[],
-  newlyDropped: ReadonlySet<string>,
-  at: string,
-  reason: string,
-  ordinal: number,
-): LifecycleFlowMove['obligations'] {
-  const add: NonNullable<NonNullable<LifecycleFlowMove['obligations']>['add']> = []
-  const abandon: NonNullable<NonNullable<LifecycleFlowMove['obligations']>['abandon']> = []
-  for (const obligation of obligations) {
-    const { id, satisfiedAt, abandonedAt, stepOrdinal } = obligation
-    if (stepOrdinal >= ordinal && !satisfiedAt && !abandonedAt) {
-      abandon.push({ id, abandonedAt: at, abandonedReason: reason })
-    } else if (stepOrdinal < ordinal && newlyDropped.has(id)) {
-      const {
-        stageAttemptId: target,
-        satisfiedAt: _,
-        satisfiedStepOrdinal: _ordinal,
-        satisfiedStepSlug: _slug,
-        satisfiedEvidence: _evidence,
-        abandonedAt: _abandoned,
-        abandonedReason: _reason,
-        ...content
-      } = obligation
-      add.push({ ...content, id: newRecordId(), target, createdAt: at })
-    }
-  }
-  return { add, abandon }
-}
-
-async function readObligations(
-  { client, destination }: Awaited<ReturnType<typeof flowProjectClient>>,
-  changeId: string,
-) {
-  const obligations: LifecycleObligation[] = []
-  let after: string | undefined
-  do {
-    const page = await client.listLifecycleObligations({ changeId, after }, destination)
-    obligations.push(...page.items)
-    after = page.nextCursor ?? undefined
-  } while (after !== undefined)
-  return obligations
 }
 
 export async function returnWorkflowFlow(
@@ -157,8 +110,10 @@ export async function returnWorkflowFlow(
     )
   )
     throw new Error(`flow ${row.id} changed; rerun workflow back`)
-  const { ordinal, closed } = backTarget(row, slug, position.attempts)
-  const obligations = await readObligations({ ...selected, client, destination }, row.record_id)
+  const ordinal = backTarget(row, slug, position.attempts)
+  const obligations = await allPages((after) =>
+    client.listLifecycleObligations({ changeId: row.record_id, after }, destination),
+  )
   const held = await renewOwnedFlow(row, session, database, context.taskFlowClient)
   const at = new Date(Math.max(Date.now(), Date.parse(original.updatedAt) + 1)).toISOString()
   const event: CursorReturnedEvent = {
@@ -169,32 +124,16 @@ export async function returnWorkflowFlow(
     reason,
     callerSession: session,
   }
-  const newlyDropped = new Set(
-    closed.flatMap((step) => (step.n >= event.to.n && step.satisfied ? [step.satisfied] : [])),
+  const move = flowCursorReturnMove(
+    held,
+    event,
+    ordinal,
+    obligations.map((obligation) => ({
+      obligation,
+      reopenId: obligation.satisfiedAt ? newRecordId() : undefined,
+    })),
   )
-  const step = row.definition.steps[ordinal]!
-  const stage =
-    row.definition.steps.slice(0, ordinal).findLast((entry) => entry.lifecycle)?.lifecycle ?? 'open'
-  await client.moveLifecycleFlow(
-    row.record_id,
-    {
-      session,
-      epoch: held.position.change.epoch,
-      expect: { attemptId: original.id, updatedAt: original.updatedAt },
-      close: {
-        attemptId: original.id,
-        status: 'failed',
-        endedAt: at,
-        outputs: [...(Array.isArray(original.outputs) ? original.outputs : []), event],
-      },
-      open: {
-        ...workflowStepOpen(original.id, step, stage, row.workflow_key || null),
-        resetStage: true,
-      },
-      obligations: backObligations(obligations, newlyDropped, at, reason, event.to.n),
-    },
-    destination,
-  )
+  await client.moveLifecycleFlow(row.record_id, move, destination)
   return event
 }
 

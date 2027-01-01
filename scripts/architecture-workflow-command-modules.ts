@@ -64,6 +64,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './flow-cursor-move.ts',
     './flow-cursor-row.ts',
     './flow-cursor-store.ts',
+    './flow-read-store.ts',
     './workflow-cursor-format.ts',
     './workflow-cursor-selection.ts',
     './workflow-cursor-trail.ts',
@@ -227,6 +228,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-task-flow-write-contract.ts',
     './flow-cursor-row.ts',
     './task-flow-store-types.ts',
+    './workflow-cursor-trail.ts',
   ]),
   module('orchestrator/src/workflow/workflow-compose-flow.ts', [
     '../../../shared/brand.ts',
