@@ -50,6 +50,7 @@ import {
 import {
   requireMutableArtifactFreshness,
   requireReturnedStepFreshness,
+  returnedEvidenceRefusal,
   workflowEvidenceIsFresh,
 } from './workflow-floor-artifact-freshness.ts'
 import type { CursorIdentity } from './workflow-floor-cursor-identity.ts'
@@ -107,7 +108,7 @@ export async function gatherRuling(
   stepOrdinal: number,
   stepSlug: string,
   d: Database,
-  activatedAfterReturn?: string,
+  returnedAt?: string,
 ): Promise<ValidatedEvidence['ruling']> {
   const question = await questionForWorkflowCursorByNumber(d, cursorId, id)
   if (!question)
@@ -125,9 +126,18 @@ export async function gatherRuling(
     workflow_step_slug: question.workflow_step_slug as string | null,
   }
   const facts = questionRowToFacts(row)
+  const returnRefusal = facts.answered
+    ? returnedEvidenceRefusal(
+        'ruling',
+        facts.answeredAt,
+        returnedAt,
+        `record an answer after the return with \`${PLATFORM_SLUG} workflow rule\`, then cite the ruling`,
+      )
+    : null
   return {
     id,
-    answered: facts.answered && workflowEvidenceIsFresh(facts.answeredAt, activatedAfterReturn),
+    answered: facts.answered && !returnRefusal,
+    ...(returnRefusal ? { returnRefusal } : {}),
     answeredByOperator: facts.answeredByOperator,
     boundToCursor: true,
     boundToStep: row.workflow_step_ordinal === stepOrdinal && row.workflow_step_slug === stepSlug,
@@ -245,10 +255,10 @@ async function requireRunProofBinding(
   d: Database,
 ): Promise<void> {
   requireReturnedStepFreshness(
-    identity,
     'run',
     run.createdAt,
-    'dispatch a fresh run during this step, then cite it',
+    identity.returnedAt,
+    'dispatch a run after the return, then cite it',
   )
   await requireRunBinding(flag, run, identity, cursorId, d)
 }
@@ -325,10 +335,10 @@ async function gatherGate(
     .get(recordId)
   if (!row) throw new Error(landingGatePurposeRefusal(recordId, d, `${PLATFORM_SLUG} gate run`))
   requireReturnedStepFreshness(
-    identity,
     'gate',
     row.started_at,
-    `run ${PLATFORM_SLUG} gate run during this step, then cite it with --gate`,
+    identity.returnedAt,
+    `record a gate after the return with ${PLATFORM_SLUG} gate run, then cite it with --gate`,
   )
   const flag = `--gate ${row.number}`
   let project: string | null
@@ -467,10 +477,10 @@ async function resolveStoredArtifact(
       `${flag} does not exist; record a fresh read with \`${reviewReadRemedy({})}\` and pass its id as \`--artifact review-read:<UUID>\``,
     )
   requireReturnedStepFreshness(
-    identity,
     'review read',
     row.recorded_at,
-    `record a fresh read with ${reviewReadRemedy({})}, then cite it`,
+    identity.returnedAt,
+    `record a read after the return with ${reviewReadRemedy({})}, then cite it`,
   )
   const decision = decideReviewReadArtifact({ reviewedCommit: row.tip, branchTip })
   if (!decision.accepted) throw new Error(`${flag} ${decision.message}`)
@@ -526,10 +536,10 @@ async function resolveArtifact(
     if (!row) throw new Error(`${unresolvedFlag} does not exist`)
     const flag = `--artifact ${ref.kind}:${row.number}`
     requireReturnedStepFreshness(
-      identity,
       'command',
       row.created_at,
-      `record a fresh command with workflow ${ref.kind}, then cite it`,
+      identity.returnedAt,
+      `record a command after the return with workflow ${ref.kind}, then cite it`,
     )
     if (row.kind !== ref.kind) throw new Error(`${flag} is recorded as ${row.kind}:${row.number}`)
     requireCommandArtifactCheckout(
@@ -836,8 +846,9 @@ async function gatherArtifactEntry(
           input.identity.project,
           input.identity.stepActivatedAt,
           input.identity.workflowKey,
-          !input.identity.returnedAt && floorsIncludeTaskOpenWithNotes(input.floors),
+          floorsIncludeTaskOpenWithNotes(input.floors),
           ports,
+          input.identity.returnedAt,
         )
       : undefined
   const entry: ValidatedArtifactEvidence = {
@@ -898,9 +909,8 @@ export async function gatherValidatedEvidenceBase(
   const { review, run, satisfies } = evidence
   const ruling = positiveEvidenceId(evidence.ruling, '--ruling')
   const gateRecordId = resolveOfferedGate(d, evidence.gate)
-  const freshGateFrom = identity.returnedAt ? identity.stepActivatedAt : undefined
   if (hasGateFloor(floors)) {
-    const n = gatherPassingGateForTree(tree, d, freshGateFrom)
+    const n = gatherPassingGateForTree(tree, d, identity.returnedAt)
     gathered.passingGateForTree = n == null ? n : { number: n }
   }
   if (ruling)
@@ -910,7 +920,7 @@ export async function gatherValidatedEvidenceBase(
       input.stepOrdinal,
       input.stepSlug,
       d,
-      freshGateFrom,
+      identity.returnedAt,
     )
   if (review) gathered.review = gatherReview(resolveReviewIdentifier(d, review), input.identity, d)
   if (gateRecordId)

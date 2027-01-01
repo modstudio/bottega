@@ -1,15 +1,14 @@
 // concern: workflows
-/** Decides whether mutable recorded evidence changed during the active workflow step. */
+/** Checks recorded evidence against its applicable workflow time boundary. */
 
 import { createdAfterStepActivation } from './workflow-cursor-trail.ts'
 
 export function workflowEvidenceIsFresh(
   writtenAt: string | null | undefined,
-  stepActivatedAt: string | undefined,
+  baseTime: string | undefined,
 ): boolean {
   return (
-    stepActivatedAt === undefined ||
-    Boolean(writtenAt && createdAfterStepActivation(writtenAt, stepActivatedAt))
+    baseTime === undefined || Boolean(writtenAt && createdAfterStepActivation(writtenAt, baseTime))
   )
 }
 
@@ -19,6 +18,7 @@ export type MutableArtifactKind =
   | 'review read'
   | 'review'
   | 'run'
+  | 'ruling'
   | 'doc'
   | 'task'
   | 'task comment'
@@ -83,12 +83,22 @@ export function requireAttachedTextFreshness(
     requireMutableArtifactFreshness('attached text', attachment.writtenAt, stepActivatedAt)
 }
 
-export function requireReturnedStepFreshness(
-  identity: { returnedAt?: string; stepActivatedAt: string },
+export function returnedEvidenceRefusal(
   kind: MutableArtifactKind,
-  writtenAt: string | null,
+  writtenAt: string | null | undefined,
+  returnedAt: string | undefined,
+  remedy: string,
+): string | null {
+  if (workflowEvidenceIsFresh(writtenAt, returnedAt)) return null
+  return `${kind} record time is ${writtenAt ?? 'unavailable'}, before the return at ${returnedAt}; ${remedy}`
+}
+
+export function requireReturnedStepFreshness(
+  kind: MutableArtifactKind,
+  writtenAt: string | null | undefined,
+  returnedAt: string | undefined,
   remedy: string,
 ): void {
-  if (identity.returnedAt)
-    requireMutableArtifactFreshness(kind, writtenAt, identity.stepActivatedAt, remedy)
+  const refusal = returnedEvidenceRefusal(kind, writtenAt, returnedAt, remedy)
+  if (refusal) throw new Error(refusal)
 }

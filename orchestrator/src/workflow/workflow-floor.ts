@@ -123,6 +123,7 @@ export type ValidatedEvidence = {
     boundToCursor: boolean
     boundToStep: boolean
     answeredAt?: string | null
+    returnRefusal?: string
   }
   review?: {
     recordId: string
@@ -706,14 +707,9 @@ function floorUnmetMessage(
     if (unfinished.length)
       return `floor descendants-closed is unmet; unfinished descendants: ${unfinished.map((task) => `${task.key} (${task.status ?? task.statusCategory ?? 'unset'})`).join(', ')}; finish or drop them, move the epic to done, then pass --task <KEY>`
   }
-  if (isOperatorRulingFloor(floor))
-    return operatorRulingRemedy(
-      evidence.stepQuestion,
-      evidence.ruling?.id,
-      freshRulingAfter,
-      evidence.strandedQuestionRemedy,
-      evidence.newerUserAnswer,
-    )
+  if (floor.kind === 'ruling' && evidence.ruling?.returnRefusal)
+    return evidence.ruling.returnRefusal
+  if (isOperatorRulingFloor(floor)) return operatorRulingRemedy(evidence, freshRulingAfter)
   if (floor.kind === 'command-exit' && floor.commandEvidence === 'gate')
     return gateFloorRefusal(
       evidence.tree ?? { project: 'this project', worktree: null, commit: null },
@@ -721,7 +717,10 @@ function floorUnmetMessage(
       evidence.gate !== undefined,
     )
   const pullRequest = artifactUnmetMessage(floor, evidence, classMeasured)
-  if (pullRequest) return pullRequest
+  return pullRequest ?? genericFloorUnmetMessage(floor, evidence)
+}
+
+function genericFloorUnmetMessage(floor: Floor, evidence: ValidatedEvidence): string {
   const existing =
     `floor ${floor.kind} is unmet; pass ${closingFlagsForFloor(floor)}` +
     (floor.kind === 'command-exit'
@@ -794,13 +793,7 @@ function operatorRulingBindingRefusal(
     evidence.ruling.boundToCursor &&
     evidence.ruling.boundToStep
     ? null
-    : operatorRulingRemedy(
-        evidence.stepQuestion,
-        evidence.ruling.id,
-        freshRulingAfter,
-        evidence.strandedQuestionRemedy,
-        evidence.newerUserAnswer,
-      )
+    : operatorRulingRemedy(evidence, freshRulingAfter)
 }
 
 function unfinishedReviewRefusal(floors: Floor[], evidence: ValidatedEvidence): string | null {

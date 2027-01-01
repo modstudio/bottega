@@ -226,14 +226,7 @@ async function decideFloorsForCursor(
   validated.className = evidence.className
   if (evidenceFloors.some(({ kind }) => kind === 'descendants-closed'))
     validated.descendants = descendantTaskFacts(row.workflow_key, taskRows)
-  attachRunObligationEvidence(
-    validated,
-    row,
-    step,
-    stepActivatedAt,
-    database,
-    returnedAt !== undefined,
-  )
+  attachRunObligationEvidence(validated, row, step, stepActivatedAt, database, returnedAt)
   validated.metDispatchWaiverFacts = [...waiver.facts, ...built.facts]
   if (selfRulingId !== undefined)
     validated.ruling = {
@@ -309,7 +302,7 @@ function attachRunObligationEvidence(
   step: StepRunObligation,
   stepActivatedAt: string,
   database: Database,
-  returned: boolean,
+  returnedAt?: string,
 ): void {
   if (step.dispatch === 'required') {
     evidence.dispatchRuns = gatherWorkflowRunChains(
@@ -319,7 +312,7 @@ function attachRunObligationEvidence(
       'binding',
       row.step_slug,
       stepActivatedAt,
-      returned,
+      returnedAt,
     )
     if (isApplyFindingsStep(step)) {
       evidence.earlierStepRuns = gatherEarlierStepWorkflowRunChains(
@@ -328,6 +321,7 @@ function attachRunObligationEvidence(
         row.step_slug,
         stepActivatedAt,
         database,
+        returnedAt,
       )
       evidence.landedEarlierStepRuns = gatherLandedEarlierStepWorkflowRunChains(
         evidence.earlierStepRuns,
@@ -343,6 +337,6 @@ function attachRunObligationEvidence(
       'declared-job',
       undefined,
       stepActivatedAt,
-      returned,
+      returnedAt,
     )
 }

@@ -14,12 +14,17 @@ export type StepQuestionFact = {
 export type NewerUserAnswer = { id: number; stepSlug: string }
 
 export function operatorRulingRemedy(
-  question: StepQuestionFact | undefined,
-  suppliedRuling?: number,
+  evidence: {
+    stepQuestion?: StepQuestionFact
+    ruling?: { id: number; returnRefusal?: string }
+    strandedQuestionRemedy?: string
+    newerUserAnswer?: NewerUserAnswer
+  },
   freshRulingAfter?: string,
-  strandedQuestionRemedy?: string,
-  newerUserAnswer?: NewerUserAnswer,
 ): string {
+  if (evidence.ruling?.returnRefusal) return evidence.ruling.returnRefusal
+  const { stepQuestion: question, strandedQuestionRemedy, newerUserAnswer } = evidence
+  const suppliedRuling = evidence.ruling?.id
   if (!question)
     return missingOperatorQuestionRemedy(suppliedRuling, strandedQuestionRemedy, newerUserAnswer)
   if (question.state === 'closed')

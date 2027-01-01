@@ -6,7 +6,7 @@ import { readMergedBranchLandingPrNumbers } from '../branch/branch-landing-recor
 import { PENDING_SCORE_WHERE } from '../evidence/pending-score-sql.ts'
 import { resolveLocalRun } from '../identity/identity-local-run.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
-import { createdAfterStepActivation } from './workflow-cursor-trail.ts'
+import { workflowEvidenceIsFresh } from './workflow-floor-artifact-freshness.ts'
 import type {
   EarlierStepRunEvidence,
   LandedEarlierStepRunEvidence,
@@ -20,7 +20,7 @@ function dispatchCreditedTurn(
 ): boolean {
   return (
     turn.stepSlug === currentStepSlug ||
-    (stepActivatedAt !== undefined && createdAfterStepActivation(turn.startedAt, stepActivatedAt))
+    (stepActivatedAt !== undefined && workflowEvidenceIsFresh(turn.startedAt, stepActivatedAt))
   )
 }
 
@@ -31,7 +31,7 @@ export function gatherWorkflowRunChains(
   continuationCredit: 'binding' | 'declared-job',
   stepSlug?: string,
   stepActivatedAt?: string,
-  returned = false,
+  returnedAt?: string,
 ): WorkflowRunChainEvidence[] {
   if (!jobs.length) return []
   const jobPlaceholders = jobs.map(() => '?').join(',')
@@ -53,7 +53,7 @@ export function gatherWorkflowRunChains(
     bindingRows
       .filter(
         (row) =>
-          (!returned || createdAfterStepActivation(row.started_at, stepActivatedAt!)) &&
+          workflowEvidenceIsFresh(row.started_at, returnedAt) &&
           (stepSlug === undefined ||
             dispatchCreditedTurn(
               { stepSlug: row.step_slug, startedAt: row.started_at },
@@ -101,6 +101,7 @@ export function gatherEarlierStepWorkflowRunChains(
   currentStepSlug: string,
   stepActivatedAt: string,
   database: Database,
+  returnedAt?: string,
 ): EarlierStepRunEvidence[] {
   if (!jobs.length) return []
   const jobPlaceholders = jobs.map(() => '?').join(',')
@@ -115,6 +116,7 @@ export function gatherEarlierStepWorkflowRunChains(
         ORDER BY root.number,bound.turn DESC,bound.number DESC`,
     )
     .all(...jobs, cursorRecordId)
+    .filter((row) => workflowEvidenceIsFresh(row.created_at, returnedAt))
   const gathered: EarlierStepRunEvidence[] = []
   const seen = new Set<number>()
   const creditedByDispatch = new Set(

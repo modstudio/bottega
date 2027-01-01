@@ -425,7 +425,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../evidence/pending-score-sql.ts',
     '../identity/identity-local-run.ts',
     '../run/run-status.ts',
-    './workflow-cursor-trail.ts',
+    './workflow-floor-artifact-freshness.ts',
     './workflow-run-obligation.ts',
   ]),
   module('orchestrator/src/workflow/workflow-dispatch-waiver-evidence.ts', [

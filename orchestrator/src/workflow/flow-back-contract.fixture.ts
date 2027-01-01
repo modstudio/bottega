@@ -380,18 +380,39 @@ function recordedGate(d: Database, run: string, at: string) {
   return id
 }
 
+async function advanceAfterReturn(fixture: Fixture, at: string) {
+  const text = await fixture.attach(at)
+  await Bun.sleep(2)
+  expect(await fixture.next('continue', `attached-text:${text}`)).toMatchObject({
+    stepSlug: 'optional',
+  })
+  expect(currentStepActivatedAt(await fixture.read(), 'flow') > at).toBe(true)
+}
+
 async function timedRunAndGateProof(fixture: Fixture, d: Database) {
   const old = (await fixture.read()).created_at
   const oldRun = recordedRun(fixture, d, old)
   const oldGate = recordedGate(d, oldRun, old)
   await reachPullRequest(fixture)
   const { at } = await fixture.back('first')
-  await expect(gatherReturnedProof(fixture, d, { run: oldRun })).rejects.toThrow('run record time')
+  const run = recordedRun(fixture, d, at)
+  await advanceAfterReturn(fixture, at)
+  await expect(gatherReturnedProof(fixture, d, { run: oldRun })).rejects.toThrow(
+    `before the return at ${at}`,
+  )
   await expect(gatherReturnedProof(fixture, d, { gate: oldGate })).rejects.toThrow(
-    'gate record time',
+    `before the return at ${at}`,
   )
   expect(
-    gatherWorkflowRunChains(fixture.change.id, ['implement'], d, 'binding', 'first', at, true),
+    gatherWorkflowRunChains(
+      fixture.change.id,
+      ['implement'],
+      d,
+      'binding',
+      'optional',
+      currentStepActivatedAt(await fixture.read(), 'flow'),
+      at,
+    ),
   ).toEqual([])
   const floor = {
     kind: 'command-exit',
@@ -403,7 +424,6 @@ async function timedRunAndGateProof(fixture: Fixture, d: Database) {
     operatorRuling: false,
   } as const
   expect((await gatherReturnedProof(fixture, d, {}, {}, [floor])).passingGateForTree).toBeNull()
-  const run = recordedRun(fixture, d, at)
   const gate = recordedGate(d, oldRun, at)
   expect((await gatherReturnedProof(fixture, d, {}, {}, [floor])).passingGateForTree).toEqual(
     d
@@ -415,7 +435,15 @@ async function timedRunAndGateProof(fixture: Fixture, d: Database) {
     gate: { recordId: gate, finished: true },
   })
   expect(
-    gatherWorkflowRunChains(fixture.change.id, ['implement'], d, 'binding', 'first', at, true),
+    gatherWorkflowRunChains(
+      fixture.change.id,
+      ['implement'],
+      d,
+      'declared-job',
+      undefined,
+      undefined,
+      at,
+    ),
   ).toEqual([expect.objectContaining({ job: 'implement', terminal: true })])
 }
 
@@ -441,12 +469,15 @@ async function timedCommandAndReadProof(fixture: Fixture, d: Database) {
   const old = (await fixture.read()).created_at
   await reachPullRequest(fixture)
   const { at } = await fixture.back('first')
-  for (const kind of ['exec', 'probe', 'review-read'] as const) {
+  const kinds = ['exec', 'probe', 'review-read'] as const
+  const fresh = kinds.map((kind) => timedArtifact(d, kind, at))
+  await advanceAfterReturn(fixture, at)
+  for (const [i, kind] of kinds.entries()) {
     await expect(
       gatherReturnedProof(fixture, d, { artifacts: [timedArtifact(d, kind, old)] }),
-    ).rejects.toThrow('before step activation')
+    ).rejects.toThrow(`before the return at ${at}`)
     await expect(
-      gatherReturnedProof(fixture, d, { artifacts: [timedArtifact(d, kind, at)] }),
+      gatherReturnedProof(fixture, d, { artifacts: [fresh[i]!] }),
     ).resolves.toMatchObject({ artifacts: [{ artifact: { exists: true } }] })
   }
 }
@@ -455,11 +486,14 @@ async function timedRulingProof(fixture: Fixture, d: Database) {
   const previous = await fixture.ask()
   await fixture.rule()
   await reachPullRequest(fixture)
-  await fixture.back('first')
+  const { at } = await fixture.back('first')
   await expect(
     gatherReturnedProof(fixture, d, { ruling: previous.questionId }),
   ).resolves.toMatchObject({
-    ruling: { answered: false },
+    ruling: {
+      answered: false,
+      returnRefusal: expect.stringContaining(`before the return at ${at}`),
+    },
   })
   const fresh = await fixture.ask()
   await fixture.rule()
@@ -492,14 +526,15 @@ async function timedReviewAndNoteProof(fixture: Fixture, d: Database) {
   const run = recordedRun(fixture, d, old)
   const review = timedTriage(d, run, old)
   await reachPullRequest(fixture)
-  const returned = await fixture.back('first')
-  await expect(gatherReturnedProof(fixture, d, { review })).rejects.toThrow('review record time')
-  const fresh = new Date(Date.parse(returned.at) + 1).toISOString()
-  await expect(
-    gatherReturnedProof(fixture, d, {
-      review: timedTriage(d, recordedRun(fixture, d, fresh), fresh),
-    }),
-  ).resolves.toMatchObject({ review: { allFindingsDisposed: true, allLensesGraded: true } })
+  const { at: fresh } = await fixture.back('first')
+  const freshReview = timedTriage(d, recordedRun(fixture, d, fresh), fresh)
+  await advanceAfterReturn(fixture, fresh)
+  await expect(gatherReturnedProof(fixture, d, { review })).rejects.toThrow(
+    `before the return at ${fresh}`,
+  )
+  await expect(gatherReturnedProof(fixture, d, { review: freshReview })).resolves.toMatchObject({
+    review: { allFindingsDisposed: true, allLensesGraded: true },
+  })
   const recordId = newRecordId()
   const note = (writtenAt: string) =>
     gatherReturnedProof(
@@ -526,7 +561,7 @@ async function timedReviewAndNoteProof(fixture: Fixture, d: Database) {
         },
       ],
     )
-  await expect(note(old)).rejects.toThrow('note record time')
+  await expect(note(old)).rejects.toThrow(`before the return at ${fresh}`)
   await expect(note(fresh)).resolves.toMatchObject({ notes: [{ recordId, writtenAt: fresh }] })
 }
 
