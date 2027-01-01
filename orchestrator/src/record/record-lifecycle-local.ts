@@ -31,7 +31,7 @@ import {
 import { pageRecordItems } from './record-cursor.ts'
 import { lifecycleInput as schema } from './record-lifecycle-input.ts'
 import { localLifecycleChildWrites } from './record-lifecycle-local-children.ts'
-import { localLifecycleMoves } from './record-lifecycle-local-move.ts'
+import { localLifecycleMoves, moveAssignedLocalFlow } from './record-lifecycle-local-move.ts'
 import {
   localLifecycleChange,
   localLifecycleFlowChange,
@@ -42,6 +42,7 @@ import {
 } from './record-lifecycle-local-support.ts'
 import {
   lifecycleInvalid as invalid,
+  LifecycleMoveRefusal,
   lifecycleRefusal as refusal,
 } from './record-lifecycle-refusal.ts'
 import {
@@ -142,30 +143,42 @@ function localLifecycleFlowWrites(
     openLifecycleFlow: (input) => openLocalLifecycleFlow(database, input),
     async assignLifecycleFlow(input) {
       const id = localLifecycleId(input.id, invalid.assignment)
-      const { session, epoch, taskKey, kind } = parse(schema.assignment, input, invalid.assignment)
-      return write((now) => {
-        const row = change(id)
-        if (
-          !row ||
-          row.number === null ||
-          row.outcome !== null ||
-          row.taskKey !== null ||
-          row.currentStage !== 'explore' ||
-          row.ownerSession !== session ||
-          row.epoch !== epoch ||
-          row.leaseUntil === null ||
-          row.leaseUntil < now
-        )
-          return flowConflict(input.id)
-        refuseLocalCursor(database, row.projectId, taskKey)
-        refuseLocalFlow(database, row.projectId, taskKey)
-        database
-          .query(`
+      const { session, epoch, taskKey, kind, move } = parse(
+        schema.assignment,
+        input,
+        invalid.assignment,
+      )
+      try {
+        return write((now) => {
+          const row = change(id)
+          if (
+            !row ||
+            row.number === null ||
+            row.outcome !== null ||
+            row.taskKey !== null ||
+            row.currentStage !== 'explore' ||
+            row.ownerSession !== session ||
+            row.epoch !== epoch ||
+            row.leaseUntil === null ||
+            row.leaseUntil < now
+          )
+            return flowConflict(input.id)
+          refuseLocalCursor(database, row.projectId, taskKey)
+          refuseLocalFlow(database, row.projectId, taskKey)
+          database
+            .query(`
           UPDATE lifecycle_change SET task_key=?,kind=?,current_stage='open',attempt=?,updated_at=? WHERE id=?
         `)
-          .run(taskKey, kind, nextAttempt(row.projectId, taskKey), now, id)
-        return change(id)!
-      })
+            .run(taskKey, kind, nextAttempt(row.projectId, taskKey), now, id)
+          if (move)
+            return moveAssignedLocalFlow(database, { id, session, epoch, taskKey, kind, move }, now)
+              .change
+          return change(id)!
+        })
+      } catch (error) {
+        if (error instanceof LifecycleMoveRefusal) return localLifecycleRefusal(error.response)
+        throw error
+      }
     },
     async makeLifecycleFlowCurrent(input) {
       const id = localLifecycleId(input.id, invalid.current)

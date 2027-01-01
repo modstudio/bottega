@@ -3,6 +3,7 @@ import type { Database } from 'bun:sqlite'
 import { isDeepStrictEqual } from 'node:util'
 import type {
   LifecycleAttemptRecord,
+  LifecycleFlowMove,
   LifecycleFlowPin,
   LifecycleFlowPosition,
 } from '../../../shared/lifecycle-contract.ts'
@@ -116,6 +117,7 @@ export function flowCursorStore(
       change: Pick<Change, 'id' | 'number' | 'ownerSession' | 'epoch' | 'currentStage' | 'taskKey'>,
       pin: LifecycleFlowPin,
       first: PinnedFlowDefinition['steps'][number],
+      outputs?: NonNullable<LifecycleFlowMove['open']>['outputs'],
     ) {
       if (!change.ownerSession) throw new Error(`flow ${change.number} has no lease owner`)
       return client.moveLifecycleFlow(
@@ -124,7 +126,10 @@ export function flowCursorStore(
           session: change.ownerSession,
           epoch: change.epoch,
           pin,
-          open: workflowStepOpen(change.id, first, change.currentStage, change.taskKey),
+          open: {
+            ...workflowStepOpen(change.id, first, change.currentStage, change.taskKey),
+            outputs,
+          },
         },
         destination,
       )

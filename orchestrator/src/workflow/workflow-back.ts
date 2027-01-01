@@ -3,10 +3,10 @@ import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleAttemptRecord } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { openQuestionForWorkflowStep } from '../question-store/question-store-read.ts'
 import { flowCursorReturnMove } from './flow-cursor-move.ts'
 import { type FlowCursorRow, flowCursorRow, isFlowCursor } from './flow-cursor-row.ts'
 import { flowProjectClient, readFlowPosition } from './flow-cursor-store.ts'
+import { refusePendingQuestion } from './flow-pending-question.ts'
 import { allPages } from './flow-read-store.ts'
 import { checkRoundReady } from './workflow-back-round.ts'
 import { workflowCursorNumberOption, workflowCursorReference } from './workflow-cursor-format.ts'
@@ -70,20 +70,6 @@ function requireOpenFlow(row: SelectableCursorRow): asserts row is FlowCursorRow
     throw new Error(
       `flow ${row.id} is ${row.position.change.outcome ?? (row.state === 'done' ? 'finished' : 'abandoned')}; use ${PLATFORM_SLUG} workflow compose to start a flow`,
     )
-}
-
-async function refusePendingQuestion(row: FlowCursorRow, database: Database) {
-  const question = await openQuestionForWorkflowStep(database, {
-    cursorId: row.record_id,
-    cursorOrdinal: row.ordinal,
-    stepSlug: row.step_slug,
-  })
-  if (row.state !== 'awaiting-ruling' && !question) return
-  const number = row.question ?? question?.number
-  const handle = workflowCursorReference(row.id, row.project).cli
-  throw new Error(
-    `flow ${row.id} waits for question ${number}; use ${PLATFORM_SLUG} workflow rule${handle} --ruling "<answer>"`,
-  )
 }
 
 export async function returnWorkflowFlow(

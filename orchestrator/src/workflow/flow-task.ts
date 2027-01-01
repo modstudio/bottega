@@ -5,10 +5,17 @@ import type { LifecycleFlowAssign } from '../../../shared/lifecycle-contract.ts'
 import { finishFlowTreeRename, precheckFlowTreeBranch } from '../lifecycle/flow-tree-rename.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { openProjectFlowRows } from './current-flow.ts'
+import { workflowStepOpen } from './flow-cursor-move.ts'
+import { flowCursorRow } from './flow-cursor-row.ts'
 import { flowProjectClient } from './flow-cursor-store.ts'
+import { flowKindEntry, skippedForTask } from './flow-kind-steps.ts'
+import { refusePendingQuestion } from './flow-pending-question.ts'
+import { listedPinnedDefinition } from './flow-read-store.ts'
 import type { TaskFlowListedStageRow } from './task-flow-store-types.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
+import { type CursorTrailEntry, effectiveClosedSteps } from './workflow-cursor-trail.ts'
 import { renewOwnedFlow } from './workflow-lease-renewal.ts'
+import type { StepPlan } from './workflow-step-plan.ts'
 import { followTaskCursorClaimWithWarning } from './workflow-task-claim.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from './workflow-task-reference.ts'
 
@@ -147,6 +154,67 @@ async function refuseUnlistedFlow(
   } while (after !== undefined)
 }
 
+async function assignmentMove(
+  row: Flow,
+  key: string,
+  kind: Assignment['kind'],
+  project: Awaited<ReturnType<typeof flowProjectClient>>['project'],
+  database: Database,
+): Promise<LifecycleFlowAssign['move']> {
+  const { change, attempts } = row.listed_flow
+  const { workflowVersionId, catalogueVersionId } = change
+  if (!workflowVersionId || !catalogueVersionId) return undefined
+  const entry = flowKindEntry({
+    workflowVersionId,
+    catalogueVersionId,
+    kind,
+    project,
+    database,
+    recorded: change.stepPlan as StepPlan | null,
+  })
+  if (!entry?.ordinal) return undefined
+  const definition = listedPinnedDefinition(change, project.name, database)!
+  const cursor = flowCursorRow(
+    change,
+    attempts,
+    { project: project.name, taskRecordId: null },
+    definition,
+  )!
+  await refusePendingQuestion(cursor, database)
+  const attempt = cursor.position.attempt!
+  const at = new Date(Math.max(Date.now(), Date.parse(attempt.updatedAt) + 1)).toISOString()
+  const closed = new Set(
+    effectiveClosedSteps(JSON.parse(cursor.closed) as CursorTrailEntry[]).map(({ slug }) => slug),
+  )
+  const skipped = entry.shared.flatMap((step, ordinal) =>
+    step.slug === cursor.step_slug || !closed.has(step.slug)
+      ? [skippedForTask(step, ordinal, key, at)]
+      : [],
+  )
+  if (!entry.shared.some(({ slug }) => slug === cursor.step_slug))
+    skipped.push(skippedForTask({ slug: cursor.step_slug }, cursor.ordinal, key, at))
+  return {
+    expect: { attemptId: attempt.id, updatedAt: attempt.updatedAt },
+    pin: {
+      mode: kind,
+      workflowVersionId,
+      catalogueVersionId,
+      arguments: {
+        ...(change.arguments as Record<string, unknown>),
+        ...(entry.declaresKey ? { key } : {}),
+      },
+      stepPlan: entry.stepPlan,
+    },
+    close: {
+      attemptId: attempt.id,
+      status: 'done',
+      endedAt: at,
+      outputs: [...(Array.isArray(attempt.outputs) ? attempt.outputs : []), ...skipped],
+    },
+    open: workflowStepOpen(attempt.id, entry.step, 'open', key),
+  }
+}
+
 export async function assignFlowTask(input: Assignment) {
   const { session, project, database, kind } = input
   if (!session)
@@ -175,6 +243,9 @@ export async function assignFlowTask(input: Assignment) {
     service: lifecycleService(client),
     destination,
   }
+  const move = alreadyAssigned
+    ? undefined
+    : await assignmentMove(row, key, kind, target.project, database)
   if (!alreadyAssigned) await precheckFlowTreeBranch(tree, key)
   let notice: string | undefined
   // The listed row carries the hosted project name; this machine may register another.
@@ -191,6 +262,7 @@ export async function assignFlowTask(input: Assignment) {
         epoch: held.listed_flow.change.epoch,
         taskKey: key,
         kind,
+        move,
       },
       destination,
     )
@@ -201,6 +273,7 @@ export async function assignFlowTask(input: Assignment) {
     cursor: row.id,
     key,
     alreadyAssigned,
+    ...(move?.open ? { step: move.open.step } : {}),
     ...(notice ? { notice } : {}),
     warning: await followTaskCursorClaimWithWarning({
       project,

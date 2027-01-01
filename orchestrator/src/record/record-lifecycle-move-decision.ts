@@ -63,10 +63,10 @@ function transition(input: LifecycleFlowMove, attempt: Attempt): Patch {
   }
 }
 
-/** The pin a move stores, or null when it changes nothing. Only the first pin sets the mode. */
-export function changedPin(change: Change, pin: LifecycleFlowMove['pin']) {
+/** The pin a move stores, or null when it changes nothing. Only the first pin or task assignment sets the mode. */
+export function changedPin(change: Change, pin: LifecycleFlowMove['pin'], assigning: boolean) {
   if (!pin) return null
-  const mode = change.workflowVersionId ? change.mode : (pin.mode ?? change.mode)
+  const mode = change.workflowVersionId && !assigning ? change.mode : (pin.mode ?? change.mode)
   const stored = {
     mode: change.mode,
     workflowVersionId: change.workflowVersionId,
@@ -130,6 +130,7 @@ export function decideLifecycleMove(
   change: Change,
   input: LifecycleFlowMove,
   attempts: { current: Attempt | null; keyed: Attempt | null; named: Attempt | null },
+  pin: ReturnType<typeof changedPin>,
 ) {
   const open = change.workflowVersionId ? attempts.current : null
   const { named } = attempts
@@ -138,21 +139,24 @@ export function decideLifecycleMove(
   const repeatedOpen = isRepeatedOpen(change, input, attempts.keyed)
   const patch = namedPatch(change, input, named)
   if (repeatedOpen) {
-    if ((input.close && (!named || !patch || !same(named, patch))) || changedPin(change, input.pin))
-      stale(change)
+    if ((input.close && (!named || !patch || !same(named, patch))) || pin) stale(change)
     return { repeat: true as const, open }
   }
-  if (!input.open && named && patch && same(named, patch) && !changedPin(change, input.pin)) {
+  if (!input.open && named && patch && same(named, patch) && !pin) {
     if (!input.record || open?.id === named.id) return { repeat: true as const, open }
   }
-  if (isRepeatedPin(input, change, patch)) return { repeat: true as const, open }
+  if (isRepeatedPin(input, pin, patch)) return { repeat: true as const, open }
   checkExpected(change, input, open)
   checkOpen(change, input, open)
   if (patch && !canPatch(input, named, open, patch)) stale(change)
   return { repeat: false as const, open, patch }
 }
 
-function isRepeatedPin(input: LifecycleFlowMove, change: Change, patch?: Patch) {
+function isRepeatedPin(
+  input: LifecycleFlowMove,
+  pin: ReturnType<typeof changedPin>,
+  patch?: Patch,
+) {
   return (
     input.pin &&
     !patch &&
@@ -160,7 +164,7 @@ function isRepeatedPin(input: LifecycleFlowMove, change: Change, patch?: Patch) 
     !input.obligations &&
     !input.texts &&
     !input.copies &&
-    !changedPin(change, input.pin)
+    !pin
   )
 }
 

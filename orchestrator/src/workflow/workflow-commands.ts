@@ -889,7 +889,11 @@ export async function flowTaskCommand(
   const line = result.alreadyAssigned
     ? `Flow ${result.cursor} already has task ${result.key}.`
     : `Assigned task ${result.key} to flow ${result.cursor}.`
-  print(result, [result.notice, line, result.rename, result.warning].filter(Boolean).join('\n'))
+  const step = result.step ? `Opened step ${result.step}.` : undefined
+  print(
+    result,
+    [result.notice, line, step, result.rename, result.warning].filter(Boolean).join('\n'),
+  )
 }
 
 export async function composeCommand(

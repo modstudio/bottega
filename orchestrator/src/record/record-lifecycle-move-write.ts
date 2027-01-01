@@ -57,8 +57,8 @@ function* writeChange(
   input: LifecycleFlowMove,
   now: string,
   sqlite: boolean,
+  pin: ReturnType<typeof changedPin>,
 ) {
-  const pin = changedPin(change, input.pin)
   const oldStage = change.currentStage
   const currentStage = lifecycleStageAfterMove(oldStage, input.open)
   if (pin) {
@@ -125,6 +125,7 @@ export function* moveFlowStatements(
   input: LifecycleFlowMove,
   store: Store,
   localNow?: string,
+  assigning = false,
 ): MoveStatements<LifecycleFlowPosition> {
   const row = store.sqlite
     ? yield* one('SELECT * FROM lifecycle_change WHERE id=?', id)
@@ -148,12 +149,13 @@ export function* moveFlowStatements(
   )
     throw new LifecycleMoveRefusal(lifecycleRefusal.fenced(change))
   const attempts = yield* selectAttempts(id, input, store.sqlite)
-  const ruling = decideLifecycleMove(change, input, attempts)
+  const pin = changedPin(change, input.pin, assigning)
+  const ruling = decideLifecycleMove(change, input, attempts, pin)
   if (ruling.repeat) return { change, attempt: ruling.open }
 
   return input.round
     ? yield* writeRound(change, input, store, ruling, clock)
-    : yield* writeStepMove(change, input, store, ruling, clock)
+    : yield* writeStepMove(change, input, store, ruling, clock, pin)
 }
 
 function* writeStepMove(
@@ -162,8 +164,9 @@ function* writeStepMove(
   store: Store,
   ruling: Extract<Ruling, { repeat: false }>,
   clock: string,
+  pin: ReturnType<typeof changedPin>,
 ) {
-  const saved = yield* writeChange(change, input, clock, store.sqlite)
+  const saved = yield* writeChange(change, input, clock, store.sqlite, pin)
   const { open, patch } = ruling
   const stamp = open ? laterThanAttempt(clock, open.updatedAt) : clock
   const opened = input.open ? yield* replaceAttempt(saved, input, store, ruling, stamp) : null

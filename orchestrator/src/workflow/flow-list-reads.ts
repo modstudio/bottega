@@ -1,5 +1,6 @@
 // concern: merge authoritative lifecycle flow lists with cursor lists
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleFlowList, ListedLifecycleFlow } from '../../../shared/lifecycle-contract.ts'
 import { isOpenStageState } from '../record/record-task-flow-contract.ts'
 import { flowClosedSteps, flowStepState } from './flow-cursor-row.ts'
@@ -112,20 +113,31 @@ async function shippingFlowsForBranch(
   branch: string,
   readTree: ReadFlowTree,
 ): Promise<TaskFlowCloseOutStageRow[]> {
-  const matching = await Promise.all(
-    rows
-      .filter((row) => shipsBranch(listedWork(row)))
-      .map(async (row) => {
-        const args = JSON.parse(row.args) as Record<string, unknown>
-        const tree = await readTree(row.project, row.record_id)
-        if ((tree?.branch ?? args.branch) !== branch) return null
-        return {
-          ...row,
-          args: JSON.stringify({ ...args, branch, worktree: tree?.worktree ?? args.worktree }),
-        }
-      }),
+  const shipping = rows.filter((row) => shipsBranch(listedWork(row)))
+  const reads = await Promise.allSettled(
+    shipping.map(async (row) => readTree(row.project, row.record_id)),
   )
-  return matching.filter((row) => row !== null)
+  const matches = reads.flatMap((read, index) => {
+    if (read.status === 'rejected') return []
+    const row = shipping[index]!
+    const args = JSON.parse(row.args) as Record<string, unknown>
+    const tree = read.value
+    if ((tree?.branch ?? args.branch) !== branch) return []
+    return [
+      {
+        ...row,
+        args: JSON.stringify({ ...args, branch, worktree: tree?.worktree ?? args.worktree }),
+      },
+    ]
+  })
+  if (matches.length) return matches
+  const failed = reads.find((read) => read.status === 'rejected')
+  if (failed) {
+    const cause: unknown = failed.reason
+    const message = cause instanceof Error ? cause.message : String(cause)
+    throw new Error(`${message}\nRun ${PLATFORM_SLUG} session close-out again`, { cause })
+  }
+  return matches
 }
 
 export function flowListReads(

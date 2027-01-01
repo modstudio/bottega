@@ -130,6 +130,7 @@ const FIRST_VISIT = 1
 type ConditionalStep = {
   slug: string
   when?: WorkflowStepWhen
+  endsAt?: Record<string, string>
   reenter?: { to: string; outcome: string }
 }
 type OutcomeTrailEntry = {
@@ -140,7 +141,7 @@ type OutcomeTrailEntry = {
 
 export type ConditionalAdvance = {
   ordinal: number | null
-  skipped: Array<{ ordinal: number; step: ConditionalStep }>
+  skipped: Array<{ ordinal: number; step: ConditionalStep; because?: string }>
   reentered?: { to: string; pass: number }
   requireRuling: boolean
 }
@@ -217,6 +218,26 @@ export function workflowCursorStepSuccessor(
   }
 }
 
+function endsAtAdvance(
+  steps: readonly ConditionalStep[],
+  currentOrdinal: number,
+  outcome: string | undefined,
+): ConditionalAdvance | undefined {
+  const current = steps[currentOrdinal]
+  if (!outcome || !current?.endsAt || !Object.hasOwn(current.endsAt, outcome)) return
+  const ordinal = steps.findIndex(({ slug }) => slug === current.endsAt![outcome])
+  const because = `step ${current.slug} closed with outcome ${outcome}`
+  return {
+    ordinal,
+    skipped: steps.slice(currentOrdinal + 1, ordinal).map((step, index) => ({
+      ordinal: currentOrdinal + 1 + index,
+      step,
+      because,
+    })),
+    requireRuling: false,
+  }
+}
+
 /** Select the next ordinal, skips, any re-entry, and whether a ruling floor applies. */
 export function decideConditionalAdvance(
   steps: readonly ConditionalStep[],
@@ -241,6 +262,8 @@ export function decideConditionalAdvance(
       }
     }
   }
+  const ending = endsAtAdvance(steps, currentOrdinal, outcome)
+  if (ending) return ending
   const trailWithClose = [...trail, { slug: current?.slug ?? '', ...(outcome ? { outcome } : {}) }]
   return {
     ...forwardAdvance(steps, trailWithClose, currentOrdinal + 1),

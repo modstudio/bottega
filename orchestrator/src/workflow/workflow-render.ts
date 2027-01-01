@@ -228,7 +228,11 @@ function closeContract(step: WorkflowStep): string {
   const reenter = step.reenter
     ? ` Outcome ${step.reenter.outcome} returns to ${step.reenter.to} automatically once; beyond that it needs a ruling.`
     : ''
-  return `Next: when this step's floor is met, close it with \`next_workflow_step\` (MCP)${cursor} or \`${PLATFORM_SLUG} workflow next${step.cursor ? ` ${step.workflow}${cliCursor}` : ''}\`, giving a one-line note of how the floor was met;${outcome}${rulingOutcomes}${reenter}`
+  const endsAt = Object.entries(step.endsAt ?? {})
+    .map(([outcome, target]) => `Outcome ${outcome} goes to step ${target}.`)
+    .join(' ')
+  const close = `Next: when this step's floor is met, close it with \`next_workflow_step\` (MCP)${cursor} or \`${PLATFORM_SLUG} workflow next${step.cursor ? ` ${step.workflow}${cliCursor}` : ''}\`, giving a one-line note of how the floor was met;${outcome}${rulingOutcomes}${reenter}`
+  return endsAt ? `${nextPointer(step, close)} ${endsAt}` : nextPointer(step, close)
 }
 
 function nextPointer(step: WorkflowStep, close: string): string {
@@ -307,5 +311,5 @@ export function renderWorkflowStep(step: WorkflowStep): string {
   const autonomyLines = cursorAutonomyLines(step)
   const liveLines = [...(step.autonomyNote ? [step.autonomyNote] : []), ...autonomyLines]
   const liveNotice = liveLines.length ? `${liveLines.join('\n')}\n` : ''
-  return `${notice}${liveNotice}${flowSoFar(step)}facts: ${JSON.stringify(step.facts)}\nAutonomy: ${step.resolvedAutonomy.value} (${step.resolvedAutonomy.scope}) — ${autonomy}\n${step.body}\n\n${guidance.join('\n')}\n\n${nextPointer(step, close)}`
+  return `${notice}${liveNotice}${flowSoFar(step)}facts: ${JSON.stringify(step.facts)}\nAutonomy: ${step.resolvedAutonomy.value} (${step.resolvedAutonomy.scope}) — ${autonomy}\n${step.body}\n\n${guidance.join('\n')}\n\n${close}`
 }

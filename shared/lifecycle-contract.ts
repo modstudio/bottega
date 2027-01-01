@@ -28,7 +28,11 @@ export type LifecycleFlowOpen = {
   compose?: boolean
 }
 export type LifecycleFlowFence = { id: string; session: string; epoch: number }
-export type LifecycleFlowAssign = LifecycleFlowFence & { taskKey: string; kind: LifecycleFlowKind }
+export type LifecycleFlowAssign = LifecycleFlowFence & {
+  taskKey: string
+  kind: LifecycleFlowKind
+  move?: Omit<LifecycleFlowMove, 'session' | 'epoch' | 'round'>
+}
 export type LifecycleFlowResult = LifecycleChangeOpenResult | { kind: 'fenced' }
 export type LifecycleChangeOpenResult =
   | { kind: 'ok'; change: LifecycleChangeRecord }

@@ -120,6 +120,7 @@ export function lifecycleFlowListContract(
   seed: () => LifecycleFlowPin,
 ) {
   shippingBranchContract(store, project, seed)
+  shipReadFailureContract(store, project, seed)
   test('lists pinned flows with steps and obligations, and pages the server-filtered rows', async () => {
     const client = store()
     const projectId = project()
@@ -206,5 +207,45 @@ export function lifecycleFlowListContract(
     )
     expect((await read({ open: true })).items.map(({ id }) => id)).toEqual([keyed.change.id])
     expect((await read({})).items.map(({ id }) => id)).toEqual(ids)
+  })
+}
+
+function shipReadFailureContract(
+  store: () => RecordLifecycleClient,
+  project: () => string,
+  seed: () => LifecycleFlowPin,
+) {
+  test('close-out finds a matching shipping flow despite another tree read failure', async () => {
+    const client = store()
+    const projectId = project()
+    const owner = 'close-out-tree-read-owner'
+    const pin = seed()
+    const failed = await startPinned(client, projectId, pin, 'DEV-TREE-UNREADABLE', 'land', owner)
+    const match = await startPinned(client, projectId, pin, 'DEV-TREE-READABLE', 'land', owner)
+    const empty = async () => []
+    const lookup = flowListReads(
+      {
+        listFlows: async (input) =>
+          (await client.listLifecycleFlows({ ...input, projectId }, target)).items,
+        listStages: empty,
+        listOpenStages: empty,
+        openStageWorktrees: empty,
+        closeOutShipTaskStage: empty,
+        cursorLifecycleForSession: empty,
+        keyedStageHistory: empty,
+      },
+      async (_project, changeId) => {
+        if (changeId === failed.change.id) throw new Error('The tree could not be read.')
+        return { branch: 'recovered-branch', worktree: '/trees/recovered' }
+      },
+    )
+    const name = (await client.listLifecycleFlows({ projectId, session: owner }, target)).items[0]!
+      .project
+    expect(await lookup.closeOutShipTaskStage(owner, name, 'recovered-branch')).toMatchObject([
+      { id: match.change.number },
+    ])
+    await expect(lookup.closeOutShipTaskStage(owner, name, 'no-match')).rejects.toThrow(
+      'The tree could not be read.\nRun',
+    )
   })
 }

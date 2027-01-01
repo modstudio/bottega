@@ -13,7 +13,7 @@ export type ClosedStep = {
   deferred?: { id: string; floor: string; reason: string }
   satisfied?: string
   outcome?: string
-  skipped?: WorkflowStepWhen
+  skipped?: WorkflowStepWhen | { because: string }
   reentered?: { to: string; pass: number }
 }
 

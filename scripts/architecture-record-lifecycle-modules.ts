@@ -107,6 +107,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle.ts',
     allowed: [
+      'orchestrator/src/record/record-lifecycle-move.ts',
       'orchestrator/src/record/record-task-flow-reservation.ts',
       'orchestrator/src/identity/lifecycle-flow-identity.ts',
       'orchestrator/src/record/record-lifecycle-refusal.ts',
@@ -361,6 +362,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle-local-move.ts',
     allowed: [
+      'shared/lifecycle-contract.ts',
       'bun:sqlite',
       'shared/record-paging-contract.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',

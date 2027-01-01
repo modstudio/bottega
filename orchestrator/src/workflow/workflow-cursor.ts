@@ -203,13 +203,16 @@ function appendWorkflowClose(
     ...trailFields,
   })
   for (const skippedStep of skipped) {
+    const { because } = skippedStep
     const condition = skippedStep.step.when!
     closed.push({
       n: skippedStep.ordinal + 1,
       slug: skippedStep.step.slug,
-      note: `skipped: only when ${workflowStepConditionText(condition)}`,
+      note: because
+        ? `skipped: ${because}`
+        : `skipped: only when ${workflowStepConditionText(condition)}`,
       at,
-      skipped: condition,
+      skipped: because ? { because } : condition,
     })
   }
   return { obligationInsert, obligationUpdate }
