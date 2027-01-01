@@ -157,17 +157,6 @@ function feed(changes: unknown[], cursors = ['after']) {
   }
 }
 
-// A task set aside with no local holder is retried by a full pull of its space.
-const retryPull = (status: string) =>
-  Response.json({
-    tasks: [task(status)],
-    comments: [],
-    documents: [],
-    statusEvents: [],
-    cursor: '',
-    more: false,
-  })
-
 const badChange = () => ({
   table: 'hub_task',
   id: taskId,
@@ -220,14 +209,13 @@ test('seeing the same bad row again increments its quarantine sighting', async (
         lag: 0,
         more: false,
       })
-    if (url.pathname === '/v1/tasks') return retryPull('not-a-category')
     throw new Error(`unexpected route ${url.pathname}`)
   }
 
   await pullHostedChanges({ ...options, fetch })
   await pullHostedChanges({ ...options, fetch })
 
-  expect(hostedChangeQuarantineRows(db())).toEqual([expect.objectContaining({ sightings: 3 })])
+  expect(hostedChangeQuarantineRows(db())).toEqual([expect.objectContaining({ sightings: 2 })])
 })
 
 test('a later successful change clears the quarantine for that row', async () => {
@@ -250,7 +238,6 @@ test('a later successful change clears the quarantine for that row', async () =>
         more: false,
       })
     }
-    if (url.pathname === '/v1/tasks') return retryPull('open')
     throw new Error(`unexpected route ${url.pathname}`)
   }
 
@@ -279,7 +266,6 @@ test('a pending-edit skip leaves the quarantine row in place', async () => {
         more: false,
       })
     }
-    if (url.pathname === '/v1/tasks') return retryPull('open')
     throw new Error(`unexpected route ${url.pathname}`)
   }
 

@@ -76,6 +76,10 @@ export function isAdoptableStandIn(holder: TaskKeyHolder, queued: boolean): bool
   )
 }
 
+/** The only constraint a retry can clear: the task's key was held by another local row. */
+export const isKeyHeldError = (constraintError: string) =>
+  constraintError.includes('task.project, task.key')
+
 /** Whether applying a set-aside record task again can now succeed against its key's holder. */
 export function setAsideTaskCanApply(
   holder: TaskKeyHolder | null,
@@ -106,7 +110,12 @@ export function adoptStandInTask(
   incoming: { id: string; project: string; key: string },
 ): void {
   const { holder, queued } = taskKeyHolder(conn, incoming.project, incoming.key)
-  if (!holder || holder.record_id === incoming.id || !isAdoptableStandIn(holder, queued)) return
+  if (
+    !holder ||
+    holder.record_id === incoming.id ||
+    !setAsideTaskCanApply(holder, incoming.id, queued)
+  )
+    return
   persistTaskAdoptionsOn(conn, [
     { table: 'task', project: incoming.project, key: incoming.key, id: incoming.id },
   ])

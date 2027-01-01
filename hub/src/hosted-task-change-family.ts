@@ -16,7 +16,7 @@ import {
   setAsideTaskRows,
 } from './hosted-change-quarantine.ts'
 import { hostedTaskReference } from './hosted-task-reference.ts'
-import { setAsideTaskCanApply, taskKeyHolder } from './task-adoption.ts'
+import { isKeyHeldError, setAsideTaskCanApply, taskKeyHolder } from './task-adoption.ts'
 import {
   applyHostedChangeUpsert,
   applyHostedTaskRows,
@@ -156,9 +156,9 @@ function waitsOnSetAsideTask(conn: Database, change: HostedPreparedChange): bool
 function retrySpaces(conn: Database): string[] {
   const spaces = new Set<string>()
   for (const setAside of setAsideTaskRows(conn)) {
-    const { row } = JSON.parse(setAside.rawChange) as {
-      row: { project: string; key: string }
-    }
+    // A set-aside delete carries no row, and no other failure is cleared by pulling again.
+    const { row } = JSON.parse(setAside.rawChange) as { row?: { project: string; key: string } }
+    if (!row || !isKeyHeldError(setAside.constraintError)) continue
     const { holder, queued } = taskKeyHolder(conn, row.project, row.key)
     if (setAsideTaskCanApply(holder, setAside.rowId, queued)) spaces.add(setAside.spaceId)
   }

@@ -12,6 +12,7 @@ import { applyMigrations } from './migrations.ts'
 import { queueHostedChange } from './outbox.ts'
 import {
   isAdoptableStandIn,
+  isKeyHeldError,
   persistTaskAdoptionsOn,
   setAsideTaskCanApply,
   type TaskKeyHolder,
@@ -327,4 +328,9 @@ test('a pull resumed without its start time drops no set-aside row', async () =>
   await pull()
 
   expect(setAsideIds()).toEqual([goneId])
+})
+
+test('only a held task key is a failure a retry can clear', () => {
+  expect(isKeyHeldError('UNIQUE constraint failed: task.project, task.key')).toBe(true)
+  expect(isKeyHeldError('CHECK constraint failed: status_category')).toBe(false)
 })
