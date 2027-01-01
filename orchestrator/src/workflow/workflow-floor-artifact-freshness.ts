@@ -6,7 +6,6 @@ import { createdAfterStepActivation } from './workflow-cursor-trail.ts'
 export type MutableArtifactKind =
   | 'command'
   | 'gate'
-  | 'review'
   | 'review read'
   | 'run'
   | 'doc'

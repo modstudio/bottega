@@ -90,6 +90,7 @@ export function lifecycleClientContract(
     seed,
     local: localDatabase,
     questions: hostedQuestions,
+    fault,
   })
   flowCommandContract(
     client,

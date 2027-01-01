@@ -7,7 +7,6 @@ import {
 } from '../review/review-group.ts'
 import { reviewLineage } from '../review/review-lineage-store.ts'
 import type { ValidatedEvidence } from './workflow-floor.ts'
-import { requireReturnedStepFreshness } from './workflow-floor-artifact-freshness.ts'
 
 type CursorIdentity = {
   branch: string | null
@@ -15,7 +14,6 @@ type CursorIdentity = {
   workflowKey: string
   workflowTaskRecordId?: string | null
   returnedAt?: string
-  stepActivatedAt: string
 }
 
 export function gatherReview(
@@ -42,15 +40,9 @@ export function gatherReview(
     )
     .get(recordId)
   if (!review) throw new Error(`--review ${recordId} does not exist`)
-  requireReturnedStepFreshness(
-    identity,
-    'review',
-    review.recorded_at,
-    'record a fresh review, then cite it with --review',
-  )
   if (identity.returnedAt && review.recorded_at <= identity.returnedAt)
     throw new Error(
-      'the review predates the return; record a fresh review, then cite it with --review',
+      `review record time is ${review.recorded_at}; record a review after the return at ${identity.returnedAt}, then cite it with --review`,
     )
   if (review.project_name !== identity.project)
     throw new Error(

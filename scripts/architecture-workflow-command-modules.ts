@@ -28,6 +28,11 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-cursor-trail.ts',
     'bun:sqlite',
     'bun:test',
+    './workflow-cursor-ruling.ts',
+    './workflow-evidence-input.ts',
+    './workflow-floor-evidence.ts',
+    './workflow-floor-evidence-gather.ts',
+    './workflow-run-obligation-evidence.ts',
   ]),
   module('orchestrator/src/workflow/workflow-back-command.ts', [
     '../../../shared/brand.ts',
@@ -46,7 +51,6 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/workflow-floor-review-evidence.ts', [
     '../review/review-group.ts',
     '../review/review-lineage-store.ts',
-    './workflow-floor-artifact-freshness.ts',
     './workflow-floor.ts',
     'bun:sqlite',
   ]),

@@ -45,7 +45,7 @@ export async function workflowBackCommand(
   const row = await backCommandRow(options, context.session, d)
   const event = await returnWorkflowFlow(row, step, reason, context, d)
   log(
-    `Flow ${row.id} returned from ${event.from.n}. ${event.from.slug} to ${event.to.n}. ${event.to.slug}: ${event.reason}`,
+    `Flow ${row.id} returned from ${event.from.n}. ${event.from.slug} to ${event.to.n}. ${event.to.slug}: ${event.reason.replace(/\s+/g, ' ')}`,
   )
   try {
     const composition = await cursorComposition(row, d)

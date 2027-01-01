@@ -12,7 +12,16 @@ import { flowCursorStore } from './flow-cursor-store.ts'
 import { returnWorkflowFlow } from './workflow-back.ts'
 import { awaitWorkflowRuling } from './workflow-cursor.ts'
 import { closeCursorResult } from './workflow-cursor-close.ts'
-import { closedStepsFromTrail, currentStepActivatedAt } from './workflow-cursor-trail.ts'
+import { ruleWorkflow } from './workflow-cursor-ruling.ts'
+import {
+  closedStepsFromTrail,
+  currentStepActivatedAt,
+  lastReturnAt,
+} from './workflow-cursor-trail.ts'
+import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
+import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
+import { gatherValidatedEvidence } from './workflow-floor-evidence-gather.ts'
+import { gatherWorkflowRunChains } from './workflow-run-obligation-evidence.ts'
 
 const project = 'fixture'
 const session = 'back-contract-owner'
@@ -51,6 +60,7 @@ type Environment = {
   seed(): { workflowVersionId: string; catalogueVersionId: string }
   local?: () => Database
   questions?: RecordQuestionClient
+  fault(table: string, verb: string): () => void
 }
 
 function backDefinitions(d: Database, pin: ReturnType<Environment['seed']>) {
@@ -126,21 +136,8 @@ function backActions(
     record.moveLifecycleFlow(change.id, { ...input, session, epoch: change.epoch }, destination)
   return {
     context,
-    async refuseAsForeign() {
-      return returnWorkflowFlow(
-        await read(),
-        'first',
-        'Try returning',
-        { session: 'another-session' },
-        d,
-      )
-    },
-    async refuseAsOld() {
-      const { position: _position, definition: _definition, ...legacy } = await read()
-      return returnWorkflowFlow(legacy, 'first', 'Try returning', context, d)
-    },
-    async ask() {
-      return awaitWorkflowRuling(
+    ask: () =>
+      awaitWorkflowRuling(
         slug,
         project,
         'default',
@@ -150,8 +147,34 @@ function backActions(
         d,
         () => {},
         change.number!,
-      )
-    },
+      ),
+    rule: () =>
+      ruleWorkflow(
+        slug,
+        project,
+        'default',
+        {},
+        'Proceed with the reviewed plan.',
+        false,
+        'cli',
+        context,
+        d,
+        change.number!,
+      ),
+    abandon: () =>
+      closeCursorResult(
+        {
+          action: 'abandon',
+          project,
+          workflow: slug,
+          cursor: change.number!,
+          args: {},
+          context,
+          reason: 'Stop this flow.',
+          surface: 'cli',
+        },
+        d,
+      ),
     read,
     move,
     record,
@@ -207,12 +230,12 @@ function backCase(
   env: Environment,
   key: string,
   name: string,
-  body: (fixture: Fixture) => Promise<void>,
+  body: (fixture: Fixture, d: Database) => Promise<void>,
 ) {
   test(name, async () => {
     const d = env.local?.() ?? migratedTestDatabase()
     try {
-      await body(await setup(env, d, key))
+      await body(await setup(env, d, key), d)
     } finally {
       if (!env.local) {
         installRecordApiClient(null)
@@ -291,7 +314,311 @@ async function obligationsReopened(fixture: Fixture) {
   ])
 }
 
+async function gatherReturnedProof(
+  fixture: Fixture,
+  d: Database,
+  evidence: WorkflowEvidenceInput,
+  ports: FloorEvidencePorts = {},
+  floors: Parameters<typeof gatherValidatedEvidence>[0]['floors'] = [],
+) {
+  const row = await fixture.read()
+  return gatherValidatedEvidence({
+    cursorId: row.record_id,
+    cursorState: row.state,
+    flow: row,
+    stepOrdinal: row.ordinal + 1,
+    stepSlug: row.step_slug,
+    floors,
+    d,
+    evidence,
+    identity: {
+      project,
+      workflowKey: row.workflow_key,
+      workflowTaskRecordId: fixture.context.taskRecordId,
+      branch: 'return-branch',
+      worktree: '/fixture/work',
+      session,
+      createdAt: row.created_at,
+      stepActivatedAt: currentStepActivatedAt(row, 'flow'),
+      returnedAt: lastReturnAt(row.closed),
+    },
+    ports: {
+      resolveTreeCommit: () => 'tip',
+      resolveCheckout: () => ({
+        project,
+        checkoutPath: '/fixture/work',
+        headIsTipOrAncestor: true,
+        landingBranch: 'main',
+      }),
+      ...ports,
+    },
+  })
+}
+
+function recordedRun(fixture: Fixture, d: Database, at: string) {
+  const id = newRecordId()
+  d.run(
+    `INSERT INTO run (record_id,number,started_at,agent,job,repo,project_record_id,prompt_sha,prompt_bytes,prompt_head,
+                     status,exit_code,task_record_id,branch,session_id,cursor_record_id,step_slug)
+     VALUES (?,(SELECT COALESCE(MAX(number),0)+1 FROM run),?,'fixture','implement',?,?,'sha',1,'tip','ok',0,?,'return-branch',?,?,'first')`,
+    [
+      id,
+      at,
+      project,
+      fixtureProjectRecordId(d),
+      fixture.context.taskRecordId,
+      session,
+      fixture.change.id,
+    ],
+  )
+  return id
+}
+
+function recordedGate(d: Database, run: string, at: string) {
+  const id = newRecordId()
+  d.run(
+    `INSERT INTO gate_execution (record_id,run_record_id,requested_at,started_at,finished_at,exit_code,head_commit)
+     VALUES (?,?,?3,?3,?3,0,'tip')`,
+    [id, run, at],
+  )
+  return id
+}
+
+async function timedRunAndGateProof(fixture: Fixture, d: Database) {
+  const old = (await fixture.read()).created_at
+  const oldRun = recordedRun(fixture, d, old)
+  const oldGate = recordedGate(d, oldRun, old)
+  await reachPullRequest(fixture)
+  const { at } = await fixture.back('first')
+  await expect(gatherReturnedProof(fixture, d, { run: oldRun })).rejects.toThrow('run record time')
+  await expect(gatherReturnedProof(fixture, d, { gate: oldGate })).rejects.toThrow(
+    'gate record time',
+  )
+  expect(
+    gatherWorkflowRunChains(fixture.change.id, ['implement'], d, 'binding', 'first', at, true),
+  ).toEqual([])
+  const floor = {
+    kind: 'command-exit',
+    commandEvidence: 'gate',
+    deferrable: false,
+    expectedExitCode: 0,
+    expectedStatus: 'done',
+    requirePullRequest: false,
+    operatorRuling: false,
+  } as const
+  expect((await gatherReturnedProof(fixture, d, {}, {}, [floor])).passingGateForTree).toBeNull()
+  const run = recordedRun(fixture, d, at)
+  const gate = recordedGate(d, oldRun, at)
+  expect((await gatherReturnedProof(fixture, d, {}, {}, [floor])).passingGateForTree).toEqual(
+    d.query('SELECT number FROM gate_execution WHERE record_id=?').get(gate),
+  )
+  await expect(gatherReturnedProof(fixture, d, { run, gate })).resolves.toMatchObject({
+    run: { id: run, terminal: true },
+    gate: { recordId: gate, finished: true },
+  })
+  expect(
+    gatherWorkflowRunChains(fixture.change.id, ['implement'], d, 'binding', 'first', at, true),
+  ).toEqual([expect.objectContaining({ job: 'implement', terminal: true })])
+}
+
+function timedArtifact(d: Database, kind: 'exec' | 'probe' | 'review-read', at: string) {
+  const id = newRecordId()
+  if (kind === 'review-read') {
+    d.run(
+      `INSERT INTO review_read (record_id,project,project_record_id,branch,tip,patch_id,path_set,tier,note,recorded_at)
+       VALUES (?,'fixture',?,'return-branch','tip','patch','[]',0,'read the change',?)`,
+      [id, fixtureProjectRecordId(d), at],
+    )
+  } else {
+    d.run(
+      `INSERT INTO probe (record_id,command,cwd,head_commit,exit_code,output_tail,created_at,kind)
+       VALUES (?,'bun test','/fixture/work','tip',0,'pass',?,?)`,
+      [id, at, kind],
+    )
+  }
+  return `${kind}:${id}`
+}
+
+async function timedCommandAndReadProof(fixture: Fixture, d: Database) {
+  const old = (await fixture.read()).created_at
+  await reachPullRequest(fixture)
+  const { at } = await fixture.back('first')
+  for (const kind of ['exec', 'probe', 'review-read'] as const) {
+    await expect(
+      gatherReturnedProof(fixture, d, { artifacts: [timedArtifact(d, kind, old)] }),
+    ).rejects.toThrow('before step activation')
+    await expect(
+      gatherReturnedProof(fixture, d, { artifacts: [timedArtifact(d, kind, at)] }),
+    ).resolves.toMatchObject({ artifacts: [{ artifact: { exists: true } }] })
+  }
+}
+
+async function timedRulingProof(fixture: Fixture, d: Database) {
+  const previous = await fixture.ask()
+  await fixture.rule()
+  await reachPullRequest(fixture)
+  await fixture.back('first')
+  await expect(
+    gatherReturnedProof(fixture, d, { ruling: previous.questionId }),
+  ).resolves.toMatchObject({
+    ruling: { answered: false },
+  })
+  const fresh = await fixture.ask()
+  await fixture.rule()
+  await expect(
+    gatherReturnedProof(fixture, d, { ruling: fresh.questionId }),
+  ).resolves.toMatchObject({
+    ruling: { answered: true, boundToStep: true },
+  })
+}
+
+function timedTriage(d: Database, run: string, at: string) {
+  const id = newRecordId()
+  d.run(
+    `INSERT INTO review (record_id,number,recorded_at,completed_at,project_record_id,patch_id,path_set,tier)
+     VALUES (?,(SELECT COALESCE(MAX(number),0)+1 FROM review),?2,?2,?3,'patch','[]',1)`,
+    [id, at, fixtureProjectRecordId(d)],
+  )
+  d.run(
+    `INSERT INTO review_lens
+       (record_id,review_record_id,run_record_id,lens,agent,standards_read,files_covered,commands_run,could_not_verify,
+        reproduced,coverage,limits,overlap)
+     VALUES (?, ?, ?, 'correctness','fixture','[]','[]','[]','[]','all','adequate','named','unique')`,
+    [newRecordId(), id, run],
+  )
+  return id
+}
+
+async function timedReviewAndNoteProof(fixture: Fixture, d: Database) {
+  const old = (await fixture.read()).created_at
+  const run = recordedRun(fixture, d, old)
+  const review = timedTriage(d, run, old)
+  await reachPullRequest(fixture)
+  const returned = await fixture.back('first')
+  await expect(gatherReturnedProof(fixture, d, { review })).rejects.toThrow('review record time')
+  const fresh = new Date(Date.parse(returned.at) + 1).toISOString()
+  await expect(
+    gatherReturnedProof(fixture, d, {
+      review: timedTriage(d, recordedRun(fixture, d, fresh), fresh),
+    }),
+  ).resolves.toMatchObject({ review: { allFindingsDisposed: true, allLensesGraded: true } })
+  const recordId = newRecordId()
+  const note = (writtenAt: string) =>
+    gatherReturnedProof(
+      fixture,
+      d,
+      { artifacts: [`note:${recordId}`] },
+      {
+        readNote: async () => ({
+          recordId,
+          label: 'fixture#1',
+          promotedTask: fixture.context.workflowKey,
+          staleAt: null,
+          writtenAt,
+        }),
+      },
+      [
+        {
+          kind: 'task-open-with-notes',
+          deferrable: false,
+          expectedExitCode: 0,
+          expectedStatus: 'open',
+          requirePullRequest: false,
+          operatorRuling: false,
+        },
+      ],
+    )
+  await expect(note(old)).rejects.toThrow('note record time')
+  await expect(note(fresh)).resolves.toMatchObject({ notes: [{ recordId, writtenAt: fresh }] })
+}
+
+async function planThroughPullRequest(fixture: Fixture) {
+  const row = await fixture.read()
+  expect(row.position.change.currentStage).toBe('plan')
+  const id = await fixture.attach(currentStepActivatedAt(row, 'flow'))
+  await fixture.next('continue', `attached-text:${id}`)
+  expect((await fixture.read()).position.change.currentStage).toBe('implement')
+  await fixture.next()
+  expect((await fixture.read()).position.change.currentStage).toBe('pull request')
+}
+
+async function finishOnOriginalFlow(fixture: Fixture) {
+  await planThroughPullRequest(fixture)
+  await fixture.back('first')
+  const returned = await fixture.snapshot()
+  await expect(fixture.back('first')).rejects.toThrow('already at that step')
+  expect(await fixture.snapshot()).toEqual(returned)
+  await planThroughPullRequest(fixture)
+  await fixture.next()
+  expect((await fixture.read()).position.change.currentStage).toBe('land')
+  await fixture.next()
+  expect((await fixture.read()).position.change.currentStage).toBe('update')
+  expect(await fixture.next()).toMatchObject({
+    finished: true,
+    cursorNumber: fixture.change.number!,
+  })
+}
+
+function remainingBackCases(env: Environment) {
+  backCase(
+    env,
+    'DEV-314410',
+    'flow back requires fresh explicit triage and promoted note proof',
+    timedReviewAndNoteProof,
+  )
+  backCase(
+    env,
+    'DEV-314405',
+    'flow back requires fresh run and gate proof independently',
+    timedRunAndGateProof,
+  )
+  backCase(
+    env,
+    'DEV-314406',
+    'flow back requires fresh commands and review reads',
+    timedCommandAndReadProof,
+  )
+  backCase(env, 'DEV-314407', 'flow back requires a fresh answer to a ruling', timedRulingProof)
+  backCase(
+    env,
+    'DEV-314408',
+    'flow back refuses an abandoned flow without writes',
+    async (fixture) => {
+      await reachPullRequest(fixture)
+      await fixture.abandon()
+      const before = await fixture.snapshot()
+      await expect(fixture.back('first')).rejects.toThrow('abandoned')
+      expect(await fixture.snapshot()).toEqual(before)
+    },
+  )
+  backCase(
+    env,
+    'DEV-314409',
+    'flow back refuses an open question on a running step without writes',
+    async (fixture) => {
+      await reachPullRequest(fixture)
+      const restore = env.fault('lifecycle_stage_attempt', 'UPDATE')
+      try {
+        await expect(fixture.ask()).rejects.toThrow()
+      } finally {
+        restore()
+      }
+      expect((await fixture.read()).state).toBe('running')
+      const before = await fixture.snapshot()
+      await expect(fixture.back('first')).rejects.toThrow('workflow rule')
+      expect(await fixture.snapshot()).toEqual(before)
+    },
+  )
+}
+
 export function flowBackContract(env: Environment) {
+  remainingBackCases(env)
+  backCase(
+    env,
+    'DEV-314411',
+    'flow back redoes plan and implementation on the same flow',
+    finishOnOriginalFlow,
+  )
   backCase(
     env,
     'DEV-314403',
@@ -327,9 +654,11 @@ export function flowBackContract(env: Environment) {
         'before step activation',
       )
       const fresh = await fixture.attach(event.at)
-      expect(await fixture.next('continue', `attached-text:${fresh}`)).toMatchObject({
-        stepSlug: 'optional',
-      })
+      const advanced = await fixture.next('continue', `attached-text:${fresh}`)
+      expect(advanced.stepSlug).toBe('optional')
+      expect(advanced.text).toContain('first=skip (done before the return)')
+      expect(advanced.text).toContain('optional=skipped before the return')
+      expect(advanced.text).toContain('returned from last to first: The plan changed')
       expect((await fixture.read()).position.change.currentStage).toBe('implement')
       expect(await fixture.next()).toMatchObject({ stepSlug: 'last' })
       await fixture.back('optional', 'Recheck implementation')
@@ -348,27 +677,38 @@ export function flowBackContract(env: Environment) {
     env,
     'DEV-314402',
     'flow back refuses invalid targets and landing without writes',
-    async (fixture) => {
-      await reachPullRequest(fixture)
-      const before = await fixture.snapshot()
-      await expect(fixture.refuseAsForeign()).rejects.toThrow('held by session')
-      await expect(fixture.refuseAsOld()).rejects.toThrow('old cursor')
-      await expect(fixture.back('first', '  ')).rejects.toThrow('nonblank reason')
-      await expect(fixture.back('missing')).rejects.toThrow('outside the pinned plan')
-      await expect(fixture.back('last')).rejects.toThrow('already at that step')
-      await expect(fixture.back('merge')).rejects.toThrow('later than the active step')
-      await expect(fixture.back('optional')).rejects.toThrow('was skipped')
-      expect(await fixture.snapshot()).toEqual(before)
-      await fixture.next()
-      await fixture.next()
-      const landed = await fixture.snapshot()
-      await expect(fixture.back('first')).rejects.toThrow('more work is a new round')
-      await expect(fixture.back('merge')).rejects.toThrow('more work is a new round')
-      expect(await fixture.snapshot()).toEqual(landed)
-      await fixture.next()
-      const finished = await fixture.snapshot()
-      await expect(fixture.back('first')).rejects.toThrow('workflow compose')
-      expect(await fixture.snapshot()).toEqual(finished)
-    },
+    refusedReturns,
   )
+}
+
+async function refusedReturns(fixture: Fixture, d: Database) {
+  await reachPullRequest(fixture)
+  const before = await fixture.snapshot()
+  const row = await fixture.read()
+  await expect(
+    returnWorkflowFlow(row, 'first', 'Changed plan', { session: 'another-session' }, d),
+  ).rejects.toThrow('held by session')
+  const { position: _position, definition: _definition, ...legacy } = row
+  await expect(
+    returnWorkflowFlow(legacy, 'first', 'Changed plan', fixture.context, d),
+  ).rejects.toThrow('old cursor')
+  await expect(returnWorkflowFlow(row, 'first', undefined, fixture.context, d)).rejects.toThrow(
+    'nonblank reason',
+  )
+  await expect(fixture.back('first', '  ')).rejects.toThrow('nonblank reason')
+  await expect(fixture.back('missing')).rejects.toThrow('outside the pinned plan')
+  await expect(fixture.back('last')).rejects.toThrow('already at that step')
+  await expect(fixture.back('merge')).rejects.toThrow('later than the active step')
+  await expect(fixture.back('optional')).rejects.toThrow('was skipped')
+  expect(await fixture.snapshot()).toEqual(before)
+  await fixture.next()
+  await fixture.next()
+  const landed = await fixture.snapshot()
+  await expect(fixture.back('first')).rejects.toThrow('more work is a new round')
+  await expect(fixture.back('merge')).rejects.toThrow('more work is a new round')
+  expect(await fixture.snapshot()).toEqual(landed)
+  await fixture.next()
+  const finished = await fixture.snapshot()
+  await expect(fixture.back('first')).rejects.toThrow('workflow compose')
+  expect(await fixture.snapshot()).toEqual(finished)
 }

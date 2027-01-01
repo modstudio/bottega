@@ -244,15 +244,25 @@ async function requireRunBinding(
   cursorId: string,
   d: Database,
 ): Promise<void> {
+  const session = await sessionOrAdopterFor(cursorId, identity.session, run.sessionId, d)
+  const refusal = decideRunBinding({ flag, run, identity, ...session })
+  if (refusal) throw new Error(refusal)
+}
+
+async function requireRunProofBinding(
+  flag: string,
+  run: BoundRun,
+  identity: CursorIdentity,
+  cursorId: string,
+  d: Database,
+): Promise<void> {
   requireReturnedStepFreshness(
     identity,
     'run',
     run.createdAt,
     'dispatch a fresh run during this step, then cite it',
   )
-  const session = await sessionOrAdopterFor(cursorId, identity.session, run.sessionId, d)
-  const refusal = decideRunBinding({ flag, run, identity, ...session })
-  if (refusal) throw new Error(refusal)
+  await requireRunBinding(flag, run, identity, cursorId, d)
 }
 
 function requireCheckout(
@@ -374,7 +384,7 @@ async function gatherRun(
   if (!row) throw new Error(`--run ${id} does not exist`)
   const binding = loadRunBinding(id, d)
   if (!binding) throw new Error(`--run ${id} does not exist`)
-  await requireRunBinding(`--run ${id}`, binding, identity, cursorId, d)
+  await requireRunProofBinding(`--run ${id}`, binding, identity, cursorId, d)
   return {
     id,
     terminal: TERMINAL_RUN_STATUS_SET.has(row.status) && row.exit_code !== null,
@@ -442,7 +452,7 @@ async function resolveNumericArtifact(
   if (run) {
     const binding = loadRunBinding(run.record_id, d)
     if (!binding) throw new Error(`--artifact ${id} is not a run bound to this cursor`)
-    await requireRunBinding(`--artifact ${id}`, binding, identity, cursorId, d)
+    await requireRunProofBinding(`--artifact ${id}`, binding, identity, cursorId, d)
     return { ref: String(id), exists: true }
   }
   throw new Error(`--artifact ${id} is not a recorded run`)
@@ -549,7 +559,7 @@ async function resolveArtifact(
     const recordId = resolveRunArtifactIdentifier(ref.id, raw, d)
     const run = loadRunBinding(recordId, d)
     if (!run) throw new Error(`--artifact ${raw} does not exist`)
-    await requireRunBinding(`--artifact ${raw}`, run, identity, cursorId, d)
+    await requireRunProofBinding(`--artifact ${raw}`, run, identity, cursorId, d)
     return {
       ref: raw,
       exists: true,
@@ -903,8 +913,9 @@ export async function gatherValidatedEvidenceBase(
   const { review, run, satisfies } = evidence
   const ruling = positiveEvidenceId(evidence.ruling, '--ruling')
   const gateRecordId = resolveOfferedGate(d, evidence.gate)
-  if (hasGateFloor(floors) && !identity.returnedAt) {
-    const n = gatherPassingGateForTree(tree, d)
+  const freshGateFrom = identity.returnedAt ? identity.stepActivatedAt : undefined
+  if (hasGateFloor(floors)) {
+    const n = gatherPassingGateForTree(tree, d, freshGateFrom)
     gathered.passingGateForTree = n == null ? n : { number: n }
   }
   if (ruling)

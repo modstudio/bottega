@@ -134,7 +134,7 @@ async function readObligations(
 export async function returnWorkflowFlow(
   row: SelectableCursorRow,
   slug: string,
-  reasonText: string,
+  reasonText: string | undefined,
   context: WorkflowCursorContext,
   database: Database,
 ) {

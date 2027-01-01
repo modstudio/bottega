@@ -264,7 +264,8 @@ function returnedHistory(trail: CursorTrailEntry[], pass: number | undefined): s
   for (const entry of trail) {
     if (isClosedStep(entry)) {
       const status = entry.skipped ? 'skipped' : (entry.outcome ?? 'done')
-      lines.push(`${entry.slug}=${status}${effective.has(entry) ? '' : ' before the return'}`)
+      const history = entry.skipped ? ' before the return' : ' (done before the return)'
+      lines.push(`${entry.slug}=${status}${effective.has(entry) ? '' : history}`)
     } else if (entry.event === 'returned') {
       lines.push(`returned from ${entry.from.slug} to ${entry.to.slug}: ${entry.reason}`)
     }
