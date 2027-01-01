@@ -346,6 +346,12 @@ function notifyFailureRequiringHuman(input: {
     )
 }
 
+function terminalTreeCloseAllowed(status: string, worktree: Worktree): boolean {
+  return (
+    status !== 'asking' && status !== 'running' && (status !== 'stopped' || !!worktree.borrowedFlow)
+  )
+}
+
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: terminal cleanup and failover share one claimed-run transaction boundary
 export async function closeRun(input: CloseInput): Promise<RunResult> {
   const {
@@ -566,9 +572,7 @@ export async function closeRun(input: CloseInput): Promise<RunResult> {
     artifactsPersisted &&
     worktree &&
     reclaimsTreeByDefault(opts.job) &&
-    status !== 'asking' &&
-    status !== 'running' &&
-    status !== 'stopped'
+    terminalTreeCloseAllowed(status, worktree)
   ) {
     await reclaimTerminalChangeTree(claim.id, worktree, terminalTreePids, terminalTreePgid, true)
   }

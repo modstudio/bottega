@@ -21,7 +21,7 @@ import {
   clearOtherClaims,
 } from './claimed-tree-release.ts'
 
-export { createHookTree, hookTreeSeedRequest } from '../run/run-hook-tree-provision.ts'
+export { createHookTree } from '../run/run-hook-tree-provision.ts'
 
 function canonicalPath(path: string): string {
   try {

@@ -211,7 +211,13 @@ export async function createHookTree(input: HookTreeRequest) {
     throw new Error(
       `flow ${input.cursor} already has a worktree at ${observed.path}; leave out --base`,
     )
-  const tree = observed.ready ?? (await provisionNewHookFlow(input, prepared, flow))
+  const tree = observed.ready
+    ? {
+        path: observed.ready.path,
+        branch: observed.ready.branch,
+        changeId: observed.ready.changeId,
+      }
+    : await provisionNewHookFlow(input, prepared, flow)
   const { startTreeServicesAtPath } = await import('../lifecycle/tree-service-adapter.ts')
   const services = await startTreeServicesAtPath(tree.path, undefined, {
     session,

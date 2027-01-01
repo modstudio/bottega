@@ -101,7 +101,9 @@ export async function releaseStoppedReaderClone(
     return { outcome: 'not-applicable', detail: null }
   }
   const { rootId, worktree } = clone
-  if (recordedReaderCloneRelease(rootId)) return { outcome: 'released', detail: null }
+  const settledOutcome = flow ? 'flow-retained' : 'released'
+  if (recordedReaderCloneRelease(rootId))
+    return { outcome: settledOutcome, detail: flow?.detail ?? null }
   let detail: string | null = null
   try {
     detail = (
@@ -115,8 +117,7 @@ export async function releaseStoppedReaderClone(
     detail = String((error as Error).message ?? error)
     // Close-out may have recorded the release before throwing.
   }
-  if (recordedReaderCloneRelease(rootId))
-    return { outcome: flow ? 'flow-retained' : 'released', detail }
+  if (recordedReaderCloneRelease(rootId)) return { outcome: settledOutcome, detail }
   return {
     outcome: existsSync(worktree) ? 'kept' : 'tree-released-with-unrecorded-row',
     detail,

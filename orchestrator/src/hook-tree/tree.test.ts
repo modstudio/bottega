@@ -35,11 +35,11 @@ import * as recipeLoader from '../recipe/recipe-loader.ts'
 import { PORT_BLOCK_SIZE } from '../recipe/recipe-schema.ts'
 import * as processInventory from '../resources/process-inventory.ts'
 import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
+import { hookTreeSeedRequest } from '../run/run-hook-tree-provision.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import {
   absentClaimedHookTreeDecision,
   createHookTree,
-  hookTreeSeedRequest,
   removeHookTree,
   removeHookTreeResult,
 } from './tree.ts'

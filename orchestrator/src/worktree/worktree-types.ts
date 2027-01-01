@@ -14,4 +14,6 @@ export type Worktree = {
   mintedBranch?: string | null
   /** This run attached to the confined commit-keyed reader clone. */
   sharedReader?: boolean
+  /** The run borrows the checkout owned by a numbered flow. */
+  borrowedFlow?: true
 }

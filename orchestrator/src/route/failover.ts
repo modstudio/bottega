@@ -28,6 +28,7 @@ type RetryWorktree = {
   repoRoot: string
   source?: 'recipe' | 'git' | 'clone' | 'readonly_recipe'
   mintedBranch?: string | null
+  borrowedFlow?: true
 }
 
 export type ResolvedTaskBranch = {

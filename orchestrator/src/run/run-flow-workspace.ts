@@ -172,6 +172,7 @@ function flowBranchCandidate(
       base: tip,
       repoRoot: project.path,
       source: 'recipe',
+      borrowedFlow: true,
     },
   }
 }
