@@ -102,13 +102,14 @@ export function childQueueState(
   rootKey: string,
   session: string,
   tasks: readonly ChildTaskFact[],
+  includeEpics = false,
 ): ChildQueueState {
   const descendants = descendantTaskKeys(rootKey, tasks)
   const hasChildren = taskKeysWithChildren(tasks)
   const queueable = tasks.filter(
     (task) =>
       descendants.has(task.key) &&
-      !hasChildren.has(task.key) &&
+      (includeEpics || !hasChildren.has(task.key)) &&
       task.statusCategory !== 'done' &&
       task.statusCategory !== 'dropped' &&
       !task.cursorEverComposed &&

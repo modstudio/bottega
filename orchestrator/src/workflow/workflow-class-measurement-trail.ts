@@ -36,7 +36,9 @@ export function classMeasurementFromClosedSteps(
   if (!Number.isSafeInteger(count)) return null
   const execIdValue = values[CLASS_MEASUREMENT_EVIDENCE.execId]
   const execId = execIdValue && /^\d+$/.test(execIdValue) ? Number(execIdValue) : undefined
-  const implementClosedAt = closed.findLast((step) => buildSteps.has(step.slug))?.at
+  const implementClosedAt = closed.findLast(
+    ({ slug, skipped }) => !skipped && buildSteps.has(slug),
+  )?.at
   return {
     className,
     command,

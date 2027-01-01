@@ -29,15 +29,13 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-export function isSequenceReference(
-  value: unknown,
-): value is { sequence: string; omit?: string[] } {
+function isSequenceReference(value: unknown): value is { sequence: string; omit?: string[] } {
   if (!object(value) || typeof value.sequence !== 'string') return false
   const keys = Object.keys(value)
   return keys.every((key) => key === 'sequence' || key === 'omit') && keys.includes('sequence')
 }
 
-export function isModeStepEntry(value: unknown): value is WorkflowModeStepEntry {
+function isModeStepEntry(value: unknown): value is WorkflowModeStepEntry {
   return (
     object(value) &&
     typeof value.step === 'string' &&

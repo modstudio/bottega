@@ -25,5 +25,5 @@ In `fix-defect`, when the diagnosis establishes that no fix is needed, record th
 State whether the diagnosed fix adds a table or significant name. A significant name means what the design step lists under New significant names: public APIs, CLI verbs and flags, attributes, properties, messages, events, tables, and packages; internal identifiers are not significant names. This step is done when the diagnosis and the conditional Findings-document disposition are recorded. Close with `schema-or-names` when the fix adds either, and with `neither` when it adds neither.
 
 <!-- flow -->
-When the evidence establishes that no defect needs fixing, record the diagnosis and reason on the task and close with `no-defect`; when the cause is still unknown, keep the task open.
+When the evidence establishes that no defect needs fixing, record the diagnosis and reason on the task and close with `no-defect`. When the cause is still unknown, keep the task open.
 <!-- end -->

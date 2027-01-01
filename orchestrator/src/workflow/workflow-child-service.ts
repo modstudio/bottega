@@ -165,7 +165,7 @@ export async function queueWorkflowChild(
     return { action: closed.reason ?? 'none', child: input.child, released: closed.closed }
   }
   const facts = await gatherChildTaskFacts(database, input.project, tasks, claims)
-  const state = childQueueState(root, input.session, facts)
+  const state = childQueueState(root, input.session, facts, isFlowCursor(epicCursor))
   const eligibility = childEligibility(state, facts, input.child)
   if (eligibility.action === 'refuse') throw new Error(eligibility.message)
   const claim = await boardClaimTake(
@@ -214,7 +214,7 @@ export async function startWorkflowChild(
     throw new Error(
       `calling session ${input.callerSession} does not hold epic ${epic.workflow_key} or a queued child under it; cursor ${epic.id} is owned by session ${epic.session_id}; compose the epic cursor with ${workflowCursorComposeCommand(epic)}`,
     )
-  const state = childQueueState(epic.workflow_key, input.callerSession, facts)
+  const state = childQueueState(epic.workflow_key, input.callerSession, facts, isFlowCursor(epic))
   const selected = selectChildToStart(state, facts, input.task)
   if (selected.action === 'refuse') throw new Error(selected.message)
   const child = tasks.find(({ key }) => key === selected.task.key)!
@@ -277,7 +277,7 @@ async function composeChild(
     )
     if (!parent) throw new Error(`${child.key} has no open ancestor epic cursor`)
     const kind = tasks.some(({ parent_key }) => parent_key === child.key) ? 'epic' : 'feature'
-    const slug = epic.workflow_slug
+    const slug = 'work'
     const live = await resolveCompositionLiveAutonomy(
       { slug, project, mode: kind, args, context },
       database,

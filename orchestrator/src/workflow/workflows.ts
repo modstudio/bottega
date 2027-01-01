@@ -29,7 +29,6 @@ import { BUILT_IN_WORKFLOW_AUTHOR } from './workflow-built-ins.ts'
 import { boundChangeTreeLine, type CursorChangeBinding } from './workflow-cursor-format.ts'
 import { admitsDeclaredValue, type TolerateUnknownValue } from './workflow-declared-values.ts'
 import type { WorkflowDefinition, WorkflowMode, WorkflowModeStep } from './workflow-definition.ts'
-import { cursorClosingStep, cursorStepBody, servedOutcomeFields } from './workflow-flow-close.ts'
 import { workflowHostedSpace } from './workflow-hosted-space.ts'
 import { owedStepArguments } from './workflow-owed-arguments.ts'
 import {
@@ -55,8 +54,6 @@ import {
 import {
   expandWorkflowSteps,
   inspectWorkflowSteps,
-  isModeStepEntry,
-  isSequenceReference,
   workflowConditionErrors,
   workflowModeStepError,
 } from './workflow-step-sequences.ts'
@@ -147,8 +144,7 @@ function workflowModeReferenceErrors(
     return [`mode "${slug}" must contain at least one step`]
   if (!catalogue) return []
   const entries = mode.steps.filter(
-    (entry): entry is WorkflowModeStep =>
-      typeof entry === 'string' || isSequenceReference(entry) || isModeStepEntry(entry),
+    (entry): entry is WorkflowModeStep => workflowModeStepError(entry) === null,
   )
   const stepNames = new Set(catalogue.steps.map((step) => step.slug))
   const inspection = inspectWorkflowSteps(entries, catalogue.sequences ?? [], stepNames)

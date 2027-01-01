@@ -150,6 +150,7 @@ async function prepareStepServe(
     { mode, steps: preliminary.steps.map((step) => step.slug) },
   ])
   const openingKeyless =
+    !preliminary.flowOnly &&
     cursor === undefined &&
     !workflowKeyOf(args) &&
     preliminary.steps[0]?.slug === preliminaryStepSlug

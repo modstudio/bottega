@@ -107,6 +107,10 @@ function validateStep(
 ): void {
   validateIdentity(item, seen, errors, tolerate)
   errors.push(...lifecycleBindingErrors(item))
+  if (Object.hasOwn(item, 'endsAt'))
+    errors.push(
+      `step "${String(item.slug)}" endsAt belongs on a workflow mode entry; move it there`,
+    )
   validateOutcomes(item, errors)
   validateRulingOutcomes(item, errors)
   errors.push(...outcomeFloorErrors(item, tolerate))

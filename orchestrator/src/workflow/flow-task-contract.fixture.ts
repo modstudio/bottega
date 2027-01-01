@@ -22,7 +22,7 @@ import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { renderWorkflowStep } from './workflow-render.ts'
 import { composeWorkflow } from './workflows.ts'
 
-export type FlowTaskFixture = {
+type Fixture = {
   database: Database
   record: RecordLifecycleClient
   projectId: string
@@ -32,9 +32,7 @@ export type FlowTaskFixture = {
   hosted: boolean
   setHostedCursor(cursor: ReturnType<typeof hostedStage>): void
 }
-type Fixture = FlowTaskFixture
-export type WithFlowTaskFixture = (use: (fixture: Fixture) => Promise<void>) => Promise<void>
-type WithFixture = WithFlowTaskFixture
+type WithFixture = (use: (fixture: Fixture) => Promise<void>) => Promise<void>
 const destination = { destinationSpaceId: '' }
 
 function command(project: string, database: Database, taskId = newRecordId()) {

@@ -18,7 +18,7 @@ export function cursorStepOutcomes(
   step: Pick<CatalogueStep, 'slug' | 'outcomes'>,
   numbered: boolean,
 ) {
-  const flowOnly = flowOutcomes[step.slug]
+  const flowOnly = Object.hasOwn(flowOutcomes, step.slug) ? flowOutcomes[step.slug] : undefined
   return numbered || !flowOnly
     ? step.outcomes
     : step.outcomes?.filter((outcome) => !flowOnly.includes(outcome))
