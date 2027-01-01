@@ -68,7 +68,6 @@ const at = '2026-10-09T12:00:00.000Z'
 const projectId = '01990000-0000-7000-8000-000000003100'
 const taskId = '01990000-0000-7000-8000-000000003101'
 const childId = '01990000-0000-7000-8000-000000003102'
-const eventId = '01990000-0000-7000-8000-000000003103'
 const goneId = '01990000-0000-7000-8000-000000003104'
 const standInId = trackerTaskRecordId(projectId, 'EXT-1', 'DEV-3101')
 
@@ -95,19 +94,6 @@ const hostedTask = (overrides: Partial<HostedTask> = {}): HostedTask => ({
   next_document_number: 1,
   ...overrides,
 })
-
-const statusEvent = {
-  id: eventId,
-  task_key: 'DEV-3101',
-  task_id: taskId,
-  project_name: 'one',
-  at,
-  from_status: null,
-  to_status: 'open',
-  created_at: at,
-  updated_at: at,
-  deleted_at: null,
-}
 
 const write = (sql: string) => writeTransaction((conn) => conn.exec(sql))
 
