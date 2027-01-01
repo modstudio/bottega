@@ -46,18 +46,18 @@ describe('workflow cursor transition', () => {
       { slug: 'one', when: { step: 'choose', outcome: ['yes'] } },
       { slug: 'two', when: { step: 'choose', outcome: ['yes'] } },
       { slug: 'finish' },
-    ]
+    ] satisfies [unknown, ...unknown[]]
     expect(decideConditionalAdvance(steps, [], 0, 'no')).toEqual({
       ordinal: 3,
       skipped: [
-        { ordinal: 1, step: steps[1]! },
-        { ordinal: 2, step: steps[2]! },
+        { ordinal: 1, step: steps[1] },
+        { ordinal: 2, step: steps[2] },
       ],
       requireRuling: false,
     })
     expect(decideConditionalAdvance(steps.slice(0, 2), [], 0, 'no')).toEqual({
       ordinal: null,
-      skipped: [{ ordinal: 1, step: steps[1]! }],
+      skipped: [{ ordinal: 1, step: steps[1] }],
       requireRuling: false,
     })
 
@@ -66,12 +66,12 @@ describe('workflow cursor transition', () => {
       { slug: 'one', when: { step: 'choose', outcome: ['yes'] } },
       { slug: 'two', when: { step: 'one', outcome: ['done'] } },
       { slug: 'finish' },
-    ]
+    ] satisfies [unknown, ...unknown[]]
     expect(decideConditionalAdvance(skippedDependency, [], 0, 'no')).toEqual({
       ordinal: 3,
       skipped: [
-        { ordinal: 1, step: skippedDependency[1]! },
-        { ordinal: 2, step: skippedDependency[2]! },
+        { ordinal: 1, step: skippedDependency[1] },
+        { ordinal: 2, step: skippedDependency[2] },
       ],
       requireRuling: false,
     })
