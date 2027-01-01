@@ -61,7 +61,7 @@ function buildPin(plan: Plan, target: Target, database: Database) {
   const closed = closedStepsFromTrail(cursor.closed)
   const entry = entryFromEpic(
     composedKindEntry(shape, request.kind, request.taskKey, target.project, database),
-    { number: cursor.id, closed, converting: true },
+    { number: cursor.id, closed, legacy: 'plan' },
   )
   if (entry?.mode.steps[entry.ordinal]?.slug !== 'start')
     throw new Error('work has no start step; restore it with workflow import')
@@ -92,31 +92,50 @@ function buildPin(plan: Plan, target: Target, database: Database) {
   }
 }
 
+async function lookupPlanTask(cursor: TaskFlowStageCursorRow) {
+  const tasks = await lookupProjectTasks(cursor.project, [cursor.workflow_key])
+  return tasks.find(({ key }) => key.toUpperCase() === cursor.workflow_key.toUpperCase())
+}
+
 async function listPlan(
   cursor: TaskFlowStageCursorRow,
   target: Target,
   database: Database,
 ): Promise<Plan> {
-  const [task] = await lookupProjectTasks(cursor.project, [cursor.workflow_key])
-  const state = task?.status_category
-  const children = task?.has_children
   const request: LifecycleConversion = {
     projectId: target.project.recordId,
     cursorId: cursor.record_id,
     revision: cursor.revision,
+    workflow: cursor.workflow_slug,
+    cursorTaskKey: cursor.workflow_key,
     taskKey: cursor.workflow_key,
-    state: state ?? 'unknown',
-    kind: children ? 'epic' : 'feature',
-    localRun: localRun(database, cursor.record_id),
+    state: 'unknown',
+    kind: 'feature',
+    localRun: false,
     apply: false,
   }
-  const result = state
-    ? await target.client.convertLifecyclePlan(request, target.destination)
-    : {
-        action: 'failed' as const,
-        reason: `task state unavailable; run ${PLATFORM_SLUG} task show ${cursor.workflow_key} --project ${cursor.project}`,
-      }
-  return { cursor, title: task?.title ?? '', request, result }
+  let title = ''
+  try {
+    const task = await lookupPlanTask(cursor)
+    if (!task?.status_category) throw new Error('task state unavailable')
+    title = task.title
+    request.taskKey = task.key
+    request.state = task.status_category
+    request.kind = task.has_children ? 'epic' : 'feature'
+    request.localRun = localRun(database, cursor.record_id)
+    const result = await target.client.convertLifecyclePlan(request, target.destination)
+    return { cursor, title, request, result }
+  } catch (error) {
+    return {
+      cursor,
+      title,
+      request,
+      result: {
+        action: 'failed',
+        reason: `${String(error)}; rerun ${PLATFORM_SLUG} workflow convert --project ${cursor.project}`,
+      },
+    }
+  }
 }
 
 function planLine(plan: ReturnType<typeof planRow>) {
@@ -138,9 +157,11 @@ function planRow(plan: Plan) {
 async function applyPlan(plan: Plan, target: Target, database: Database) {
   const { request } = plan
   if (plan.result.action === 'skip' || plan.result.action === 'failed') return plan.result
-  const [task] = await lookupProjectTasks(plan.cursor.project, [request.taskKey])
+  const task = await lookupPlanTask(plan.cursor)
   if (
-    task?.status_category !== request.state ||
+    !task ||
+    task.key !== request.taskKey ||
+    task.status_category !== request.state ||
     (task.has_children ? 'epic' : 'feature') !== request.kind
   )
     return {

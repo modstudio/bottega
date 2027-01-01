@@ -36,12 +36,14 @@ export function lifecycleConversionContract(
       projectId: project(),
       cursorId,
       taskKey,
+      cursorTaskKey: taskKey,
+      workflow: 'plan-task',
       revision: 1,
       state: 'active',
       kind,
       localRun: false,
       apply: false,
-      pin: { ...pinIds(), arguments: { key: taskKey }, stage: 'open', stepPlan: [], trail: [note] },
+      pin: { ...pinIds(), arguments: { key: taskKey }, stage: 'open', stepPlan: {}, trail: [note] },
     }
     const cursor = number++
     const seedPlan = () => seed(input, cursor, input.pin!, withQuestion)
@@ -108,11 +110,42 @@ export function lifecycleConversionContract(
   test('conversion skips a plan with an open question', async () => {
     const fixture = plan('feature', true)
     expect(await fixture.convert()).toEqual({ action: 'skip', reason: 'open question' })
-    expect(await fixture.convert({ apply: true })).toEqual({
+    expect(await fixture.convert({ state: 'done', apply: true })).toEqual({
       action: 'skip',
       reason: 'open question',
     })
     expect((await fixture.changes()).items).toEqual([])
+  })
+
+  test('conversion skips a dropped task with a live run', async () => {
+    const fixture = plan()
+    expect(await fixture.convert({ state: 'dropped', localRun: true, apply: true })).toEqual({
+      action: 'skip',
+      reason: 'live run',
+    })
+    expect(await fixture.convert()).toMatchObject({ action: 'convert' })
+  })
+
+  test.each(['workflowVersionId', 'catalogueVersionId'] as const)(
+    'conversion refuses an unavailable %s without closing the plan',
+    async (field) => {
+      const fixture = plan()
+      const pin = { ...fixture.input.pin!, [field]: newRecordId() }
+      expect(await fixture.convert({ pin, apply: true })).toMatchObject({ action: 'failed' })
+      expect((await fixture.changes()).items).toEqual([])
+      expect(await fixture.convert()).toMatchObject({ action: 'convert' })
+    },
+  )
+
+  test.each([
+    ['stepPlan', { start: 'sometimes' }],
+    ['trail', [{ ...note, evidence: [{}] }]],
+  ] as const)('conversion rejects malformed %s at its boundary', async (field, value) => {
+    const fixture = plan()
+    const pin = { ...fixture.input.pin!, [field]: value } as Pin
+    await expect(fixture.convert({ pin, apply: true })).rejects.toThrow()
+    expect((await fixture.changes()).items).toEqual([])
+    expect(await fixture.convert()).toMatchObject({ action: 'convert' })
   })
 
   numberedFlowCase(plan)
@@ -142,7 +175,7 @@ function numberedFlowCase(
         id: opened.id,
         epoch: opened.epoch,
         session,
-        taskKey: fixture.input.taskKey,
+        taskKey: fixture.input.taskKey.toLowerCase(),
         kind: 'feature',
       },
       destination,
@@ -178,7 +211,7 @@ function existingChangeCases(
       const fixture = plan()
       const { projectId, taskKey } = fixture.input
       const change = await fixture.record.openLifecycleChange(
-        { projectId, taskKey, mode: 'default' },
+        { projectId, taskKey: taskKey.toLowerCase(), mode: 'default' },
         destination,
       )
       const holder = { session: 'conversion-owner', machine: 'conversion-machine', ttlSeconds: 30 }
@@ -203,7 +236,14 @@ function existingChangeCases(
       }
       expect(result).toMatchObject({ action: 'convert' })
       expect((await fixture.changes()).items).toMatchObject([
-        { id: change.id, attempt: change.attempt, currentStage: stage ?? 'open' },
+        {
+          id: change.id,
+          attempt: change.attempt,
+          currentStage: stage ?? 'open',
+          taskKey,
+          leaseUntil: lease.leaseUntil,
+          ownerMachine: holder.machine,
+        },
       ])
       expect(
         (await fixture.record.listLifecycleAttempts({ changeId: change.id }, destination)).items,
@@ -215,6 +255,30 @@ function existingChangeCases(
       )
     },
   )
+
+  test('conversion respects a live lease taken by another session after listing', async () => {
+    const fixture = plan()
+    const { projectId, taskKey } = fixture.input
+    const change = await fixture.record.openLifecycleChange(
+      { projectId, taskKey, mode: 'default' },
+      destination,
+    )
+    expect(await fixture.convert()).toMatchObject({ action: 'convert' })
+    await fixture.record.takeLifecycleLease(
+      change.id,
+      {
+        session: 'other-owner',
+        machine: 'other-machine',
+        ttlSeconds: 30,
+      },
+      destination,
+    )
+    expect(await fixture.convert({ apply: true })).toEqual({
+      action: 'skip',
+      reason: 'change has a live lease held by session other-owner',
+    })
+    expect((await fixture.changes()).items).toEqual([])
+  })
 
   test('a write failure rolls back one plan without blocking another conversion', async () => {
     const first = plan()

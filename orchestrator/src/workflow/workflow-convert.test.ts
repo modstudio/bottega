@@ -10,9 +10,13 @@ import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
 import { composeWorkflow } from './workflows.ts'
 
-test.each(['feature', 'epic'] as const)(
-  'lists, converts, and advances a waiting %s',
-  async (kind) => {
+test.each([
+  ['feature', 'done'],
+  ['feature', 'active'],
+  ['epic', 'active'],
+] as const)(
+  'lists, converts, and advances a waiting %s with parent state %s',
+  async (kind, parentState) => {
     const database = db()
     const project = 'fixture'
     seedCurrentWorkflowTreeFixture(database, ['plan-task', 'work'], 'conversion fixture')
@@ -65,7 +69,7 @@ test.each(['feature', 'epic'] as const)(
       record_id: taskRecordId,
       project,
       title: 'Waiting plan',
-      parent_key: null,
+      parent_key: 'DEV-90230',
       status: 'active',
       status_category: 'active',
       last_seen: null,
@@ -89,6 +93,16 @@ test.each(['feature', 'epic'] as const)(
     installTaskRows([task, ...descendants])
     installTaskReader({
       ...taskReader(),
+      lookup: async () => [
+        {
+          ...task,
+          key: 'DEV-90230',
+          title: 'Parent',
+          status_category: parentState,
+          has_children: true,
+        },
+        { ...task, key: task.key.toLowerCase() },
+      ],
       show: async () => ({ task: { ...task, source: 'fixture', body: null } }),
     })
     const log = spyOn(console, 'log').mockImplementation(() => {})
@@ -100,7 +114,7 @@ test.each(['feature', 'epic'] as const)(
     try {
       await convertWorkflowPlans({ project, json: true }, database)
       expect(JSON.parse(log.mock.calls.at(-1)![0]).plans).toMatchObject([
-        { number: 17, taskKey: key, title: 'Waiting plan', action: 'convert', kind },
+        { number: 17, taskKey: key.toLowerCase(), title: 'Waiting plan', action: 'convert', kind },
       ])
       expect(await reader.stageByHandle(project, 17)).toMatchObject({ record_id: id })
       await convertWorkflowPlans({ project, json: true, apply: true }, database)
@@ -115,7 +129,8 @@ test.each(['feature', 'epic'] as const)(
       })
       await convertWorkflowPlans({ project, json: true, apply: true }, database)
       expect(JSON.parse(log.mock.calls.at(-1)![0]).plans).toEqual([])
-      const context = { session, taskKey: key, taskRecordId }
+      expect(row?.workflow_key).toBe(key.toLowerCase())
+      const context = { session, taskKey: key.toLowerCase(), taskRecordId }
       const served = await getWorkflowStepWithCursor(
         'work',
         project,
@@ -162,8 +177,13 @@ test.each(['feature', 'epic'] as const)(
           database,
         )
       expect((await advance(outcome)).stepSlug).toBe(kind === 'epic' ? 'close-task' : 'build')
-      if (kind === 'epic')
+      if (kind === 'epic') {
         expect(await advance('done')).toMatchObject({ finished: true, cursorNumber: 17 })
+        database.run("UPDATE workflow_version SET definition='{}' WHERE record_id=?", [
+          row!.workflow_version_record_id,
+        ])
+        expect(await reader.stageByHandle(project, 17)).toMatchObject({ record_id: id })
+      }
     } finally {
       log.mockRestore()
       installTaskRows(null)

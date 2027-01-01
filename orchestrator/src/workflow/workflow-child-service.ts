@@ -284,13 +284,18 @@ async function composeChild(
     )
     const composition = composeWorkflow(slug, project, kind, args, database, {}, live.resolution)
     if (!projectTrialsFlows(project, database)) refuseLegacyFlowDefinition(composition, false)
+    const parentWork = listedWork(parent)
     const { row } = await composeNumberedFlow(
       composition,
       args,
       context,
       database,
       async () => {},
-      { number: parent.id, closed: closedStepsFromTrail(parent.closed) },
+      {
+        number: parent.id,
+        closed: closedStepsFromTrail(parent.closed),
+        legacy: !parentWork.flow && epicWaitsForChildren(parentWork) ? 'epic' : undefined,
+      },
     )
     return {
       row,

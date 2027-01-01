@@ -25,14 +25,13 @@ import { parseAutonomy } from './autonomy.ts'
 import { isFlowCursor } from './flow-cursor-row.ts'
 import { assignFlowTask } from './flow-task.ts'
 import { promoteStepCatalogue, retireStepCatalogue, setStepCatalogue } from './step-catalogue.ts'
-import { legacyComposeRemedy, refuseFreshLegacyCompose } from './work-phase.ts'
 import { queueWorkflowChild, startWorkflowChild } from './workflow-child-service.ts'
 import { obligationUuid, positive, workflowArgs } from './workflow-command-arguments.ts'
 import { workflowCommandProject } from './workflow-command-project.ts'
 import * as recordShape from './workflow-command-record-shape.ts'
 import { workflowWriteSpace } from './workflow-command-write-space.ts'
 import type { CommitCountPort } from './workflow-compose-branch.ts'
-import { projectTrialsFlows } from './workflow-compose-flow.ts'
+import { composeWorkflowPreview } from './workflow-compose-with-cursor.ts'
 import {
   type WorkflowContextMoment,
   type WorkflowNextCommandMoment,
@@ -930,13 +929,6 @@ export async function composeCommand(
     options.hubTaskLookup,
   )
   const cursorPath = preliminary.mode && !preliminary.needs.arguments
-  if (!cursorPath && legacyComposeRemedy(argv[2]!, project))
-    refuseFreshLegacyCompose(
-      projectTrialsFlows(project, db()),
-      argv[2]!,
-      project,
-      context.taskHasChildren,
-    )
   const live = await (cursorPath ? resolveWorkflowLiveAutonomy : resolveCompositionLiveAutonomy)({
     slug: argv[2]!,
     project,
@@ -961,7 +953,7 @@ export async function composeCommand(
         cursor,
         options.listNotes,
       )
-    : composeWorkflow(argv[2]!, project, mode, args, undefined, selection, live.resolution)
+    : composeWorkflowPreview(argv[2]!, project, mode, args, context, selection, live)
   print(result, json ? undefined : renderWorkflowComposition(result))
   if (Object.keys(result.needs).length) presentation.setExitCode(2)
 }

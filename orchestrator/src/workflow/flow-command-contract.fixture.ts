@@ -13,6 +13,11 @@ import type { RecordQuestionClient } from '../record/record-api-client-question.
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { identity } from '../record/record-api-identity.fixture.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import {
+  clearSessionPrompt,
+  markSessionPrompt,
+  sessionPromptMarkerPath,
+} from '../session/session-prompt-marker.ts'
 import { isFlowCursor } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
 import { flowTreeCommandCases, proveShippingFlow } from './flow-shipping-contract.fixture.ts'
@@ -830,6 +835,9 @@ export function flowCommandContract(
         seedDefinitions(d, pin)
         const change = await open(record, projectId(), pin)
         const context = { session, taskFlowClient }
+        markSessionPrompt(session)
+        const marker = Bun.file(sessionPromptMarkerPath(session))
+        expect(await marker.exists()).toBeTrue()
         if (verb === 'advance') {
           const children = await addFlowChildren(record, change)
           const row = await taskFlowReadStore(d, taskFlowClient, { project }).stageByRecordId(
@@ -839,6 +847,7 @@ export function flowCommandContract(
           const reads = taskFlowReadStore(d, taskFlowClient, row)
           await expectFlowChildren(reads, change.id, children)
           await advanceFlow(d, change.number!, context, children)
+          expect(await marker.exists()).toBeFalse()
         } else if (verb === 'refuse') {
           await refuseFlowOperations(d, change, context, writes)
           await refuseUnreadableFlows(d, record, change, pin, taskFlowClient)
@@ -854,6 +863,7 @@ export function flowCommandContract(
             )
           else expire(change.id)
           await takeoverCommand({ d, record, change, context, verb })
+          if (verb !== 'take released') expect(await marker.exists()).toBeFalse()
         } else {
           const result = await closeCursorResult(
             {
@@ -870,6 +880,7 @@ export function flowCommandContract(
             d,
           )
           expect(result.text).toContain('abandoned at step 1 first')
+          expect(await marker.exists()).toBeFalse()
           expect(
             (
               await taskFlowReadStore(d, taskFlowClient, { project }).stageByHandle(
@@ -883,6 +894,7 @@ export function flowCommandContract(
           (await record.getLifecycleChange(change.id, { destinationSpaceId: '' })).outcome,
         ).toBe(finishedCommandOutcome(verb))
       } finally {
+        clearSessionPrompt(session)
         if (store === 'hosted') installRecordApiClient(null)
         if (!localDatabase) d.close()
       }

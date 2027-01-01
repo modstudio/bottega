@@ -1,5 +1,4 @@
 // concern: legacy cursor writes within a plan conversion
-import { legacyPlanWorkflow } from '../workflow/work-phase.ts'
 import type { LifecycleConversion } from './record-lifecycle-conversion-input.ts'
 import { one, rows } from './record-lifecycle-move-sql.ts'
 import { TASK_FLOW_CLOSED_STAGE_STATES_SQL } from './record-task-flow-contract.ts'
@@ -18,8 +17,8 @@ export function* planForConversion(input: LifecycleConversion, sqlite: boolean, 
     input.cursorId,
     input.projectId,
     ...(sqlite ? [] : [spaceId]),
-    legacyPlanWorkflow,
-    input.taskKey,
+    input.workflow,
+    input.cursorTaskKey,
     input.revision,
   )
 }

@@ -87,6 +87,25 @@ async function selectComposeCursor(
   return { row, adopted: selected.adopted }
 }
 
+export function composeWorkflowPreview(
+  slug: string,
+  project: string,
+  mode: string | undefined,
+  args: Record<string, string>,
+  context: WorkflowCursorContext,
+  selection: { version?: number; catalogueVersion?: number },
+  live: LiveCursorAutonomy,
+  database = db(),
+) {
+  refuseFreshLegacyCompose(
+    projectTrialsFlows(project, database),
+    slug,
+    project,
+    context.taskHasChildren,
+  )
+  return composeWorkflow(slug, project, mode, args, database, selection, live.resolution)
+}
+
 export const workflowComposeWithCursor =
   (finish: FinishExploreLifecycle) =>
   async (

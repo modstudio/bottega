@@ -25,7 +25,7 @@ import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
 import { composeWorkflow } from './workflows.ts'
 
 const database = testDatabaseFixture((d) => {
-  seedCurrentWorkflowTreeFixture(d, ['plan-task'], 'epic child service fixture')
+  seedCurrentWorkflowTreeFixture(d, ['plan-task', 'work'], 'epic child service fixture')
 })
 
 let previousTaskReader: TaskReadPort | undefined
@@ -677,4 +677,35 @@ test('closing an already lapsed queued claim records lapsed instead of the reque
       d,
     ),
   ).toEqual({ closed: 1, reason: 'lapsed' })
+})
+
+test('a child of an old epic opens work at start with planning inherited', async () => {
+  const d = database()
+  const epic = await openEpicAtStart(d, [row('DEV-1', null), row('DEV-2', 'DEV-1')])
+  d.run("UPDATE project SET settings=json_patch(settings, ?) WHERE name='fixture'", [
+    JSON.stringify({
+      flowTrial: true,
+      trunk: 'main',
+      autonomy: { 'ship-to': 'trunk' },
+      gate: 'true',
+      release: { rungs: [], mergeMethod: 'squash', requiredChecks: [] },
+    }),
+  ])
+  const started = await startWorkflowChild(
+    { project: 'fixture', cursor: epic.cursor, task: 'DEV-2', callerSession: 'epic-owner' },
+    checkCommandProjectSpace,
+    d,
+    { listNotes: async () => [] },
+  )
+  const child = await taskFlowReadStore(d).stageByHandle('fixture', started.cursor.id)
+  expect(child).toMatchObject({ workflow_slug: 'work', step_slug: 'start' })
+  expect(started.parentEpic).toEqual({ key: 'DEV-1', number: epic.cursor })
+  const trail = JSON.parse(child!.closed)
+  expect(trail).toHaveLength(child!.ordinal)
+  expect(trail).toContainEqual(
+    expect.objectContaining({
+      slug: 'frame',
+      skipped: { because: `planned in epic cursor ${epic.cursor}` },
+    }),
+  )
 })

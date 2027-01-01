@@ -22,7 +22,7 @@ const shipStages = new Set<LifecycleStage>(
   LIFECYCLE_STAGES.slice(LIFECYCLE_STAGES.indexOf('review')),
 )
 export const exploreFlowMode = 'explore'
-export const legacyPlanWorkflow = 'plan-task'
+const legacyPlanWorkflow = 'plan-task'
 const afterLegacyCleanup = new Set(['finish-ship-cleanup', 'promote-release', 'close-task'])
 
 /** The step a flow is at now, which a return can move before its furthest step. */
@@ -94,19 +94,28 @@ export function listedWork(row: {
   return { workflow: row.workflow_slug, step: row.step_slug, flow }
 }
 
+export function workComposeCommand(
+  project: string,
+  mode: 'explore' | 'feature' | 'epic' | 'fix',
+  key = '<KEY>',
+) {
+  const command = `${PLATFORM_SLUG} workflow compose work --project ${project} --mode ${mode}`
+  return mode === 'explore' ? command : `${command} --arg key=${key}`
+}
+
 // Remove these compose remedies with the legacy workflows.
 export function legacyComposeRemedy(workflow: string, project: string, hasChildren = false) {
-  const command = `${PLATFORM_SLUG} workflow compose work --project ${project}`
-  const keyed = '--arg key=<KEY>'
   switch (workflow) {
     case 'explore':
-      return `${command} --mode explore`
-    case legacyPlanWorkflow:
-      return `${command} --mode feature ${keyed}${hasChildren ? ` or ${command} --mode epic ${keyed}` : ''}`
+      return workComposeCommand(project, 'explore')
+    case legacyPlanWorkflow: {
+      const feature = workComposeCommand(project, 'feature')
+      return hasChildren ? `${feature} or ${workComposeCommand(project, 'epic')}` : feature
+    }
     case 'fix-defect':
-      return `${command} --mode fix ${keyed}`
+      return workComposeCommand(project, 'fix')
     case 'ship-task':
-      return `${command} --mode feature ${keyed} or ${command} --mode fix ${keyed}`
+      return `${workComposeCommand(project, 'feature')} or ${workComposeCommand(project, 'fix')}`
     default:
       return undefined
   }

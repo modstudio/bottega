@@ -4,6 +4,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
+import { workComposeCommand } from '../workflow/work-phase.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 
 export type KeyedRunTurn = 'start' | 'continue' | 'answer' | 'retry'
@@ -73,8 +74,11 @@ const unboundRunRefusal = (condition: string, remedy: string, offerOverride: boo
 const composeRemedy = (project: string | null, key: string, flowsOn?: boolean): string => {
   const projectName = project ?? '<project>'
   if (flowsOn) {
-    const work = `${PLATFORM_SLUG} workflow compose work --project ${projectName}`
-    return `run ${work} --mode feature --arg key=${key}; for a defect, run ${work} --mode fix --arg key=${key}; for an epic, run ${work} --mode epic --arg key=${key}`
+    return (
+      `run ${workComposeCommand(projectName, 'feature', key)}; ` +
+      `for a defect, run ${workComposeCommand(projectName, 'fix', key)}; ` +
+      `for an epic, run ${workComposeCommand(projectName, 'epic', key)}`
+    )
   }
   return (
     `for work not yet built, run ${PLATFORM_SLUG} workflow compose plan-task --project ${projectName} --arg key=${key}; ` +
@@ -87,9 +91,11 @@ const unkeyedRemedy = (
   input: Pick<KeyedRunCursorAdmissionInput, 'project' | 'flowsOn'>,
 ): string => {
   const project = input.project ?? '<project>'
-  const explore = input.flowsOn ? 'work --mode explore' : 'explore'
+  const explore = input.flowsOn
+    ? workComposeCommand(project, 'explore')
+    : `${PLATFORM_SLUG} workflow compose explore --project ${project}`
   return (
-    `for work without a task, run ${PLATFORM_SLUG} workflow compose ${explore} --project ${project}; ` +
+    `for work without a task, run ${explore}; ` +
     composeRemedy(input.project, '<key>', input.flowsOn)
   )
 }

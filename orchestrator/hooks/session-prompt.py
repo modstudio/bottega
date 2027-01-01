@@ -12,6 +12,11 @@ from hook_paths import bottega_bin, state_root
 from registered_scope import should_hook_act, orch_worker_session
 
 CLI_TIMEOUT_SECONDS = 5
+# Mirrors SESSION_PROMPT_MARKER.path in src/session/session-prompt-marker.ts.
+MARKER_PATH = ("orchestrator", "session-prompt")
+# Mirrors SESSION_PROMPT_MARKER.hash in src/session/session-prompt-marker.ts.
+MARKER_HASH = "sha256"
+# Mirrors SESSION_PROMPT_MARKER.lifetimeSeconds in src/session/session-prompt-marker.ts.
 MARKER_LIFETIME_SECONDS = 3600
 
 
@@ -23,8 +28,8 @@ def emit(line):
 
 
 def marker_is_current(session):
-    name = hashlib.sha256(session.encode()).hexdigest()
-    marker = Path(state_root()) / "orchestrator" / "session-prompt" / name
+    name = hashlib.new(MARKER_HASH, session.encode()).hexdigest()
+    marker = Path(state_root()).joinpath(*MARKER_PATH, name)
     try:
         return time.time() - marker.stat().st_mtime < MARKER_LIFETIME_SECONDS
     except FileNotFoundError:

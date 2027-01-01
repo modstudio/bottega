@@ -338,6 +338,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     allowed: [
       'shared/lifecycle-stages.ts',
       'shared/record-id.ts',
+      'orchestrator/src/run/run-status.ts',
       'orchestrator/src/record/record-lifecycle-conversion-input.ts',
       'orchestrator/src/record/record-lifecycle-move-sql.ts',
       'orchestrator/src/record/record-task-flow-conversion.ts',
@@ -346,7 +347,6 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-task-flow-conversion.ts',
     allowed: [
-      'orchestrator/src/workflow/work-phase.ts',
       'orchestrator/src/record/record-lifecycle-conversion-input.ts',
       'orchestrator/src/record/record-task-flow-contract.ts',
       'orchestrator/src/record/record-lifecycle-move-sql.ts',
