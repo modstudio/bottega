@@ -162,7 +162,7 @@ pause a workflow cursor for an external ruling
 
 ## bottega workflow back
 
-**Synopsis:** `bottega workflow back <step> [--cursor <value>] [--project <value>] [--reason <value>] [--space <slug|id>]`
+**Synopsis:** `bottega workflow back <step> [--cursor <value>] [--project <value>] [--reason <value>] [--json] [--space <slug|id>]`
 
 return an open flow to an earlier completed step to redo its work
 
@@ -171,6 +171,7 @@ return an open flow to an earlier completed step to redo its work
 - `--cursor <value>`: select the flow by number
 - `--project <value>`: select the registered project
 - `--reason <value>`: record why this change is being made
+- `--json`: print JSON output
 - `--space <slug|id>`: select a record space by slug or id
 
 ### Related

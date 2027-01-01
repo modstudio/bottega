@@ -3,10 +3,21 @@
 
 import { createdAfterStepActivation } from './workflow-cursor-trail.ts'
 
+export function workflowEvidenceIsFresh(
+  writtenAt: string | null | undefined,
+  stepActivatedAt: string | undefined,
+): boolean {
+  return (
+    stepActivatedAt === undefined ||
+    Boolean(writtenAt && createdAfterStepActivation(writtenAt, stepActivatedAt))
+  )
+}
+
 export type MutableArtifactKind =
   | 'command'
   | 'gate'
   | 'review read'
+  | 'review'
   | 'run'
   | 'doc'
   | 'task'
@@ -21,7 +32,7 @@ function mutableArtifactFreshnessRefusal(
   stepActivatedAt: string,
   remedy?: string,
 ): string | null {
-  if (writtenAt && createdAfterStepActivation(writtenAt, stepActivatedAt)) return null
+  if (workflowEvidenceIsFresh(writtenAt, stepActivatedAt)) return null
   return `${kind} record time is ${writtenAt ?? 'unavailable'}, before step activation ${stepActivatedAt}; ${remedy ?? `write or change the ${kind} record during this step, then cite it`}`
 }
 

@@ -622,7 +622,7 @@ function registerWorkflowCursorAdmin({
       ),
     )
 
-  registerWorkflowBack(workflow.command('back <step>'), output({}))
+  registerWorkflowBack(workflow.command('back <step>'), output)
 
   jsonOption(
     workflow
@@ -647,15 +647,14 @@ function registerWorkflowCursorAdmin({
     )
 }
 
-function registerWorkflowBack(
-  command: Command,
-  print: ReturnType<WorkflowRegistration['output']>,
-): void {
-  reasonOption(
-    command
-      .description('return an open flow to an earlier completed step to redo its work')
-      .option('--cursor <value>', 'select the flow by number')
-      .option('--project <value>', 'select the registered project'),
+function registerWorkflowBack(command: Command, output: WorkflowRegistration['output']): void {
+  jsonOption(
+    reasonOption(
+      command
+        .description('return an open flow to an earlier completed step to redo its work')
+        .option('--cursor <value>', 'select the flow by number')
+        .option('--project <value>', 'select the registered project'),
+    ),
   )
     .allowExcessArguments(false)
     .addHelpText(
@@ -674,7 +673,7 @@ choose an earlier completed step from the refusal. Once this flow has landed,
 finish it with workflow next. More work is a new round, which is unavailable.
 If another session holds the flow, use that session or wait for its lease to end.`,
     )
-    .action((step, options) => workflowBackCommand(step, options, print))
+    .action((step, options) => workflowBackCommand(step, options, output(options)))
 }
 
 function registerWorkflowRepin({ workflow, output }: WorkflowRegistration): void {

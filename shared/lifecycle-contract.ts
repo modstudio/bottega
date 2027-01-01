@@ -346,7 +346,7 @@ export type LifecycleFlowMove = Pick<LifecycleFlowFence, 'session' | 'epoch'> & 
   expect?: { attemptId: string; updatedAt: string }
   record?: { attemptId: string; outputs: unknown }
   pin?: LifecycleFlowPin
-  open?: { stage: LifecycleStage; step: string; idempotencyKey: string }
+  open?: { stage: LifecycleStage; step: string; idempotencyKey: string; resetStage?: true }
   close?: { attemptId: string; status: 'done' | 'failed'; outputs: unknown; endedAt: string }
   wait?: { attemptId: string; name: string; payload: unknown }
   resume?: { attemptId: string; outputs: unknown }

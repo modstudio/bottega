@@ -555,9 +555,6 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-review-owed-decision.ts',
     './workflow-task-open-with-notes-floor.ts',
   ]),
-  module('orchestrator/src/workflow/workflow-floor-artifact-freshness.ts', [
-    './workflow-cursor-trail.ts',
-  ]),
   module('orchestrator/src/workflow/workflow-floor-artifact-proof.ts', [
     '../../../shared/brand.ts',
     '../../../shared/proof.ts',
@@ -648,6 +645,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-store.fixture.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-evidence.fixture.ts', [
+    './workflow-floor-cursor-identity.ts',
     'bun:sqlite',
     '../../../shared/record/schema.ts',
     '../../test/fixtures/workflow.ts',
@@ -661,6 +659,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-evidence-ruling.fixture.ts', [
+    './workflow-floor-cursor-identity.ts',
     'bun:sqlite',
     'bun:test',
     '../../../shared/record/schema.ts',
@@ -669,6 +668,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor-evidence.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-evidence.ts', [
+    './workflow-floor-cursor-identity.ts',
     './flow-cursor-row.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',

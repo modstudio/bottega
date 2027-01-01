@@ -7,14 +7,11 @@ import {
 } from '../review/review-group.ts'
 import { reviewLineage } from '../review/review-lineage-store.ts'
 import type { ValidatedEvidence } from './workflow-floor.ts'
-
-type CursorIdentity = {
-  branch: string | null
-  project: string
-  workflowKey: string
-  workflowTaskRecordId?: string | null
-  returnedAt?: string
-}
+import {
+  requireReturnedStepFreshness,
+  workflowEvidenceIsFresh,
+} from './workflow-floor-artifact-freshness.ts'
+import type { CursorIdentity } from './workflow-floor-cursor-identity.ts'
 
 export function gatherReview(
   recordId: string,
@@ -40,10 +37,12 @@ export function gatherReview(
     )
     .get(recordId)
   if (!review) throw new Error(`--review ${recordId} does not exist`)
-  if (identity.returnedAt && review.recorded_at <= identity.returnedAt)
-    throw new Error(
-      `review record time is ${review.recorded_at}; record a review after the return at ${identity.returnedAt}, then cite it with --review`,
-    )
+  requireReturnedStepFreshness(
+    identity,
+    'review',
+    review.recorded_at,
+    'record a fresh review during this step, then cite it with --review',
+  )
   if (review.project_name !== identity.project)
     throw new Error(
       `--review ${review.number} project is ${review.project_name ?? 'unset'}, not this cursor's ${identity.project}`,
@@ -79,9 +78,8 @@ export function gatherReview(
     review.patch_id === null || review.path_set === null
       ? grouped.branchReviews.filter(({ reviewRecordId }) => reviewRecordId === recordId)
       : grouped.reviews
-  const reviews = identity.returnedAt
-    ? rounds.filter(({ recordedAt }) => recordedAt > identity.returnedAt!)
-    : rounds
+  const activation = identity.returnedAt ? identity.stepActivatedAt : undefined
+  const reviews = rounds.filter(({ recordedAt }) => workflowEvidenceIsFresh(recordedAt, activation))
   const unfinishedReviewIds = reviews
     .filter((review) => !reviewRoundTriageComplete(review))
     .map(({ reviewNumber }) => reviewNumber)

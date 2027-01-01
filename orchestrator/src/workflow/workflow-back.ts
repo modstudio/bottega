@@ -15,15 +15,18 @@ import { workflowStepOpen } from './flow-cursor-move.ts'
 import { type FlowCursorRow, isFlowCursor } from './flow-cursor-row.ts'
 import { flowProjectClient, readFlowPosition } from './flow-cursor-store.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
+import { serveWorkflowAdvanceStep } from './workflow-cursor-result.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
+import { cursorComposition } from './workflow-cursor-serve.ts'
 import {
   type CursorReturnedEvent,
   type CursorTrailEntry,
   effectiveClosedSteps,
 } from './workflow-cursor-trail.ts'
 import { refuseHeldFlow, renewOwnedFlow } from './workflow-lease-renewal.ts'
+import { renderWorkflowStep } from './workflow-render.ts'
 
-export function workflowBackReason(reason: string | undefined): string {
+function workflowBackReason(reason: string | undefined): string {
   if (!reason?.trim())
     throw new Error('supply a nonblank reason with workflow back --reason "<why>"')
   return reason.trim()
@@ -46,6 +49,10 @@ function backTarget(row: FlowCursorRow, slug: string, attempts: readonly Lifecyc
     throw new Error(
       `${slug} is later than the active step; use ${PLATFORM_SLUG} workflow next${handle}`,
     )
+  if (landed && ordinal >= 0 && ordinal <= lastLanding)
+    throw new Error(
+      `flow ${row.id} has landed; more work is a new round, which is not available yet. Finish this flow with ${PLATFORM_SLUG} workflow next${handle}`,
+    )
   if (ordinal < 0 || !eligible.some((step) => step.n === ordinal + 1)) {
     const available = eligible
       .filter(({ n }) => !landed || n > lastLanding + 1)
@@ -57,10 +64,6 @@ function backTarget(row: FlowCursorRow, slug: string, attempts: readonly Lifecyc
       : `no earlier step is eligible; use ${PLATFORM_SLUG} workflow next${handle}`
     throw new Error(`${slug} ${condition}; ${remedy}`)
   }
-  if (landed && ordinal <= lastLanding)
-    throw new Error(
-      `flow ${row.id} has landed; more work is a new round, which is not available yet. Finish this flow with ${PLATFORM_SLUG} workflow next${handle}`,
-    )
   return { ordinal, closed }
 }
 
@@ -184,10 +187,47 @@ export async function returnWorkflowFlow(
         endedAt: at,
         outputs: [...(Array.isArray(original.outputs) ? original.outputs : []), event],
       },
-      open: workflowStepOpen(original.id, step, stage, row.workflow_key || null),
+      open: {
+        ...workflowStepOpen(original.id, step, stage, row.workflow_key || null),
+        resetStage: true,
+      },
       obligations: backObligations(obligations, newlyDropped, at, reason, event.to.n),
     },
     destination,
   )
   return event
+}
+
+export async function returnAndServeWorkflowFlow(
+  row: SelectableCursorRow,
+  slug: string,
+  reasonText: string | undefined,
+  context: WorkflowCursorContext,
+  d: Database,
+) {
+  const event = await returnWorkflowFlow(row, slug, reasonText, context, d)
+  try {
+    const composition = await cursorComposition(row, d)
+    const closed = [...(JSON.parse(row.closed) as CursorTrailEntry[]), event]
+    const step = await serveWorkflowAdvanceStep(
+      {
+        row,
+        composition,
+        closed,
+        slug: row.workflow_slug,
+        project: row.project,
+        mode: row.mode_slug,
+        d,
+      },
+      event.to.n - 1,
+    )
+    const { from, to, reason } = event
+    const value = { cursor: row.id, from, to, reason, step }
+    const notice = `Flow ${row.id} returned from ${from.n}. ${from.slug} to ${to.n}. ${to.slug}: ${reason.replace(/\s+/g, ' ')}`
+    return { value, text: `${notice}\n${renderWorkflowStep(step)}` }
+  } catch (error) {
+    throw new Error(
+      `flow ${row.id} returned but serving its step failed. Run ${PLATFORM_SLUG} workflow step${workflowCursorReference(row.id, row.project).cli}. ${String(error)}`,
+    )
+  }
 }

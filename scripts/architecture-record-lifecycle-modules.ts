@@ -276,6 +276,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     allowed: [
       'node:util',
       'shared/lifecycle-contract.ts',
+      'shared/lifecycle-stages.ts',
       'orchestrator/src/record/record-lifecycle-refusal.ts',
     ],
   },

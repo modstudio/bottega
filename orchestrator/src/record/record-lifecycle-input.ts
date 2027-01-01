@@ -131,6 +131,7 @@ const move = fence
         stage: z.enum(LIFECYCLE_STAGES),
         step: slug,
         idempotencyKey: z.string().min(1),
+        resetStage: z.literal(true).optional(),
       })
       .optional(),
     close: named

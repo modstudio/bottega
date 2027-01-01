@@ -3,14 +3,15 @@ import type {
   LifecycleFlowMove,
   LifecycleFlowPosition,
 } from '../../../shared/lifecycle-contract.ts'
-import {
-  furthestLifecycleStage,
-  LIFECYCLE_OPEN_STEP_STATUSES_SQL,
-} from '../../../shared/lifecycle-stages.ts'
+import { LIFECYCLE_OPEN_STEP_STATUSES_SQL } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { writeMoveChildren } from './record-lifecycle-move-children.ts'
-import { changedPin, decideLifecycleMove } from './record-lifecycle-move-decision.ts'
+import {
+  changedPin,
+  decideLifecycleMove,
+  lifecycleStageAfterMove,
+} from './record-lifecycle-move-decision.ts'
 import { type MoveRow, type MoveStatements, one } from './record-lifecycle-move-sql.ts'
 import { LifecycleMoveRefusal, lifecycleRefusal } from './record-lifecycle-refusal.ts'
 import { attemptRow, flowChangeRow } from './record-lifecycle-rows.ts'
@@ -49,15 +50,8 @@ function* writeChange(
   sqlite: boolean,
 ) {
   const pin = changedPin(change, input.pin)
-  const stage = input.open?.stage
   const oldStage = change.currentStage
-  // Only a workflow return fails the open attempt and opens its replacement in one move.
-  const currentStage =
-    stage && input.close?.status === 'failed'
-      ? stage
-      : stage
-        ? furthestLifecycleStage(oldStage, stage)
-        : oldStage
+  const currentStage = lifecycleStageAfterMove(oldStage, input.open)
   if (pin) {
     const row = yield* one(
       'UPDATE lifecycle_change SET workflow_version_id=?, catalogue_version_id=?, arguments=?::jsonb, step_plan=?::jsonb, mode=?, current_stage=?, updated_at=? WHERE id=? RETURNING *',

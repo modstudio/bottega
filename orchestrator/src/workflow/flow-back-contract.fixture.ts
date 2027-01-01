@@ -13,11 +13,7 @@ import { returnWorkflowFlow } from './workflow-back.ts'
 import { awaitWorkflowRuling } from './workflow-cursor.ts'
 import { closeCursorResult } from './workflow-cursor-close.ts'
 import { ruleWorkflow } from './workflow-cursor-ruling.ts'
-import {
-  closedStepsFromTrail,
-  currentStepActivatedAt,
-  lastReturnAt,
-} from './workflow-cursor-trail.ts'
+import { currentStepActivatedAt, lastReturnAt } from './workflow-cursor-trail.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
 import { gatherValidatedEvidence } from './workflow-floor-evidence-gather.ts'
@@ -534,33 +530,6 @@ async function timedReviewAndNoteProof(fixture: Fixture, d: Database) {
   await expect(note(fresh)).resolves.toMatchObject({ notes: [{ recordId, writtenAt: fresh }] })
 }
 
-async function planThroughPullRequest(fixture: Fixture) {
-  const row = await fixture.read()
-  expect(row.position.change.currentStage).toBe('plan')
-  const id = await fixture.attach(currentStepActivatedAt(row, 'flow'))
-  await fixture.next('continue', `attached-text:${id}`)
-  expect((await fixture.read()).position.change.currentStage).toBe('implement')
-  await fixture.next()
-  expect((await fixture.read()).position.change.currentStage).toBe('pull request')
-}
-
-async function finishOnOriginalFlow(fixture: Fixture) {
-  await planThroughPullRequest(fixture)
-  await fixture.back('first')
-  const returned = await fixture.snapshot()
-  await expect(fixture.back('first')).rejects.toThrow('already at that step')
-  expect(await fixture.snapshot()).toEqual(returned)
-  await planThroughPullRequest(fixture)
-  await fixture.next()
-  expect((await fixture.read()).position.change.currentStage).toBe('land')
-  await fixture.next()
-  expect((await fixture.read()).position.change.currentStage).toBe('update')
-  expect(await fixture.next()).toMatchObject({
-    finished: true,
-    cursorNumber: fixture.change.number!,
-  })
-}
-
 function remainingBackCases(env: Environment) {
   backCase(
     env,
@@ -617,12 +586,6 @@ export function flowBackContract(env: Environment) {
   remainingBackCases(env)
   backCase(
     env,
-    'DEV-314411',
-    'flow back redoes plan and implementation on the same flow',
-    finishOnOriginalFlow,
-  )
-  backCase(
-    env,
     'DEV-314403',
     'flow back abandons or reopens obligations according to their steps',
     obligationsReopened,
@@ -650,8 +613,9 @@ export function flowBackContract(env: Environment) {
       const returned = await fixture.read()
       expect(returned.id).toBe(fixture.change.number!)
       expect(returned.position.change.currentStage).toBe('plan')
-      expect(closedStepsFromTrail(returned.closed)).toEqual([])
-      expect(currentStepActivatedAt(returned, 'flow')).toBe(event.at)
+      const reopened = await fixture.snapshot()
+      await expect(fixture.back('first')).rejects.toThrow('already at that step')
+      expect(await fixture.snapshot()).toEqual(reopened)
       await expect(fixture.next('continue', `attached-text:${old}`)).rejects.toThrow(
         'before step activation',
       )
@@ -667,7 +631,9 @@ export function flowBackContract(env: Environment) {
       expect((await fixture.read()).position.change.currentStage).toBe('implement')
       expect(await fixture.next()).toMatchObject({ stepSlug: 'last' })
       expect(await fixture.next()).toMatchObject({ stepSlug: 'merge' })
+      expect((await fixture.read()).position.change.currentStage).toBe('land')
       expect(await fixture.next()).toMatchObject({ stepSlug: 'update' })
+      expect((await fixture.read()).position.change.currentStage).toBe('update')
       expect(await fixture.next()).toMatchObject({
         finished: true,
         cursorNumber: fixture.change.number!,
@@ -708,6 +674,8 @@ async function refusedReturns(fixture: Fixture, d: Database) {
   const landed = await fixture.snapshot()
   await expect(fixture.back('first')).rejects.toThrow('more work is a new round')
   await expect(fixture.back('merge')).rejects.toThrow('more work is a new round')
+  await expect(fixture.back('optional')).rejects.toThrow('more work is a new round')
+  await expect(fixture.back('missing')).rejects.toThrow('outside the pinned plan')
   expect(await fixture.snapshot()).toEqual(landed)
   await fixture.next()
   const finished = await fixture.snapshot()

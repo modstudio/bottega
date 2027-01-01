@@ -28,7 +28,6 @@ import {
   checkoutOutsideChangeRefusal,
   classifyCheckoutResolution,
 } from './workflow-checkout-refusal.ts'
-import { createdAfterStepActivation } from './workflow-cursor-trail.ts'
 import type { CursorState } from './workflow-cursor-transition.ts'
 import { resolveWorkflowCursorSuccessor } from './workflow-cursor-transition.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
@@ -51,7 +50,9 @@ import {
 import {
   requireMutableArtifactFreshness,
   requireReturnedStepFreshness,
+  workflowEvidenceIsFresh,
 } from './workflow-floor-artifact-freshness.ts'
+import type { CursorIdentity } from './workflow-floor-cursor-identity.ts'
 import { gitText, productionResolveCheckout } from './workflow-floor-evidence-checkout.ts'
 import { positiveEvidenceId } from './workflow-floor-evidence-input.ts'
 import { gatherPassingGateForTree } from './workflow-floor-evidence-passing-gate.ts'
@@ -89,18 +90,6 @@ export type { FloorEvidencePorts } from './workflow-floor-evidence-replay.ts'
 
 export const answeredRulingStageExitRemedy = `answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await), then retry workflow next with --ruling <question id>`
 
-export type CursorIdentity = {
-  project: string
-  workflowKey: string
-  workflowTaskRecordId?: string | null
-  branch: string | null
-  worktree: string | null
-  session: string | null
-  createdAt: string
-  stepActivatedAt: string
-  returnedAt?: string
-}
-
 export const productionFloorPorts = (): FloorEvidencePorts => ({
   readTask: (key) => readHubTask(key),
   readTaskDocument: readHubTaskDocument,
@@ -118,7 +107,7 @@ export async function gatherRuling(
   stepOrdinal: number,
   stepSlug: string,
   d: Database,
-  returnedAt?: string,
+  activatedAfterReturn?: string,
 ): Promise<ValidatedEvidence['ruling']> {
   const question = await questionForWorkflowCursorByNumber(d, cursorId, id)
   if (!question)
@@ -138,8 +127,7 @@ export async function gatherRuling(
   const facts = questionRowToFacts(row)
   return {
     id,
-    answered:
-      facts.answered && (!returnedAt || Boolean(facts.answeredAt && facts.answeredAt > returnedAt)),
+    answered: facts.answered && workflowEvidenceIsFresh(facts.answeredAt, activatedAfterReturn),
     answeredByOperator: facts.answeredByOperator,
     boundToCursor: true,
     boundToStep: row.workflow_step_ordinal === stepOrdinal && row.workflow_step_slug === stepSlug,
@@ -689,10 +677,7 @@ async function gatheredCommandEvidence(
     exitCode: row.exit_code,
     sessionMatches: session.sessionMatches,
     sessionAdoptedCursor: session.sessionAdoptedCursor,
-    createdAfterStepActivation: createdAfterStepActivation(
-      row.created_at,
-      identity.stepActivatedAt,
-    ),
+    createdAfterStepActivation: workflowEvidenceIsFresh(row.created_at, identity.stepActivatedAt),
     checkoutLocation: classifyCheckoutResolution(checkout),
     headCommit: row.head_commit,
     cursorBranch: identity.branch,
@@ -925,7 +910,7 @@ export async function gatherValidatedEvidenceBase(
       input.stepOrdinal,
       input.stepSlug,
       d,
-      input.identity.returnedAt,
+      freshGateFrom,
     )
   if (review) gathered.review = gatherReview(resolveReviewIdentifier(d, review), input.identity, d)
   if (gateRecordId)
