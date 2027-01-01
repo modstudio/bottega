@@ -204,6 +204,7 @@ test('every owner command refuses a different space before writing or filters it
   }
   const refusals: Record<string, string[]> = {
     'workflow abandon': cursor,
+    'workflow back': ['plan', ...cursor, '--reason', 'fixture'],
     'workflow attach': cursor,
     'workflow await': [...cursor, '--question', 'Fixture?'],
     'workflow compose': [workflow, ...owner],
