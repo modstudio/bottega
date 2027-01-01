@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import type {
-  KeyedLifecycleChangeRecord,
-  LifecycleChangeRecord,
+import {
+  type KeyedLifecycleChangeRecord,
+  type LifecycleChangeRecord,
+  numberedFlowBranch,
 } from '../../../shared/lifecycle-contract.ts'
 import { boundTreeIdentity, selectChangeBinding } from './change-binding.ts'
 
@@ -97,6 +98,24 @@ describe('selectChangeBinding', () => {
     expect(boundTreeIdentity(change(1), project, 'legacy-run-branch').branch).toBe(
       'legacy-run-branch',
     )
+  })
+
+  test.each([
+    ['matches the task branch during an interrupted rename', 'DEV-2928'],
+    ['does not match the task branch for a flow without a task', null],
+  ] as const)('%s', (_title, taskKey) => {
+    const flow = { ...change(1), number: 7, taskKey }
+    const flowBranch = numberedFlowBranch(flow.number, flow.id)
+    const taskBranch = branch(flow)
+    expect(
+      selectChangeBinding(
+        [flow],
+        project,
+        new Map([[flow.id, flowBranch]]),
+        { kind: 'existing', branch: taskBranch },
+        () => true,
+      ),
+    ).toEqual(taskKey ? { change: flow, branch: flowBranch } : { change: null, branch: taskBranch })
   })
 
   test('fresh work tests the recorded branch ref instead of the derived branch ref', () => {

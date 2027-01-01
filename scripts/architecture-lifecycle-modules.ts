@@ -23,6 +23,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'orchestrator/src/database/db.ts',
       'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/lifecycle/lifecycle-next.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/lifecycle/tree-identity.ts',
       'orchestrator/src/project/projects.ts',
@@ -32,6 +33,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'shared/brand.ts',
       'orchestrator/src/workflow/current-flow.ts',
       'orchestrator/src/workflow/flow-cursor-store.ts',
+      'orchestrator/src/workflow/flow-task.ts',
       'orchestrator/src/workflow/workflow-lease-renewal.ts',
       'orchestrator/src/worktree/worktree-inventory.ts',
     ],

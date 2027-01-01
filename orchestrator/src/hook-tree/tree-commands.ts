@@ -26,7 +26,11 @@ export async function treeCreateCommand(
     const cursor = Number(options.cursor)
     if (!/^\d+$/.test(options.cursor) || !Number.isSafeInteger(cursor) || cursor < 1)
       throw new Error('--cursor must be a positive flow number')
-    const { path } = await createHookTree({ ...options, cursor })
+    const { path } = await createHookTree({
+      ...options,
+      cursor,
+      reportServices: presentation.error,
+    })
     presentation.writePath(path)
     return
   }

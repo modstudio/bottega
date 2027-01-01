@@ -17,6 +17,7 @@ const ready: ChangeCloseFacts = {
     mode: 'default',
     outcome: null,
     number: null,
+    workflowVersionId: null,
     kind: null,
     currentAt: null,
     currentStage: null,
@@ -182,8 +183,7 @@ test('a lease expiring at the decision time is no longer live', () => {
 test('a pinned keyed flow can close based on its finished workflow step', () => {
   const facts: ChangeCloseFacts = {
     ...ready,
-    change: { ...ready.change, number: 7 },
-    pinnedFlow: true,
+    change: { ...ready.change, number: 7, workflowVersionId: 'workflow' },
     taskCategory: 'active',
   }
   const provision = {

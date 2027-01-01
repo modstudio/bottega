@@ -38,7 +38,7 @@ import {
   claimedTreeRelease,
   clearOtherClaims,
 } from './claimed-tree-release.ts'
-import { flowRecipe, readyHookFlowTree, selectHookFlow } from './flow-tree.ts'
+import { readyHookFlowTree, refuseFlowRecipeUsingKey, selectHookFlow } from './flow-tree.ts'
 import { HOOK_TREE_AGENT, hookTreeEvidenceDecision } from './hook-tree.ts'
 
 function canonicalPath(path: string): string {
@@ -225,7 +225,8 @@ function startHookTreeRun(
   return { runId: inserted.record_id, startedAt, record }
 }
 
-type HookTreeRequest = HookTreeOptions & ({ key: string } | { cursor: number })
+type HookTreeRequest = HookTreeOptions &
+  ({ key: string } | { cursor: number; reportServices?: (line: string) => void })
 
 export async function createHookTree(input: HookTreeRequest) {
   const key = 'key' in input ? input.key : undefined
@@ -237,7 +238,12 @@ export async function createHookTree(input: HookTreeRequest) {
   const ready = await readyHookFlowTree(flow, project)
   const tree = ready ?? (await provisionNewHookFlow(input, prepared, flow))
   const { startHookFlowServices } = await import('../lifecycle/tree-service-adapter.ts')
-  await startHookFlowServices(tree.path, session)
+  const services = await startHookFlowServices(tree.path, session)
+  input.reportServices?.(
+    services.length
+      ? `flow ${input.cursor} services: ${services.map(({ name, status }) => `${name} (${status})`).join(', ')}`
+      : `flow ${input.cursor}: project ${project.name} declares no services`,
+  )
   return tree
 }
 
@@ -256,7 +262,7 @@ async function provisionNewHookFlow(
     }),
     resolve: (ref) => resolveBase(project.path, ref),
   })
-  flowRecipe(project, tool, base)
+  refuseFlowRecipeUsingKey(project, tool, base)
   return provisionHookTree({ ...input, base }, prepared, undefined, flow)
 }
 

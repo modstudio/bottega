@@ -226,14 +226,21 @@ export function numberedFlowBranch(number: number, changeId: string): string {
   return `flow-${number}-orch-${changeId}`
 }
 
+type FlowPinIdentity = Pick<LifecycleFlowPosition['change'], 'number' | 'workflowVersionId'>
+
+export function isPinnedFlow(
+  change: FlowPinIdentity,
+): change is FlowPinIdentity & { number: number; workflowVersionId: string } {
+  return change.number !== null && change.workflowVersionId !== null
+}
+
 export function isTasklessFlowProvision(
   change: Pick<LifecycleFlowPosition['change'], 'number' | 'taskKey' | 'workflowVersionId'>,
   input: Pick<LifecycleAttemptWrite, 'stage' | 'step'>,
 ): boolean {
   return (
     change.taskKey === null &&
-    change.number !== null &&
-    change.workflowVersionId !== null &&
+    isPinnedFlow(change) &&
     input.stage === 'provision' &&
     input.step == null
   )
@@ -247,8 +254,7 @@ export function flowTreeBranchRename(
   if (
     resource.kind !== 'tree' ||
     change.taskKey === null ||
-    change.number === null ||
-    change.workflowVersionId === null ||
+    !isPinnedFlow(change) ||
     rename.from !== numberedFlowBranch(change.number, change.id) ||
     rename.from === rename.to
   )

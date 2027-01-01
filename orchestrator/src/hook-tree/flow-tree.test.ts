@@ -222,11 +222,35 @@ describe('flow review worktree', () => {
     ])
   })
 
+  async function createFromCommand(cursor: number) {
+    const paths: string[] = []
+    const notices: string[] = []
+    await asSession(() =>
+      treeCreateCommand(
+        { cwd: repo, name: 'review', cursor: String(cursor), base: 'HEAD' },
+        { writePath: (path) => paths.push(path), error: (line) => notices.push(line) },
+      ),
+    )
+    return { paths, notices }
+  }
+
+  test('tree create reports no declared services separately from its path', async () => {
+    const { flow, create } = await open()
+    const tree = await create()
+    expect(await createFromCommand(flow.number!)).toEqual({
+      paths: [tree.path],
+      notices: [`flow ${flow.number}: project ${project} declares no services`],
+    })
+  })
+
   test('flow services start once and stay up through assignment until release', async () => {
     addReviewService()
     const flow = await open()
     try {
+      const created = await createFromCommand(flow.flow.number!)
+      expect(created.notices).toEqual([`flow ${flow.flow.number} services: web (started)`])
       const tree = await flow.create()
+      expect(created.paths).toEqual([tree.path])
       const service = () =>
         flow.resources().then((rows) => rows.find(({ kind }) => kind === 'service'))
       const started = await service()

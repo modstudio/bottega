@@ -32,14 +32,20 @@ function isFlow(row: TaskFlowListedStageRow): row is Flow {
   return row.listed_flow !== undefined
 }
 
-function flowAtNumber(rows: readonly TaskFlowListedStageRow[], input: Selection): Flow {
-  const { project, key, cursor } = input
+export function flowAtNumber(
+  rows: readonly TaskFlowListedStageRow[],
+  { project, key, cursor }: Pick<Selection, 'project' | 'cursor'> & { key?: string },
+): Flow {
   const row = rows.find(({ id }) => id === cursor)
   if (!row)
     throw new Error(
       `no open flow ${cursor} in ${project}; list flows with ${PLATFORM_SLUG} workflow cursors --project ${project}`,
     )
   if (!isFlow(row)) {
+    if (key === undefined)
+      throw new Error(
+        `cursor ${cursor} is a legacy cursor; use ${PLATFORM_SLUG} tree create --name <text> --key ${row.workflow_key || '<KEY>'}`,
+      )
     if (row.workflow_key)
       throw new Error(
         `cursor ${cursor} already has task ${row.workflow_key}; choose a flow without a task`,

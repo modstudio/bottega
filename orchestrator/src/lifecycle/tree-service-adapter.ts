@@ -383,9 +383,12 @@ export async function startTreeServicesAtPath(
 }
 
 /** Start-phase services are optional for a review tree. */
-export async function startHookFlowServices(path: string, session: string): Promise<void> {
+export async function startHookFlowServices(
+  path: string,
+  session: string,
+): Promise<StartTreeServiceResult[]> {
   const row = runForTree(path)
-  if (!row?.recipe_snapshot) return
+  if (!row?.recipe_snapshot) return []
   const snapshot = JSON.parse(row.recipe_snapshot) as RecipeSnapshot
-  if (snapshot.recipe.services?.length) await startResolvedRunTree(row, undefined, session)
+  return snapshot.recipe.services?.length ? startResolvedRunTree(row, undefined, session) : []
 }
